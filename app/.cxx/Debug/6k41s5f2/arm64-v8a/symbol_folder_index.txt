@@ -1,0 +1,1 @@
+/home/espirito/Documentos/Selene/app/build/intermediates/cxx/Debug/6k41s5f2/obj/arm64-v8a

@@ -1,0 +1,84 @@
+{
+  "buildFiles": [
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/CMakeLists.txt",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/physfs/CMakeLists.txt",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/CMakeLists.txt",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/AddIfFlagCompiles.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/CompileDefinitions.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/CompilerFlags.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/EnumOption.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/GlfwImport.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/InstallConfigurations.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/JoinPaths.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/LibraryConfigurations.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/LibraryPathToLinkerFlags.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/PackConfigurations.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/ParseConfigHeader.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/PopulateConfigVariablesLocally.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/raylib-config-version.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/cmake/raylib-config.cmake",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/src/CMakeLists.txt",
+    "/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raymob/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/home/espirito/android/android-sdk/cmake/3.30.3/bin/ninja",
+      "-C",
+      "/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/home/espirito/android/android-sdk/cmake/3.30.3/bin/ninja",
+    "-C",
+    "/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "dist::@0242817b5a290015d738": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "dist"
+    },
+    "physfs-static::@0242817b5a290015d738": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "physfs-static",
+      "output": "/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a/physfs/libphysfs.a"
+    },
+    "raylib::@6f9cc4bfba4938b061a0": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "raylib",
+      "output": "/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a/deps/raylib/raylib/libraylib.a"
+    },
+    "raymoblib::@71420b749f8138f26715": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "raymoblib",
+      "output": "/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a/deps/raymob/libraymoblib.a"
+    },
+    "selene::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "selene",
+      "output": "/home/espirito/Documentos/Selene/app/build/intermediates/cxx/Debug/6k41s5f2/obj/arm64-v8a/libselene.so",
+      "runtimeFiles": []
+    },
+    "uninstall::@0242817b5a290015d738": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "uninstall"
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/home/espirito/android/android-sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/home/espirito/android/android-sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [
+    "c"
+  ],
+  "cppFileExtensions": []
+}

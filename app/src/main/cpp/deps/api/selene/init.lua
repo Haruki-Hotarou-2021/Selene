@@ -1,0 +1,365 @@
+--[[
+  selene/init.lua — bootstrap (sem FFI nos jogos)
+
+  1) Carrega os bindings (raylib, raymath, rlgl, rcamera, raymob)
+  2) Unifica todas as funções/constantes em `selene`
+  3) Instala o hot reload
+  4) Cria os aliases `sel` e `rl`
+  5) Expõe tudo globalmente (sem sobrescrever globais existentes)
+  6) Executa main.lua via VFS
+  7) Se main.lua realmente não existir, mostra a tela "No Game"
+
+  As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`,
+  `raymob`) são sempre read-only.  As tabelas `selene`, `sel` e `rl`
+  são graváveis por padrão e podem ser protegidas em runtime com
+  `selene.set_readonly(...)`.
+]]
+
+if jit then
+    jit.off()
+end
+
+local function try_require(name)
+    local ok, mod = pcall(require, name)
+    if ok and mod ~= nil then
+        return mod
+    end
+    return nil
+end
+
+local function safe_get(mod, key)
+    if mod == nil then
+        return nil
+    end
+    local ok, val = pcall(function()
+        return mod[key]
+    end)
+    if ok then
+        return val
+    end
+    return nil
+end
+
+------------------------------------------------------------------------
+-- 1) Bindings
+------------------------------------------------------------------------
+
+local raylib = try_require("raylib") or {}
+local raymath = try_require("raymath")
+local rlgl = try_require("rlgl")
+local rcamera = try_require("rcamera")
+local raymob = try_require("raymob") or {}
+
+------------------------------------------------------------------------
+-- 2) Tabela unificada `selene`
+------------------------------------------------------------------------
+
+local modules = { raylib }
+if raymath then modules[#modules + 1] = raymath end
+if rlgl then modules[#modules + 1] = rlgl end
+if rcamera then modules[#modules + 1] = rcamera end
+modules[#modules + 1] = raymob
+
+local selene = {
+    raylib = raylib,
+    raymath = raymath,
+    rlgl = rlgl,
+    rcamera = rcamera,
+    raymob = raymob,
+}
+
+-- Ordem de precedência: o primeiro nome encontrado vence.
+for i = 1, #modules do
+    local mod = modules[i]
+    if type(mod) == "table" then
+        for key, value in pairs(mod) do
+            if type(key) == "string" and key:sub(1, 1) ~= "_" then
+                if selene[key] == nil then
+                    rawset(selene, key, value)
+                end
+            end
+        end
+    end
+end
+
+-----------------------------------------------------------------------
+-- 2b) Hot reload
+-----------------------------------------------------------------------
+
+--[[
+  O hot reload substitui WindowShouldClose()/CloseWindow() para que
+  uma mudança em qualquer .lua carregado encerre o loop do jogo sem
+  fechar a janela.  O main() em C recria o estado Lua e executa o
+  bootstrap novamente.
+]]
+local hot_reload = try_require("selene.hot_reload")
+
+if hot_reload ~= nil then
+    hot_reload.install(raylib)
+    hot_reload.install(selene)
+
+    rawset(selene, "hot_reload", hot_reload)
+end
+
+-----------------------------------------------------------------------
+-- 2c) Read-only configurável de `selene`, `sel` e `rl`
+-----------------------------------------------------------------------
+
+--[[
+  `raylib`, `raymath`, `rlgl`, `rcamera` e `raymob` continuam sempre
+  read-only (metatables geradas pelos bindings).
+
+  Já `selene`, `sel` e `rl` são graváveis por padrão.  O jogo pode
+  protegê-las quando quiser:
+
+      selene.set_readonly(true)                  -- todas read-only
+      selene.set_readonly(false)                 -- todas graváveis
+      selene.set_readonly({ all = true })        -- todas read-only
+      selene.set_readonly({ rl = true })         -- só `rl` read-only
+      selene.set_readonly({ all = true, sel = false }) -- todas, menos `sel`
+
+  Em uma tabela, nomes não listados ficam graváveis (configuração
+  completa).  `get_readonly()` devolve uma cópia da configuração atual.
+
+  Observação (Lua 5.1/LuaJIT): `__newindex` só dispara para chaves
+  inexistentes.  Por isso `selene` é a tabela canônica (as chaves já
+  existentes podem ser sobrescritas diretamente) e os aliases são
+  proxies, que bloqueiam qualquer escrita quando read-only.  Use os
+  aliases quando precisar de proteção total.
+]]
+
+local READONLY_NAMES = { "selene", "sel", "rl" }
+
+local readonly = {
+    selene = false,
+    sel = false,
+    rl = false,
+}
+
+local function is_readonly_name(name)
+    return type(name) == "string" and readonly[name] ~= nil
+end
+
+local function set_readonly(spec)
+    if spec == nil then
+        spec = true
+    end
+
+    if type(spec) == "boolean" then
+        for i = 1, #READONLY_NAMES do
+            readonly[READONLY_NAMES[i]] = spec
+        end
+    elseif type(spec) == "table" then
+        local base = spec.all
+        if base == nil then
+            base = false
+        end
+
+        if type(base) ~= "boolean" then
+            error("set_readonly: 'all' deve ser boolean", 2)
+        end
+
+        for i = 1, #READONLY_NAMES do
+            readonly[READONLY_NAMES[i]] = base
+        end
+
+        for key, value in pairs(spec) do
+            if key ~= "all" then
+                if not is_readonly_name(key) then
+                    error(
+                        "set_readonly: chave desconhecida '"
+                            .. tostring(key)
+                            .. "' (use selene, sel, rl ou all)",
+                        2
+                    )
+                end
+
+                if type(value) ~= "boolean" then
+                    error(
+                        "set_readonly: '" .. tostring(key) .. "' deve ser boolean",
+                        2
+                    )
+                end
+
+                readonly[key] = value
+            end
+        end
+    else
+        error("set_readonly: esperado boolean ou tabela", 2)
+    end
+
+    return readonly
+end
+
+local function get_readonly()
+    return {
+        selene = readonly.selene,
+        sel = readonly.sel,
+        rl = readonly.rl,
+    }
+end
+
+rawset(selene, "set_readonly", set_readonly)
+rawset(selene, "get_readonly", get_readonly)
+
+------------------------------------------------------------------------
+-- 3) Aliases `sel` e `rl`
+------------------------------------------------------------------------
+
+--[[
+  Os aliases apontam para a tabela canônica `selene`.  Uma escrita via
+  alias só é aceita quando o alias E a tabela `selene` estão graváveis;
+  o valor é gravado diretamente em `selene`.
+]]
+local function make_alias(name)
+    local alias = {}
+
+    return setmetatable(alias, {
+        __index = selene,
+        __newindex = function(_, key, value)
+            if readonly[name] or readonly.selene then
+                error(name .. " table is readonly", 2)
+            end
+
+            rawset(selene, key, value)
+        end,
+        __metatable = name .. " (alias de selene)",
+    })
+end
+
+local sel = make_alias("sel")
+local rl = make_alias("rl")
+
+rawset(selene, "sel", sel)
+rawset(selene, "rl", rl)
+rawset(selene, "selene", selene)
+
+-- Protege apenas chaves novas na tabela canônica.  Para proteção
+-- total use os aliases (veja a observação acima).
+setmetatable(selene, {
+    __newindex = function(t, key, value)
+        if readonly.selene then
+            error("selene table is readonly", 2)
+        end
+
+        rawset(t, key, value)
+    end,
+    __metatable = "selene",
+})
+
+------------------------------------------------------------------------
+-- 4) Exposição global (não sobrescreve globais existentes)
+------------------------------------------------------------------------
+
+for key, value in pairs(selene) do
+    if type(key) == "string" and key:sub(1, 1) ~= "_" then
+        if rawget(_G, key) == nil then
+            rawset(_G, key, value)
+        end
+    end
+end
+
+-- `rl` e `sel` são os nomes curtos oficiais.
+_G.selene = selene
+_G.sel = sel
+_G.rl = rl
+
+package.loaded["selene"] = selene
+package.loaded["sel"] = sel
+package.loaded["rl"] = rl
+
+------------------------------------------------------------------------
+-- 5) main.lua (VFS)
+------------------------------------------------------------------------
+
+--[[
+  O VFS resolve "main.lua" assim:
+
+    1) raiz do jogo (armazenamento + pasta onde main.lua foi achado)
+    2) internal -> external -> user -> assets
+    3) mounts SAF
+
+  Na primeira execução ainda não existe raiz de jogo, então a busca
+  cobre todos os armazenamentos e todos os mounts SAF persistidos.
+  Quando main.lua é encontrado, o C configura a raiz do jogo a partir
+  da pasta que o contém.
+]]
+
+--[[
+  O dofile() do C marca "arquivo inexistente" com uma tag privada:
+
+      [selene:not_found] main.lua
+        cannot open main.lua: ...
+
+  Somente essa tag exata (com o nome "main.lua") pode abrir a tela
+  "No Game".  Erros de sintaxe, de runtime, de permissão na pasta da
+  API e módulos ausentes dentro do jogo seguem como erro normal.
+]]
+local NOT_FOUND_TAG = "[selene:not_found]"
+
+local function is_missing_main(err)
+    local msg = tostring(err or "")
+
+    if msg:sub(1, #NOT_FOUND_TAG) ~= NOT_FOUND_TAG then
+        return false
+    end
+
+    local name = msg:sub(#NOT_FOUND_TAG + 1):match("^%s*(%S+)")
+
+    return name == "main.lua"
+end
+
+local function load_main()
+    return pcall(dofile, "main.lua")
+end
+
+local ok, err = load_main()
+
+if not ok then
+    if not is_missing_main(err) then
+        -- Erro real do jogo/API: propaga sem abrir o seletor.
+        error(err, 0)
+    end
+
+    ------------------------------------------------------------------
+    -- 6) main.lua realmente não existe → tela "No Game"
+    ------------------------------------------------------------------
+
+    local no_game = try_require("selene.no_game")
+    local started = false
+
+    if no_game ~= nil and type(no_game.show) == "function" then
+        started = no_game.show(load_main)
+    else
+        --[[
+          Fallback mínimo: sem o módulo no_game (não deveria ocorrer,
+          pois ele é embutido), faz uma única tentativa de seletor.
+        ]]
+        local wait_fn = safe_get(raymob, "WaitOpenFolder")
+            or safe_get(selene, "WaitOpenFolder")
+
+        if wait_fn ~= nil then
+            local wok, alias = pcall(wait_fn, -1)
+
+            if wok and type(alias) == "string" and alias ~= "" then
+                _G.SAF_ALIAS = alias
+                started = load_main()
+            end
+        end
+    end
+
+    if started then
+        return selene
+    end
+
+    error(
+        "cannot open main.lua: not found "
+            .. "(internal/external/user/assets/SAF)\n"
+            .. "Selecione a pasta que contém main.lua.\n"
+            .. "dofile: "
+            .. tostring(err),
+        0
+    )
+end
+
+return selene

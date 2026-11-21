@@ -1,0 +1,514 @@
+# For more information about using CMake with Android Studio, read the
+# documentation: https://d.android.com/studio/projects/add-native-code.html
+
+cmake_minimum_required(VERSION 3.22.1)
+
+# -----------------------------------------------------------------------------
+# Language standards
+# -----------------------------------------------------------------------------
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_CXX_STANDARD 11)
+
+# -----------------------------------------------------------------------------
+# Project
+# -----------------------------------------------------------------------------
+
+project("${APP_LIB_NAME}")
+
+# -----------------------------------------------------------------------------
+# Android configuration
+# -----------------------------------------------------------------------------
+
+if(NOT ANDROID)
+    message(FATAL_ERROR "This project must be built for Android.")
+endif()
+
+if(NOT ANDROID_ABI)
+    message(FATAL_ERROR "ANDROID_ABI is not defined.")
+endif()
+
+# RayMob supports Android 7.0+.
+# Android 7.0 = API 24.
+set(LUAJIT_ANDROID_API 24)
+
+if(NOT ANDROID_PLATFORM)
+    message(
+        FATAL_ERROR
+        "ANDROID_PLATFORM was not provided by the Android build system."
+    )
+endif()
+
+string(
+    REGEX REPLACE
+    "^android-([0-9]+).*$"
+    "\\1"
+    ANDROID_PLATFORM_API
+    "${ANDROID_PLATFORM}"
+)
+
+if(NOT ANDROID_PLATFORM_API MATCHES "^[0-9]+$")
+    message(
+        FATAL_ERROR
+        "Unable to determine Android API level from ANDROID_PLATFORM='${ANDROID_PLATFORM}'."
+    )
+endif()
+
+if(ANDROID_PLATFORM_API LESS LUAJIT_ANDROID_API)
+    message(
+        FATAL_ERROR
+        "Android API ${ANDROID_PLATFORM_API} is lower than the required minimum API ${LUAJIT_ANDROID_API}."
+    )
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Information
+# -----------------------------------------------------------------------------
+
+message(STATUS "========================================")
+message(STATUS "Selene native build")
+message(STATUS "ABI: ${ANDROID_ABI}")
+message(STATUS "Android API: ${ANDROID_PLATFORM_API}")
+message(STATUS "LuaJIT minimum API: ${LUAJIT_ANDROID_API}")
+message(STATUS "========================================")
+
+
+# -----------------------------------------------------------------------------
+# Dependencies
+# -----------------------------------------------------------------------------
+
+# -----------------------------------------------------------------------------
+# Raylib
+# -----------------------------------------------------------------------------
+
+add_subdirectory(
+    ${CMAKE_SOURCE_DIR}/deps/raylib
+)
+
+
+# -----------------------------------------------------------------------------
+# PhysicsFS (MUST be configured before RayMob because raymob links against it)
+# -----------------------------------------------------------------------------
+
+set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "Build PhysicsFS shared library" FORCE)
+set(PHYSFS_BUILD_STATIC ON CACHE BOOL "Build PhysicsFS static library" FORCE)
+set(PHYSFS_BUILD_TEST OFF CACHE BOOL "Build PhysicsFS test programs" FORCE)
+set(PHYSFS_BUILD_DOCS OFF CACHE BOOL "Build PhysicsFS documentation" FORCE)
+set(PHYSFS_INSTALL OFF CACHE BOOL "Install PhysicsFS" FORCE)
+set(PHYSFS_ARCHIVE_ZIP ON CACHE BOOL "Enable PhysicsFS ZIP support" FORCE)
+
+set(PHYSFS_ARCHIVE_7Z OFF CACHE BOOL "Enable PhysicsFS 7zip support" FORCE)
+set(PHYSFS_ARCHIVE_GRP OFF CACHE BOOL "Enable PhysicsFS GRP support" FORCE)
+set(PHYSFS_ARCHIVE_WAD OFF CACHE BOOL "Enable PhysicsFS WAD support" FORCE)
+set(PHYSFS_ARCHIVE_CSM OFF CACHE BOOL "Enable PhysicsFS CSM support" FORCE)
+set(PHYSFS_ARCHIVE_HOG OFF CACHE BOOL "Enable PhysicsFS HOG support" FORCE)
+set(PHYSFS_ARCHIVE_MVL OFF CACHE BOOL "Enable PhysicsFS MVL support" FORCE)
+set(PHYSFS_ARCHIVE_QPAK OFF CACHE BOOL "Enable PhysicsFS QPAK support" FORCE)
+set(PHYSFS_ARCHIVE_ROFS OFF CACHE BOOL "Enable PhysicsFS ROFS support" FORCE)
+set(PHYSFS_ARCHIVE_SLB OFF CACHE BOOL "Enable PhysicsFS SLB support" FORCE)
+set(PHYSFS_ARCHIVE_ISO9660 OFF CACHE BOOL "Enable PhysicsFS ISO9660 support" FORCE)
+set(PHYSFS_ARCHIVE_VDF OFF CACHE BOOL "Enable PhysicsFS VDF support" FORCE)
+set(PHYSFS_ARCHIVE_LECARCHIVES OFF CACHE BOOL "Enable PhysicsFS LucasArts archive support" FORCE)
+set(PHYSFS_ARCHIVE_POD OFF CACHE BOOL "Enable PhysicsFS POD support" FORCE)
+set(PHYSFS_PLATFORM_SDL3 OFF CACHE BOOL "Enable PhysicsFS SDL3 filesystem support" FORCE)
+
+add_subdirectory(
+    ${CMAKE_SOURCE_DIR}/deps/physfs
+    ${CMAKE_CURRENT_BINARY_DIR}/physfs
+    EXCLUDE_FROM_ALL
+)
+
+if(NOT TARGET PhysFS::PhysFS-static)
+    message(
+        FATAL_ERROR
+        "PhysicsFS static target PhysFS::PhysFS-static was not created."
+    )
+endif()
+
+message(STATUS "PhysicsFS:")
+message(STATUS "  Source: ${CMAKE_SOURCE_DIR}/deps/physfs")
+message(STATUS "  Static target: PhysFS::PhysFS-static")
+message(STATUS "  ZIP support: ${PHYSFS_ARCHIVE_ZIP}")
+
+
+# -----------------------------------------------------------------------------
+# RayMob (depends on raylib + PhysicsFS)
+# -----------------------------------------------------------------------------
+
+add_subdirectory(
+    ${CMAKE_SOURCE_DIR}/deps/raymob
+)
+
+
+# -----------------------------------------------------------------------------
+# LuaJIT
+# -----------------------------------------------------------------------------
+
+set(LUAJIT_SOURCE_DIR "${CMAKE_SOURCE_DIR}/deps/luajit")
+set(LUAJIT_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/luajit-build")
+set(LUAJIT_SRC_DIR "${LUAJIT_BUILD_DIR}/src")
+set(LUAJIT_LIBRARY "${LUAJIT_SRC_DIR}/libluajit.a")
+
+
+# -----------------------------------------------------------------------------
+# Validate LuaJIT submodule
+# -----------------------------------------------------------------------------
+
+if(NOT EXISTS "${LUAJIT_SOURCE_DIR}/Makefile")
+    message(FATAL_ERROR "LuaJIT submodule was not initialized correctly:\n  ${LUAJIT_SOURCE_DIR}")
+endif()
+
+if(NOT EXISTS "${LUAJIT_SOURCE_DIR}/src/Makefile")
+    message(FATAL_ERROR "LuaJIT source Makefile was not found:\n  ${LUAJIT_SOURCE_DIR}/src/Makefile")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Host build tools
+# -----------------------------------------------------------------------------
+
+find_program(LUAJIT_HOST_CC_BIN NAMES gcc)
+if(NOT LUAJIT_HOST_CC_BIN)
+    message(FATAL_ERROR "gcc was not found. LuaJIT requires a native host compiler to build minilua and buildvm.")
+endif()
+
+find_program(LUAJIT_MAKE NAMES make)
+if(NOT LUAJIT_MAKE)
+    message(FATAL_ERROR "make was not found. Please install GNU Make.")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Android NDK LLVM toolchain
+# -----------------------------------------------------------------------------
+
+if(NOT CMAKE_ANDROID_NDK)
+    message(FATAL_ERROR "CMAKE_ANDROID_NDK is not defined.")
+endif()
+
+set(LUAJIT_NDK_BIN "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin")
+
+if(NOT EXISTS "${LUAJIT_NDK_BIN}")
+    message(FATAL_ERROR "Android NDK LLVM toolchain directory was not found:\n  ${LUAJIT_NDK_BIN}")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Required LLVM tools
+# -----------------------------------------------------------------------------
+
+set(LUAJIT_LLVM_AR "${LUAJIT_NDK_BIN}/llvm-ar")
+set(LUAJIT_LLVM_STRIP "${LUAJIT_NDK_BIN}/llvm-strip")
+
+if(NOT EXISTS "${LUAJIT_LLVM_AR}")
+    message(FATAL_ERROR "llvm-ar was not found:\n  ${LUAJIT_LLVM_AR}")
+endif()
+
+if(NOT EXISTS "${LUAJIT_LLVM_STRIP}")
+    message(FATAL_ERROR "llvm-strip was not found:\n  ${LUAJIT_LLVM_STRIP}")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Select target triple
+# -----------------------------------------------------------------------------
+
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(LUAJIT_TARGET_TRIPLE "aarch64-linux-android")
+elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+    set(LUAJIT_TARGET_TRIPLE "armv7a-linux-androideabi")
+elseif(ANDROID_ABI STREQUAL "x86")
+    set(LUAJIT_TARGET_TRIPLE "i686-linux-android")
+elseif(ANDROID_ABI STREQUAL "x86_64")
+    set(LUAJIT_TARGET_TRIPLE "x86_64-linux-android")
+else()
+    message(FATAL_ERROR "Unsupported Android ABI for LuaJIT: ${ANDROID_ABI}")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Target compiler
+# -----------------------------------------------------------------------------
+
+set(LUAJIT_CROSS "${LUAJIT_NDK_BIN}/${LUAJIT_TARGET_TRIPLE}-")
+set(LUAJIT_CLANG "${LUAJIT_NDK_BIN}/${LUAJIT_TARGET_TRIPLE}${LUAJIT_ANDROID_API}-clang")
+
+if(NOT EXISTS "${LUAJIT_CLANG}")
+    message(FATAL_ERROR "LuaJIT Android compiler was not found:\n  ${LUAJIT_CLANG}")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Host compiler
+# -----------------------------------------------------------------------------
+
+if(ANDROID_ABI STREQUAL "armeabi-v7a" OR ANDROID_ABI STREQUAL "x86")
+    set(LUAJIT_HOST_CC "${LUAJIT_HOST_CC_BIN} -m32")
+else()
+    set(LUAJIT_HOST_CC "${LUAJIT_HOST_CC_BIN}")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Prepare isolated LuaJIT build directory
+# -----------------------------------------------------------------------------
+
+file(REMOVE_RECURSE "${LUAJIT_BUILD_DIR}")
+file(MAKE_DIRECTORY "${LUAJIT_BUILD_DIR}")
+
+
+# -----------------------------------------------------------------------------
+# Copy clean LuaJIT source tree
+# -----------------------------------------------------------------------------
+
+execute_process(
+    COMMAND
+        "${CMAKE_COMMAND}"
+        -E
+        copy_directory
+        "${LUAJIT_SOURCE_DIR}"
+        "${LUAJIT_BUILD_DIR}"
+    RESULT_VARIABLE LUAJIT_COPY_RESULT
+)
+
+if(NOT LUAJIT_COPY_RESULT EQUAL 0)
+    message(FATAL_ERROR "Failed to copy LuaJIT source tree.")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Clean LuaJIT object files
+# -----------------------------------------------------------------------------
+
+file(
+    GLOB
+    LUAJIT_ROOT_OBJECTS
+    "${LUAJIT_SRC_DIR}/*.o"
+    "${LUAJIT_SRC_DIR}/*.obj"
+    "${LUAJIT_SRC_DIR}/*.a"
+    "${LUAJIT_SRC_DIR}/*.so"
+    "${LUAJIT_SRC_DIR}/*.dll"
+    "${LUAJIT_SRC_DIR}/*.exe"
+)
+
+if(LUAJIT_ROOT_OBJECTS)
+    file(REMOVE ${LUAJIT_ROOT_OBJECTS})
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Remove generated LuaJIT files
+# -----------------------------------------------------------------------------
+
+set(
+    LUAJIT_GENERATED_FILES
+    "${LUAJIT_SRC_DIR}/luajit"
+    "${LUAJIT_SRC_DIR}/libluajit.a"
+    "${LUAJIT_SRC_DIR}/libluajit.so"
+    "${LUAJIT_SRC_DIR}/lj_vm.S"
+    "${LUAJIT_SRC_DIR}/lj_bcdef.h"
+    "${LUAJIT_SRC_DIR}/lj_ffdef.h"
+    "${LUAJIT_SRC_DIR}/lj_libdef.h"
+    "${LUAJIT_SRC_DIR}/lj_recdef.h"
+    "${LUAJIT_SRC_DIR}/lj_folddef.h"
+    "${LUAJIT_SRC_DIR}/host/buildvm_arch.h"
+    "${LUAJIT_SRC_DIR}/luajit.h"
+    "${LUAJIT_SRC_DIR}/luajit_relver.txt"
+    "${LUAJIT_SRC_DIR}/jit/vmdef.lua"
+    "${LUAJIT_SRC_DIR}/host/minilua"
+    "${LUAJIT_SRC_DIR}/host/buildvm"
+)
+
+foreach(GENERATED_FILE IN LISTS LUAJIT_GENERATED_FILES)
+    if(EXISTS "${GENERATED_FILE}")
+        file(REMOVE "${GENERATED_FILE}")
+    endif()
+endforeach()
+
+
+# -----------------------------------------------------------------------------
+# Remove generated object files inside host/
+# -----------------------------------------------------------------------------
+
+file(
+    GLOB
+    LUAJIT_HOST_OBJECTS
+    "${LUAJIT_SRC_DIR}/host/*.o"
+    "${LUAJIT_SRC_DIR}/host/*.obj"
+    "${LUAJIT_SRC_DIR}/host/*.a"
+    "${LUAJIT_SRC_DIR}/host/*.so"
+)
+
+if(LUAJIT_HOST_OBJECTS)
+    file(REMOVE ${LUAJIT_HOST_OBJECTS})
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Build LuaJIT
+# -----------------------------------------------------------------------------
+
+execute_process(
+    COMMAND
+        "${LUAJIT_MAKE}"
+        -C "${LUAJIT_SRC_DIR}"
+        "HOST_CC=${LUAJIT_HOST_CC}"
+        "CROSS=${LUAJIT_CROSS}"
+        "STATIC_CC=${LUAJIT_CLANG}"
+        "DYNAMIC_CC=${LUAJIT_CLANG} -fPIC"
+        "TARGET_LD=${LUAJIT_CLANG}"
+        "TARGET_AR=${LUAJIT_LLVM_AR} rcus"
+        "TARGET_STRIP=${LUAJIT_LLVM_STRIP}"
+        "TARGET_SYS=Linux"
+        "BUILDMODE=static"
+        "CFLAGS=-fPIC"
+        "TARGET_CFLAGS=-fPIC"
+        "libluajit.a"
+    RESULT_VARIABLE LUAJIT_BUILD_RESULT
+)
+
+if(NOT LUAJIT_BUILD_RESULT EQUAL 0)
+    message(FATAL_ERROR "LuaJIT build failed for ABI ${ANDROID_ABI}.")
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Import generated LuaJIT static library
+# -----------------------------------------------------------------------------
+
+add_library(luajit STATIC IMPORTED GLOBAL)
+
+set_target_properties(
+    luajit
+    PROPERTIES
+        IMPORTED_LOCATION "${LUAJIT_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LUAJIT_SRC_DIR}"
+)
+
+
+# -----------------------------------------------------------------------------
+# Fetch project source files
+# -----------------------------------------------------------------------------
+
+file(GLOB_RECURSE SOURCES "${CMAKE_SOURCE_DIR}/*.c" "${CMAKE_SOURCE_DIR}/*.cpp")
+list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/deps/.*")
+
+
+# -----------------------------------------------------------------------------
+# Android native_app_glue
+# Mantemos o include_directories para acesso aos cabeçalhos (.h),
+# mas NÃO adicionamos o .c ao SOURCES pois a Raylib já o compila internamente.
+# -----------------------------------------------------------------------------
+
+include_directories("${CMAKE_ANDROID_NDK}/sources/android/native_app_glue/")
+
+
+# -----------------------------------------------------------------------------
+# Main shared library
+# -----------------------------------------------------------------------------
+
+add_library(${APP_LIB_NAME} SHARED ${SOURCES})
+
+
+# -----------------------------------------------------------------------------
+# Compiler definitions
+# -----------------------------------------------------------------------------
+
+target_compile_definitions(${APP_LIB_NAME} PRIVATE PLATFORM_ANDROID)
+
+if(CMAKE_BUILD_TYPE MATCHES "Debug")
+    target_compile_definitions(${APP_LIB_NAME} PRIVATE _DEBUG DEBUG)
+endif()
+
+
+# -----------------------------------------------------------------------------
+# Size / performance optimization (Release & RelWithDebInfo)
+# -----------------------------------------------------------------------------
+
+# Prefer size over speed for the final APK.
+if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
+    target_compile_options(${APP_LIB_NAME} PRIVATE
+        -Os
+        -ffunction-sections
+        -fdata-sections
+        -fvisibility=hidden
+    )
+    # Keep symbols needed by LuaJIT FFI visible.
+    target_compile_options(${APP_LIB_NAME} PRIVATE
+        -fvisibility-inlines-hidden
+    )
+endif()
+
+# Always enable section GC so unused object code is dropped from the .so
+target_link_options(${APP_LIB_NAME} PRIVATE
+    -Wl,--gc-sections
+    -Wl,--as-needed
+)
+
+
+# -----------------------------------------------------------------------------
+# Include directories
+# -----------------------------------------------------------------------------
+
+target_include_directories(
+    ${APP_LIB_NAME}
+    PRIVATE
+        "${CMAKE_SOURCE_DIR}/deps/raylib"
+        "${CMAKE_SOURCE_DIR}/deps/raylib/src"
+        "${CMAKE_SOURCE_DIR}/deps/raymob"
+        "${LUAJIT_SRC_DIR}"
+        "${CMAKE_SOURCE_DIR}/deps/physfs/src"
+        "${CMAKE_SOURCE_DIR}/deps/api/raylib"
+        "${CMAKE_SOURCE_DIR}/deps/api/raymob"
+        "${CMAKE_SOURCE_DIR}/deps/api/selene"
+)
+
+
+# -----------------------------------------------------------------------------
+# Properties and Export Symbols for LuaJIT FFI
+# -----------------------------------------------------------------------------
+
+set_target_properties(
+    ${APP_LIB_NAME}
+    PROPERTIES
+        ENABLE_EXPORTS TRUE
+)
+
+
+# -----------------------------------------------------------------------------
+# Link native libraries
+# -----------------------------------------------------------------------------
+
+target_link_libraries(
+    ${APP_LIB_NAME}
+
+    # Raylib & RayMob (Força inclusão de TODOS os símbolos C no .so)
+    "-Wl,--whole-archive"
+    raylib
+    "$<TARGET_FILE:raymoblib>"
+    "-Wl,--no-whole-archive"
+
+    # LuaJIT
+    luajit
+
+    # PhysicsFS
+    PhysFS::PhysFS-static
+
+    # Android System Libraries
+    android
+    log
+    dl
+    m
+)
+
+
+# -----------------------------------------------------------------------------
+# Export native symbols dynamically
+# -----------------------------------------------------------------------------
+
+target_link_options(
+    ${APP_LIB_NAME}
+    PRIVATE
+        "-Wl,--export-dynamic"
+)
