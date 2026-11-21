@@ -8,7 +8,7 @@ build/
 
 # Local configuration
 local.properties
-gradle.properties
+# gradle.properties - tracked for version management
 
 # IDE
 .idea/
