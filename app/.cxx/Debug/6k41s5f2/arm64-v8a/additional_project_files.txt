@@ -1,8 +1,0 @@
-/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a/physfs/CMakeFiles/dist
-/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a/physfs/CMakeFiles/dist.rule
-/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/src/raylib.h
-/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/src/rcamera.h
-/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/src/rlgl.h
-/home/espirito/Documentos/Selene/app/src/main/cpp/deps/raylib/src/raymath.h
-/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a/physfs/CMakeFiles/uninstall
-/home/espirito/Documentos/Selene/app/.cxx/Debug/6k41s5f2/arm64-v8a/physfs/CMakeFiles/uninstall.rule

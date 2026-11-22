@@ -6,9 +6,22 @@ build/
 !*/src/androidTest/**/build.gradle
 !*/src/test/**/build.gradle
 
+# Native build cache (CMake/NDK) - never track
+.cxx/
+**/.cxx/
+
 # Local configuration
 local.properties
 # gradle.properties - tracked for version management
+
+# Release signing secrets - never commit
+keystore/
+keystore.properties
+*.jks
+*.keystore
+
+# Telegram credentials
+telegram.env
 
 # IDE
 .idea/
