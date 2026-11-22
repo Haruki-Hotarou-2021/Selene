@@ -22,7 +22,7 @@
  *  SOFTWARE.
  */
 
-package io.raylib.raymob.selene;  // Don't change the package name (see gradle.properties)
+package com.raylib.raymob;  // Don't change the package name (see gradle.properties)
 
 import android.app.NativeActivity;
 import android.content.Intent;
@@ -50,7 +50,7 @@ public class NativeLoader extends NativeActivity {
         super.onCreate(savedInstanceState);
         displayManager = new DisplayManager(this);
         softKeyboard = new SoftKeyboard(this);
-        System.loadLibrary("selene");   // Load your game library (don't change raymob, see gradle.properties)
+        System.loadLibrary("raymob");   // Load your game library (don't change raymob, see gradle.properties)
     }
 
     // Handling loss and regain of application focus

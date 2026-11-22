@@ -32,7 +32,7 @@ void KeepScreenOn(bool keepOn)
         JNIEnv* env = AttachCurrentThread();
 
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, nativeLoaderInst);
-        jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lio/raylib/raymob/selene/DisplayManager;");
+        jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lcom/raylib/raymob/DisplayManager;");
         jobject displayManager = (*env)->GetObjectField(env, nativeLoaderInst, displayManagerField);
 
         if (displayManager != NULL) {
@@ -54,7 +54,7 @@ Orientation GetScreenOrientation()
         JNIEnv* env = AttachCurrentThread();
 
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, nativeLoaderInst);
-        jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lio/raylib/raymob/selene/DisplayManager;");
+        jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lcom/raylib/raymob/DisplayManager;");
         jobject displayManager = (*env)->GetObjectField(env, nativeLoaderInst, displayManagerField);
 
         if (displayManager != NULL) {
@@ -80,7 +80,7 @@ static void RaymobCallDisplayVoidInt(const char *method, int value)
     JNIEnv *env = AttachCurrentThread();
     if (env == NULL) return;
     jclass nativeLoaderClass = (*env)->GetObjectClass(env, nativeLoaderInst);
-    jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lio/raylib/raymob/selene/DisplayManager;");
+    jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lcom/raylib/raymob/DisplayManager;");
     jobject displayManager = (*env)->GetObjectField(env, nativeLoaderInst, displayManagerField);
     if (displayManager != NULL) {
         jclass displayManagerClass = (*env)->GetObjectClass(env, displayManager);
@@ -97,7 +97,7 @@ static void RaymobCallDisplayVoid(const char *method)
     JNIEnv *env = AttachCurrentThread();
     if (env == NULL) return;
     jclass nativeLoaderClass = (*env)->GetObjectClass(env, nativeLoaderInst);
-    jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lio/raylib/raymob/selene/DisplayManager;");
+    jfieldID displayManagerField = (*env)->GetFieldID(env, nativeLoaderClass, "displayManager", "Lcom/raylib/raymob/DisplayManager;");
     jobject displayManager = (*env)->GetObjectField(env, nativeLoaderInst, displayManagerField);
     if (displayManager != NULL) {
         jclass displayManagerClass = (*env)->GetObjectClass(env, displayManager);

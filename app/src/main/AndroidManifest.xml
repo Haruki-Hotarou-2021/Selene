@@ -7,10 +7,10 @@
     <!-- Indicates the requirements for this application -->
 
     <uses-permission android:name="android.permission.INTERNET"
-        android:required="${REQUIRE_INTERNET}" />
+        tools:node="${INTERNET_NODE}" />
 
     <uses-permission android:name="android.permission.VIBRATE"
-        android:required="${REQUIRE_VIBRATION}" />
+        tools:node="${VIBRATION_NODE}" />
 
     <uses-feature android:name="android.hardware.sensor.gyroscope"
         android:required="${REQUIRE_GYROSCOPE}" />

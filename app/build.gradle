@@ -2,6 +2,17 @@ plugins {
     id 'com.android.application'
 }
 
+// Load release signing credentials from keystore.properties (gitignored).
+// If the file is missing, release builds fall back to the debug signature so
+// local builds still produce installable APKs.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+def hasReleaseSigning = false
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+    hasReleaseSigning = true
+}
+
 // Updates a file during compilation
 // Used to replace instances of 'com.raylib.raymob'
 def updateFile(filePath, toReplace, replacement) {
@@ -38,6 +49,17 @@ android {
     namespace project.properties['app.application_id']
     compileSdk 34
 
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+
     defaultConfig {
         minSdk 24
         targetSdk 34
@@ -63,7 +85,11 @@ android {
             'REQUIRE_INTERNET': project.properties['requirements.internet'] ?: "false",
             'REQUIRE_VIBRATION': project.properties['requirements.vibration'] ?: "false",
             'REQUIRE_GYROSCOPE': project.properties['requirements.gyroscope'] ?: "false",
-            'REQUIRE_ACCELEROMETER': project.properties['requirements.accelerometer'] ?: "false"
+            'REQUIRE_ACCELEROMETER': project.properties['requirements.accelerometer'] ?: "false",
+            // For <uses-permission> the requirement is expressed by removing the
+            // node when not needed (android:required is invalid there).
+            'INTERNET_NODE': (project.properties['requirements.internet'] == 'true') ? 'merge' : 'remove',
+            'VIBRATION_NODE': (project.properties['requirements.vibration'] == 'true') ? 'merge' : 'remove'
         ]
 
         // Give to CMake the name of the library
@@ -157,6 +183,10 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+
+            // Sign release APKs so they can be installed on devices.
+            // Falls back to debug signing when keystore.properties is absent.
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
 
             debuggable false
             jniDebuggable false

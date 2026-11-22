@@ -33,7 +33,7 @@ void ShowSoftKeyboard(void)
         JNIEnv* env = AttachCurrentThread();
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, context);
 
-        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lio/raylib/raymob/selene/SoftKeyboard;");
+        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lcom/raylib/raymob/SoftKeyboard;");
         jobject softKeyboard = (*env)->GetObjectField(env, context, softKeyboardField);
 
         if (softKeyboard != NULL) {
@@ -54,7 +54,7 @@ void HideSoftKeyboard(void)
         JNIEnv* env = AttachCurrentThread();
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, context);
 
-        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lio/raylib/raymob/selene/SoftKeyboard;");
+        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lcom/raylib/raymob/SoftKeyboard;");
         jobject softKeyboard = (*env)->GetObjectField(env, context, softKeyboardField);
 
         if (softKeyboard != NULL) {
@@ -75,7 +75,7 @@ int GetLastSoftKeyCode(void)
         JNIEnv* env = AttachCurrentThread();
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, context);
 
-        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lio/raylib/raymob/selene/SoftKeyboard;");
+        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lcom/raylib/raymob/SoftKeyboard;");
         jobject softKeyboard = (*env)->GetObjectField(env, context, softKeyboardField);
 
         if (softKeyboard != NULL) {
@@ -100,7 +100,7 @@ unsigned short GetLastSoftKeyLabel(void)
         JNIEnv* env = AttachCurrentThread();
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, context);
 
-        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lio/raylib/raymob/selene/SoftKeyboard;");
+        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lcom/raylib/raymob/SoftKeyboard;");
         jobject softKeyboard = (*env)->GetObjectField(env, context, softKeyboardField);
 
         if (softKeyboard != NULL) {
@@ -123,7 +123,7 @@ int GetLastSoftKeyUnicode(void)
         JNIEnv* env = AttachCurrentThread();
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, context);
 
-        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lio/raylib/raymob/selene/SoftKeyboard;");
+        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lcom/raylib/raymob/SoftKeyboard;");
         jobject softKeyboard = (*env)->GetObjectField(env, context, softKeyboardField);
 
         if (softKeyboard != NULL) {
@@ -151,7 +151,7 @@ char GetLastSoftKeyChar(void)
         JNIEnv* env = AttachCurrentThread();
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, context);
 
-        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lio/raylib/raymob/selene/SoftKeyboard;");
+        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lcom/raylib/raymob/SoftKeyboard;");
         jobject softKeyboard = (*env)->GetObjectField(env, context, softKeyboardField);
 
         if (softKeyboard != NULL) {
@@ -194,7 +194,7 @@ void ClearLastSoftKey(void)
         JNIEnv* env = AttachCurrentThread();
         jclass nativeLoaderClass = (*env)->GetObjectClass(env, context);
 
-        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lio/raylib/raymob/selene/SoftKeyboard;");
+        jfieldID softKeyboardField = (*env)->GetFieldID(env, nativeLoaderClass, "softKeyboard", "Lcom/raylib/raymob/SoftKeyboard;");
         jobject softKeyboard = (*env)->GetObjectField(env, context, softKeyboardField);
 
         if (softKeyboard != NULL) {

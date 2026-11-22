@@ -1,4 +1,4 @@
-package io.raylib.raymob.selene;
+package com.raylib.raymob;
 
 import android.os.Build;
 import android.view.Display;

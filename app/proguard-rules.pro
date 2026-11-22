@@ -21,6 +21,6 @@
 #-renamesourcefileattribute SourceFile
 
 # Keep the NativeLoader class and its methods for launching the native application.
--keep class io.raylib.raymob.selene.NativeLoader {
+-keep class com.raylib.raymob.NativeLoader {
     public <methods>;
 }

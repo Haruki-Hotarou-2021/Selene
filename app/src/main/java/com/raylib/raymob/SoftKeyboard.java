@@ -22,7 +22,7 @@
  *  SOFTWARE.
  */
 
-package io.raylib.raymob.selene;
+package com.raylib.raymob;
 
 import android.view.inputmethod.InputMethodManager;
 import android.app.NativeActivity;
