@@ -85,11 +85,7 @@ android {
             'REQUIRE_INTERNET': project.properties['requirements.internet'] ?: "false",
             'REQUIRE_VIBRATION': project.properties['requirements.vibration'] ?: "false",
             'REQUIRE_GYROSCOPE': project.properties['requirements.gyroscope'] ?: "false",
-            'REQUIRE_ACCELEROMETER': project.properties['requirements.accelerometer'] ?: "false",
-            // For <uses-permission> the requirement is expressed by removing the
-            // node when not needed (android:required is invalid there).
-            'INTERNET_NODE': (project.properties['requirements.internet'] == 'true') ? 'merge' : 'remove',
-            'VIBRATION_NODE': (project.properties['requirements.vibration'] == 'true') ? 'merge' : 'remove'
+            'REQUIRE_ACCELEROMETER': project.properties['requirements.accelerometer'] ?: "false"
         ]
 
         // Give to CMake the name of the library

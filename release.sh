@@ -171,7 +171,9 @@ main() {
     local bump_type="${args[0]:-patch}"
     local caption="${args[1]:-}"
 
-    log "Starting release process${DRY_RUN:+ (dry-run)}..."
+    local dry_suffix=""
+    [[ "$DRY_RUN" -eq 1 ]] && dry_suffix=" (dry-run)"
+    log "Starting release process${dry_suffix}..."
 
     preflight
     bump_version "$bump_type"

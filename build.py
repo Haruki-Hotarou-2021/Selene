@@ -54,11 +54,6 @@ def clean_output(dry_run=False):
             print(f"Removing: {directory}", flush=True)
             if not dry_run:
                 shutil.rmtree(directory)
-    for directory in NATIVE_CACHE_DIRS:
-        if directory.exists():
-            print(f"Removing native cache: {directory}", flush=True)
-            if not dry_run:
-                shutil.rmtree(directory)
 
 
 def list_apks():

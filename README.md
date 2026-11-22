@@ -11,14 +11,15 @@ diretamente sobre raylib.
 | Plataforma | Status | Camada de sistema |
 | --- | --- | --- |
 | Android | funcional | raymob + Java |
-| Windows | em desenvolvimento | raylib |
-| Linux | em desenvolvimento | raylib |
+| Windows | planejado | raylib |
+| Linux | planejado | raylib |
 
 ## Stack
 
 - **raylib** — janela, entrada, áudio, gráficos 2D/3D
 - **LuaJIT** — runtime e API de script do aplicativo
 - **raymob** — ciclo de vida, VFS, sensores, teclado virtual e SAF no Android
+- **PhysicsFS** — sistema de arquivos virtual multiplataforma
 - **Java** — ponte Android (`NativeLoader`, `DisplayManager`, `SoftKeyboard`, `SafFolder`)
 
 ## Estrutura do projeto
@@ -45,32 +46,52 @@ build.py                           # gera bindings + build Android
 Requisitos: SDK API 34 e NDK compatível com CMake 3.30.3.
 
 ```bash
-python3 build.py            # APK debug
-python3 build.py release    # APK release
+python3 build.py                     # APK debug
+python3 build.py --variant release   # APK release (assinado)
+python3 build.py --clean-native      # também apaga app/.cxx (rebuild nativo completo)
 ```
 
-O script remove `build/`, `app/build/` e `app/.cxx/`, regenera os bindings e
-executa o Gradle. A saída inclui um APK por ABI e um APK universal:
+O script remove `build/` e `app/build/`, regenera os bindings e executa o
+Gradle. O cache nativo `app/.cxx/` é preservado por padrão para builds
+incrementais; use `--clean-native` para apagá-lo. A saída inclui um APK por ABI
+e um APK universal:
 
 ```
-app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
-app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
-app/build/outputs/apk/debug/app-x86-debug.apk
-app/build/outputs/apk/debug/app-x86_64-debug.apk
-app/build/outputs/apk/debug/app-universal-debug.apk
+app/build/outputs/apk/release/app-armeabi-v7a-release.apk
+app/build/outputs/apk/release/app-arm64-v8a-release.apk
+app/build/outputs/apk/release/app-x86-release.apk
+app/build/outputs/apk/release/app-x86_64-release.apk
+app/build/outputs/apk/release/app-universal-release.apk
 ```
+
+Os APKs de release são **assinados** com a chave em `keystore.properties`
+(gitignored). Sem esse arquivo, o build cai na assinatura de debug para que o
+APK continue instalável localmente.
+
+### Release
+
+```bash
+./release.sh patch    # 0.0.14 -> 0.0.15, build, verifica assinatura, tag, push, Telegram
+./release.sh minor
+./release.sh major
+./release.sh --dry-run patch   # mostra o plano sem alterar nada
+```
+
+O fluxo é: preflight → bump de versão → build + verificação de assinatura →
+commit → tag → push → envio ao Telegram.
 
 ### Tamanho do APK
 
-Os APKs por ABI ficam **bem abaixo de 5 MB** (medidos após um build limpo):
+Os APKs por ABI de release ficam **bem abaixo de 5 MB** (medidos após um build
+limpo e minificado):
 
-| APK | Tamanho |
+| APK | Tamanho aproximado |
 | --- | --- |
-| `app-armeabi-v7a-debug.apk` | ~1,4 MB |
-| `app-arm64-v8a-debug.apk` | ~1,5 MB |
-| `app-x86-debug.apk` | ~1,5 MB |
-| `app-x86_64-debug.apk` | ~1,5 MB |
-| `app-universal-debug.apk` | ~5,6 MB (quatro ABIs) |
+| `app-armeabi-v7a-release.apk` | ~1,1 MB |
+| `app-arm64-v8a-release.apk` | ~1,2 MB |
+| `app-x86-release.apk` | ~1,3 MB |
+| `app-x86_64-release.apk` | ~1,2 MB |
+| `app-universal-release.apk` | ~4,6 MB (quatro ABIs) |
 
 Isso vem de:
 

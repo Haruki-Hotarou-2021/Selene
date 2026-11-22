@@ -6,11 +6,11 @@
 
     <!-- Indicates the requirements for this application -->
 
-    <uses-permission android:name="android.permission.INTERNET"
-        tools:node="${INTERNET_NODE}" />
+    <!-- Normal permissions are declared unconditionally; android:required is
+         not valid on <uses-permission> (it only applies to <uses-feature>). -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
-    <uses-permission android:name="android.permission.VIBRATE"
-        tools:node="${VIBRATION_NODE}" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-feature android:name="android.hardware.sensor.gyroscope"
         android:required="${REQUIRE_GYROSCOPE}" />
