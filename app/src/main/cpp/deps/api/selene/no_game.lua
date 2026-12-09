@@ -95,11 +95,15 @@ local NOT_FOUND_TAG = "[selene:not_found]"
 local function is_missing_main(err)
     local msg = tostring(err or "")
 
-    if msg:sub(1, #NOT_FOUND_TAG) ~= NOT_FOUND_TAG then
+    -- Lua may prefix errors raised through nested pcall/dofile frames
+    -- with a source location. Search for the private marker instead of
+    -- assuming it is byte 1, then parse only the filename after it.
+    local marker_start = msg:find(NOT_FOUND_TAG, 1, true)
+    if marker_start == nil then
         return false
     end
 
-    local name = msg:sub(#NOT_FOUND_TAG + 1):match("^%s*(%S+)")
+    local name = msg:sub(marker_start + #NOT_FOUND_TAG):match("^%s*(%S+)")
 
     return name == "main.lua"
 end
@@ -119,8 +123,9 @@ end
 -----------------------------------------------------------------------
 
 local function quit()
+    -- Let the normal raylib loop observe WindowShouldClose(). Calling
+    -- os.exit() from Lua terminates the Android native activity abruptly.
     pcall(rl.CloseWindow)
-    os.exit(0)
 end
 
 local function pick_folder(load)
