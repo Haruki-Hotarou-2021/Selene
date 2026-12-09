@@ -300,11 +300,15 @@ local NOT_FOUND_TAG = "[selene:not_found]"
 local function is_missing_main(err)
     local msg = tostring(err or "")
 
-    if msg:sub(1, #NOT_FOUND_TAG) ~= NOT_FOUND_TAG then
+    -- Lua may prefix errors raised through nested pcall/dofile frames
+    -- with a source location. Search for the private marker instead of
+    -- assuming it is byte 1, then parse only the filename after it.
+    local marker_start = msg:find(NOT_FOUND_TAG, 1, true)
+    if marker_start == nil then
         return false
     end
 
-    local name = msg:sub(#NOT_FOUND_TAG + 1):match("^%s*(%S+)")
+    local name = msg:sub(marker_start + #NOT_FOUND_TAG):match("^%s*(%S+)")
 
     return name == "main.lua"
 end
@@ -348,18 +352,11 @@ if not ok then
         end
     end
 
-    if started then
-        return selene
-    end
-
-    error(
-        "cannot open main.lua: not found "
-            .. "(internal/external/user/assets/SAF)\n"
-            .. "Selecione a pasta que contém main.lua.\n"
-            .. "dofile: "
-            .. tostring(err),
-        0
-    )
+    -- The No Game screen owns the no-project state. If the user closes
+    -- it without selecting a game, finish the bootstrap normally instead
+    -- of raising a second error that opens the generic crash/error screen.
+    -- A successful selection has already executed main.lua.
+    return selene
 end
 
 return selene
