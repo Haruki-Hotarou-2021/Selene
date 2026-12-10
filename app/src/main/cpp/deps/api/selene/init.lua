@@ -269,6 +269,19 @@ package.loaded["sel"] = sel
 package.loaded["rl"] = rl
 
 ------------------------------------------------------------------------
+-- 4b) Launcher: gerenciador de cenas e proteção do ciclo de vida Raylib
+------------------------------------------------------------------------
+
+-- A janela principal continua pertencendo ao main.lua. O Launcher instala
+-- as proteções antes de executar o jogo e virtualiza InitWindow/CloseWindow
+-- para cenas filhas carregadas por launcher.run()/navigate().
+local launcher = require("selene.launcher")
+launcher.set_main("main.lua")
+rawset(selene, "launcher", launcher)
+_G.launcher = launcher
+package.loaded["launcher"] = launcher
+
+------------------------------------------------------------------------
 -- 5) main.lua (VFS)
 ------------------------------------------------------------------------
 
