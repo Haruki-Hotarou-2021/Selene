@@ -4576,6 +4576,20 @@ static void SeleneLifeResume(void)
     SeleneEmitLifecycleEvent("resume");
 }
 
+static void SeleneLifeFocus(int focused)
+{
+    if (!s_lifecycle_L) return;
+    lua_getglobal(s_lifecycle_L, "emit_event");
+    if (!lua_isfunction(s_lifecycle_L, -1)) { lua_pop(s_lifecycle_L, 1); return; }
+    lua_pushliteral(s_lifecycle_L, "focus");
+    lua_pushboolean(s_lifecycle_L, focused != 0);
+    if (lua_pcall(s_lifecycle_L, 2, 0, 0) != LUA_OK) {
+        TraceLog(LOG_WARNING, "event 'focus': %s", lua_tostring(s_lifecycle_L, -1));
+        lua_pop(s_lifecycle_L, 1);
+    }
+    if (!focused) SeleneEmitLifecycleEvent("blur");
+}
+
 static int s_last_lifecycle_orientation = -1;
 static void SeleneLifeResize(int w, int h)
 {
