@@ -2,6 +2,8 @@
 #include "../platform/platform.h"
 #include "raylib.h"
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 #include <limits.h>
 struct SeleneVFSStream { void *native; int open; };
 
