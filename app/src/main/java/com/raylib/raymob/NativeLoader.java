@@ -35,6 +35,7 @@ public class NativeLoader extends NativeActivity {
     public DisplayManager displayManager;
     public SoftKeyboard softKeyboard;
     public SafFolder safFolder;
+    public SeleneSafBridge seleneSafBridge;
     public AndroidUI androidUI;
     public boolean initCallback = false;
 
@@ -47,12 +48,14 @@ public class NativeLoader extends NativeActivity {
          * safFolder bridge must exist before that happens.
          */
         safFolder = new SafFolder(this);
+        seleneSafBridge = new SeleneSafBridge(this);
         androidUI = new AndroidUI(this);
 
         super.onCreate(savedInstanceState);
         displayManager = new DisplayManager(this);
         softKeyboard = new SoftKeyboard(this);
-        System.loadLibrary("raymob");   // Load your game library (don't change raymob, see gradle.properties)
+        System.loadLibrary("raymob");
+        SeleneSafBridge.nativeSetBridge(seleneSafBridge);   // Load your game library (don't change raymob, see gradle.properties)
     }
 
     // Handling loss and regain of application focus
@@ -81,6 +84,9 @@ public class NativeLoader extends NativeActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (safFolder != null) {
             safFolder.onActivityResult(requestCode, resultCode, data);
+        }
+        if (seleneSafBridge != null) {
+            seleneSafBridge.onActivityResult(requestCode, resultCode, data);
         }
         super.onActivityResult(requestCode, resultCode, data);
     }

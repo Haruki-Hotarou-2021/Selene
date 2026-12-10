@@ -1,0 +1,122 @@
+package com.raylib.raymob;
+import android.app.Activity;
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.util.Base64;
+import java.io.*;
+import java.util.*;
+
+/** Selene-owned SAF implementation; independent of RayMob's SafFolder. */
+public final class SeleneSafBridge {
+  private static final int REQUEST_TREE=0x53454C54;
+  private static final String PREFS="selene_saf_v1", KEY="mounts";
+  private final Activity activity;
+  private final LinkedHashMap<String,String> mounts=new LinkedHashMap<>();
+  private String pendingUri;
+  private boolean pending,cancelled;
+  public SeleneSafBridge(Activity a){activity=a;restore();}
+  public static native void nativeSetBridge(SeleneSafBridge bridge);
+  public void openFolderPicker(){
+    if(pending)return;pending=true;cancelled=false;pendingUri=null;
+    activity.runOnUiThread(()->{try{
+      Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|
+        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+      activity.startActivityForResult(i,REQUEST_TREE);
+    }catch(Exception e){pending=false;cancelled=true;}});
+  }
+  public void onActivityResult(int code,int result,Intent data){
+    if(code!=REQUEST_TREE)return;
+    if(result!=Activity.RESULT_OK||data==null||data.getData()==null){pending=false;cancelled=true;return;}
+    Uri uri=data.getData();int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    try{activity.getContentResolver().takePersistableUriPermission(uri,flags);pendingUri=uri.toString();pending=false;cancelled=false;}
+    catch(Exception e){pending=false;cancelled=true;}
+  }
+  public String pollFolderResult(){String s=pendingUri;pendingUri=null;return s;}
+  public boolean isPickerPending(){return pending;}
+  public boolean wasPickerCancelled(){return cancelled;}
+  public synchronized String mountPickedTree(String uri){
+    if(uri==null||uri.isEmpty())return null;String base=sanitize(displayName(uri)),alias=base;int n=2;
+    while(mounts.containsKey(alias)&&!uri.equals(mounts.get(alias)))alias=base+(n++);
+    mounts.put(alias,uri);persist();return alias;
+  }
+  public synchronized boolean mount(String alias,String uri){
+    if(alias==null||uri==null||alias.isEmpty()||uri.isEmpty())return false;
+    try{activity.getContentResolver().takePersistableUriPermission(Uri.parse(uri),Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}
+    catch(Exception e){return false;}mounts.put(sanitize(alias),uri);persist();return true;
+  }
+  public synchronized boolean unmount(String alias){
+    String uri=mounts.remove(alias);if(uri==null)return false;
+    try{activity.getContentResolver().releasePersistableUriPermission(Uri.parse(uri),Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}
+    persist();return true;
+  }
+  public synchronized int mountCount(){return mounts.size();}
+  public synchronized String mountAliasAt(int i){return i<0||i>=mounts.size()?null:new ArrayList<>(mounts.keySet()).get(i);}
+  public synchronized String mountUri(String a){return mounts.get(a);}
+  public synchronized boolean isAlias(String a){return mounts.containsKey(a);}
+  public boolean fileExists(String a,String p){try{return resolve(a,p)!=null;}catch(Exception e){return false;}}
+  public byte[] readFile(String a,String p){
+    try{Uri u=resolve(a,p);if(u==null)return null;InputStream in=activity.getContentResolver().openInputStream(u);if(in==null)return null;
+      try{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}finally{in.close();}
+    }catch(Exception e){return null;}
+  }
+  public boolean writeFile(String a,String p,byte[] data){
+    if(data==null||!safe(p))return false;
+    try{String[] parts=p.replace('\\','/').split("/");Uri parent=root(a);if(parent==null)return false;
+      for(int i=0;i<parts.length-1;i++){if(parts[i].isEmpty())continue;Uri c=findChild(parent,parts[i],a);
+        if(c==null)c=DocumentsContract.createDocument(activity.getContentResolver(),parent,DocumentsContract.Document.MIME_TYPE_DIR,parts[i]);if(c==null)return false;parent=c;}
+      String name=parts[parts.length-1];if(name.isEmpty())return false;Uri file=findChild(parent,name,a);
+      if(file==null)file=DocumentsContract.createDocument(activity.getContentResolver(),parent,"application/octet-stream",name);if(file==null)return false;
+      OutputStream out=activity.getContentResolver().openOutputStream(file,"wt");if(out==null)return false;
+      try{out.write(data);out.flush();}finally{out.close();}return true;
+    }catch(Exception e){return false;}
+  }
+  public String[] listDirectory(String a,String p){
+    try{Uri dir=resolve(a,p);if(dir==null)return null;Uri tree=Uri.parse(mountUri(a));
+      Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getDocumentId(dir));
+      Cursor c=activity.getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null);
+      if(c==null)return null;try{ArrayList<String> names=new ArrayList<>();while(c.moveToNext())names.add(c.getString(0));return names.toArray(new String[0]);}finally{c.close();}
+    }catch(Exception e){return null;}
+  }
+  public boolean makeDirectory(String a,String p){
+    if(!safe(p))return false;try{Uri parent=root(a);if(parent==null)return false;
+      for(String part:p.replace('\\','/').split("/")){if(part.isEmpty())continue;Uri c=findChild(parent,part,a);
+        if(c==null)c=DocumentsContract.createDocument(activity.getContentResolver(),parent,DocumentsContract.Document.MIME_TYPE_DIR,part);if(c==null)return false;parent=c;}return true;
+    }catch(Exception e){return false;}
+  }
+  public boolean deleteFile(String a,String p){try{Uri u=resolve(a,p);return u!=null&&DocumentsContract.deleteDocument(activity.getContentResolver(),u);}catch(Exception e){return false;}}
+  private Uri root(String a){String t=mountUri(a);if(t==null)return null;Uri u=Uri.parse(t);return DocumentsContract.buildDocumentUriUsingTree(u,DocumentsContract.getTreeDocumentId(u));}
+  private Uri resolve(String a,String p)throws Exception{
+    if(!safe(p))return null;Uri u=root(a);if(u==null)return null;if(p==null||p.isEmpty()||p.equals("."))return u;
+    for(String part:p.replace('\\','/').split("/")){if(part.isEmpty()||part.equals("."))continue;u=findChild(u,part,a);if(u==null)return null;}return u;
+  }
+  private Uri findChild(Uri parent,String name,String alias){
+    try{Uri tree=Uri.parse(mountUri(alias));String id=DocumentsContract.getDocumentId(parent);
+      Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
+      Cursor c=activity.getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null);
+      if(c==null)return null;try{while(c.moveToNext())if(name.equals(c.getString(1)))return DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0));}finally{c.close();}
+    }catch(Exception ignored){}return null;
+  }
+  private String displayName(String value){
+    try{Uri t=Uri.parse(value);Uri d=DocumentsContract.buildDocumentUriUsingTree(t,DocumentsContract.getTreeDocumentId(t));
+      Cursor c=activity.getContentResolver().query(d,new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null);
+      if(c!=null)try{if(c.moveToFirst())return c.getString(0);}finally{c.close();}
+    }catch(Exception ignored){}return "folder";
+  }
+  private static boolean safe(String p){if(p==null||p.startsWith("/")||p.indexOf(':')>=0)return false;for(String s:p.replace('\\','/').split("/"))if(s.equals(".."))return false;return true;}
+  private static String sanitize(String s){String v=s==null?"folder":s.replaceAll("[^A-Za-z0-9._-]","_");if(v.isEmpty()||v.equals(".")||v.equals(".."))v="folder";return v.length()>63?v.substring(0,63):v;}
+  private synchronized void persist(){
+    StringBuilder b=new StringBuilder();for(Map.Entry<String,String> e:mounts.entrySet()){if(b.length()>0)b.append('\n');
+      b.append(Base64.encodeToString(e.getKey().getBytes(),Base64.NO_WRAP)).append(':').append(Base64.encodeToString(e.getValue().getBytes(),Base64.NO_WRAP));}
+    activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(KEY,b.toString()).apply();
+  }
+  private synchronized void restore(){
+    String data=activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(KEY,"");
+    for(String line:data.split("\n")){int i=line.indexOf(':');if(i<=0)continue;try{
+      String a=new String(Base64.decode(line.substring(0,i),Base64.NO_WRAP)),u=new String(Base64.decode(line.substring(i+1),Base64.NO_WRAP));
+      if(u.startsWith("content://"))mounts.put(a,u);
+    }catch(Exception ignored){}}
+  }
+}
