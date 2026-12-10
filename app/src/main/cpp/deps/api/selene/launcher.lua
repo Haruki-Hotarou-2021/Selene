@@ -52,6 +52,8 @@ local native_loaders = {
   loadfile = loadfile,
 }
 local loader_wrappers = {}
+local pack = function(...) return { n = select("#", ...), ... } end
+local unpack_values = unpack or table.unpack
 
 launcher.config = {
   escape          = true, -- ESC volta para a cena anterior
@@ -847,13 +849,10 @@ function launcher.install()
 
       local result
       local ok, err = launcher.run(function()
-        result = { n = 0 }
-        local values = { native_loaders.dofile(filename) }
-        result.n = #values
-        for i = 1, result.n do result[i] = values[i] end
+        result = pack(native_loaders.dofile(filename))
       end, opts or {})
       if not ok then error(err, 2) end
-      if result then return unpack(result, 1, result.n) end
+      if result then return unpack_values(result, 1, result.n) end
     end
 
     loader_wrappers.require = function(name)
@@ -875,10 +874,7 @@ function launcher.install()
         local args = { n = select("#", ...), ... }
         local result
         local ok, err = launcher.run(function()
-          result = { n = 0 }
-          local values = { chunk(unpack(args, 1, args.n)) }
-          result.n = #values
-          for i = 1, result.n do result[i] = values[i] end
+          result = pack(chunk(unpack_values(args, 1, args.n)))
         end, opts or { isolate = false, chdir = false })
         if not ok then error(err, 2) end
         if result then return unpack(result, 1, result.n) end
