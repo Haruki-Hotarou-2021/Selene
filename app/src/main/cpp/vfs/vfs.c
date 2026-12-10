@@ -1,7 +1,44 @@
 #include "vfs.h"
 #include "../platform/platform.h"
 #include <stdlib.h>
+#include <limits.h>
 struct SeleneVFSStream { void *native; int open; };
+
+int SeleneVFSInitialize(void) { return SelenePlatformVFSInitialize(); }
+void SeleneVFSShutdown(void) { SelenePlatformVFSShutdown(); }
+int SeleneVFSResolvePathEx(const char *p, char *o, size_t n, SeleneVFSStorage *s)
+{
+    if (!p || !o || n == 0) return 0;
+    int storage = (int)SELENE_VFS_STORAGE_INTERNAL;
+    int found = SelenePlatformVFSResolvePathEx(p, o, n, &storage);
+    if (found && s) *s = (SeleneVFSStorage)storage;
+    return found;
+}
+int SeleneVFSResolvePath(const char *p, char *o, size_t n)
+{ return SeleneVFSResolvePathEx(p, o, n, NULL); }
+const char *SeleneVFSGetStorageName(SeleneVFSStorage s)
+{ return SelenePlatformVFSGetStorageName((int)s); }
+void SeleneVFSSetDefaultIOStorage(SeleneVFSStorage s)
+{ SelenePlatformVFSSetDefaultIOStorage((int)s); }
+SeleneVFSStorage SeleneVFSGetDefaultIOStorage(void)
+{ return (SeleneVFSStorage)SelenePlatformVFSGetDefaultIOStorage(); }
+void SeleneVFSSetGameRoot(SeleneVFSStorage s, const char *d)
+{ SelenePlatformVFSSetGameRoot((int)s, d); }
+void SeleneVFSSetGameRootSAF(const char *a, const char *d)
+{ SelenePlatformVFSSetGameRootSAF(a, d); }
+void SeleneVFSClearGameRoot(void) { SelenePlatformVFSClearGameRoot(); }
+int SeleneVFSHasGameRoot(void) { return SelenePlatformVFSHasGameRoot(); }
+int SeleneVFSGetGameRootStorage(SeleneVFSStorage *s)
+{
+    int storage = (int)SELENE_VFS_STORAGE_INTERNAL;
+    int found = SelenePlatformVFSGetGameRootStorage(&storage);
+    if (found && s) *s = (SeleneVFSStorage)storage;
+    return found;
+}
+const char *SeleneVFSGetGameRootDir(void) { return SelenePlatformVFSGetGameRootDir(); }
+const char *SeleneVFSGetGameRootSAFAlias(void) { return SelenePlatformVFSGetGameRootSAFAlias(); }
+void SeleneVFSSetDefaultSAFAlias(const char *a) { SelenePlatformVFSSetDefaultSAFAlias(a); }
+const char *SeleneVFSGetDefaultSAFAlias(void) { return SelenePlatformVFSGetDefaultSAFAlias(); }
 SeleneVFSStream *SeleneVFSOpenFile(const char *path, const char *mode)
 {
     if (!path || !mode || !mode[0]) return NULL;

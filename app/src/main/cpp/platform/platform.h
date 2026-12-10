@@ -3,6 +3,7 @@
 
 #include "lua.h"
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -17,6 +18,26 @@ extern "C" {
 void SelenePlatformInitialize(lua_State *L);
 void SelenePlatformLogInfo(const char *format, ...);
 void SelenePlatformLogError(const char *message);
+
+/*
+ * VFS control primitives. The Core owns the public API and storage enum;
+ * adapters translate these neutral integer identifiers to native backends.
+ */
+int SelenePlatformVFSInitialize(void);
+void SelenePlatformVFSShutdown(void);
+int SelenePlatformVFSResolvePathEx(const char *path, char *out_path, size_t out_size, int *storage);
+const char *SelenePlatformVFSGetStorageName(int storage);
+void SelenePlatformVFSSetDefaultIOStorage(int storage);
+int SelenePlatformVFSGetDefaultIOStorage(void);
+void SelenePlatformVFSSetGameRoot(int storage, const char *relative_dir);
+void SelenePlatformVFSSetGameRootSAF(const char *alias, const char *relative_dir);
+void SelenePlatformVFSClearGameRoot(void);
+int SelenePlatformVFSHasGameRoot(void);
+int SelenePlatformVFSGetGameRootStorage(int *storage);
+const char *SelenePlatformVFSGetGameRootDir(void);
+const char *SelenePlatformVFSGetGameRootSAFAlias(void);
+void SelenePlatformVFSSetDefaultSAFAlias(const char *alias);
+const char *SelenePlatformVFSGetDefaultSAFAlias(void);
 
 /* Native stream primitives consumed only by the Core VFS. */
 void *SelenePlatformVFSOpenFile(const char *path, const char *mode);

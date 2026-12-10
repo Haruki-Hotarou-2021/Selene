@@ -393,7 +393,7 @@ static int SeleneLoadResolvedLuaFile(
 typedef struct SeleneReadPath
 {
     int backend;                            /* 1 = PhysicsFS, 2 = SAF */
-    RaymobVFSStorage storage;               /* backend 1 */
+    SeleneVFSStorage storage;               /* backend 1 */
     char virtualPath[SELENE_VFS_PATH_MAX];  /* backend 1 */
     char alias[64];                         /* backend 2 */
     char relative[SELENE_VFS_PATH_MAX];     /* both */
@@ -549,7 +549,7 @@ static int SeleneJoinRelativePath(
 
 static void SeleneSetPhysfsReadPath(
     SeleneReadPath *out,
-    RaymobVFSStorage storage,
+    SeleneVFSStorage storage,
     const char *virtualPath
 )
 {
@@ -565,7 +565,7 @@ static void SeleneSetPhysfsReadPath(
     );
 
     const char *relative = virtualPath;
-    const char *storageName = RaymobGetVFSStorageName(storage);
+    const char *storageName = SeleneVFSGetStorageName(storage);
 
     if (storageName != NULL)
     {
@@ -594,7 +594,7 @@ static void SeleneSetSafReadPath(
 )
 {
     out->backend = 2;
-    out->storage = RAYMOB_VFS_STORAGE_USER;
+    out->storage = SELENE_VFS_STORAGE_USER;
     out->virtualPath[0] = '\0';
 
     snprintf(
@@ -685,9 +685,9 @@ static int SeleneResolveReadPath(
     if (SeleneHasExplicitVFSProtocol(filename))
     {
         char realPath[SELENE_VFS_PATH_MAX];
-        RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
+        SeleneVFSStorage storage = SELENE_VFS_STORAGE_INTERNAL;
 
-        if (!RaymobResolveVFSPathEx(
+        if (!SeleneVFSResolvePathEx(
                 filename,
                 realPath,
                 sizeof(realPath),
@@ -710,8 +710,8 @@ static int SeleneResolveReadPath(
      * 3) Game root SAF alias.
      */
     {
-        const char *alias = RaymobGetGameRootSafAlias();
-        const char *rootDir = RaymobGetGameRootDir();
+        const char *alias = SeleneVFSGetGameRootSAFAlias();
+        const char *rootDir = SeleneVFSGetGameRootDir();
 
         if (alias != NULL && alias[0] != '\0')
         {
@@ -752,9 +752,9 @@ static int SeleneResolveReadPath(
      */
     {
         char realPath[SELENE_VFS_PATH_MAX];
-        RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
+        SeleneVFSStorage storage = SELENE_VFS_STORAGE_INTERNAL;
 
-        if (RaymobResolveVFSPathEx(
+        if (SeleneVFSResolvePathEx(
                 filename,
                 realPath,
                 sizeof(realPath),
@@ -777,8 +777,8 @@ static int SeleneResolveReadPath(
     {
         RaymobSafPump();
 
-        const char *defaultAlias = RaymobGetDefaultSafAlias();
-        const char *rootDir = RaymobGetGameRootDir();
+        const char *defaultAlias = SeleneVFSGetDefaultSAFAlias();
+        const char *rootDir = SeleneVFSGetGameRootDir();
         int mountCount = RaymobGetSafMountCount();
 
         for (int i = -1; i < mountCount; ++i)
@@ -909,7 +909,7 @@ static int SeleneLoadLuaFileFromVFS(
     lua_State *L,
     const char *filename,
     int allow_api,
-    RaymobVFSStorage *found_storage,
+    SeleneVFSStorage *found_storage,
     char *found_relative,
     size_t found_relative_size,
     char *found_alias,
@@ -928,7 +928,7 @@ static int SeleneLoadLuaFileFromVFS(
 
     if (found_storage != NULL)
     {
-        *found_storage = RAYMOB_VFS_STORAGE_INTERNAL;
+        *found_storage = SELENE_VFS_STORAGE_INTERNAL;
     }
 
     if (found_relative != NULL && found_relative_size > 0)
@@ -1913,8 +1913,8 @@ static int SeleneDofile(
             "main.lua"
         ) == 0;
 
-    RaymobVFSStorage found_storage =
-        RAYMOB_VFS_STORAGE_INTERNAL;
+    SeleneVFSStorage found_storage =
+        SELENE_VFS_STORAGE_INTERNAL;
 
     char found_relative[1024];
     char found_alias[64];
@@ -1983,12 +1983,12 @@ static int SeleneDofile(
 
         if (found_alias[0] != '\0')
         {
-            RaymobSetGameRootSaf(
+            SeleneVFSSetGameRootSAF(
                 found_alias,
                 root_dir
             );
 
-            RaymobSetDefaultSafAlias(
+            SeleneVFSSetDefaultSAFAlias(
                 found_alias
             );
 
@@ -2000,22 +2000,22 @@ static int SeleneDofile(
         }
         else
         {
-            RaymobSetGameRoot(
+            SeleneVFSSetGameRoot(
                 found_storage,
                 root_dir
             );
 
-            RaymobSetDefaultSafAlias(
+            SeleneVFSSetDefaultSAFAlias(
                 NULL
             );
 
-            RaymobSetDefaultIOStorage(
+            SeleneVFSSetDefaultIOStorage(
                 found_storage
             );
 
             LOGI(
                 "main.lua from %s:%s -> game root",
-                RaymobGetVFSStorageName(found_storage),
+                SeleneVFSGetStorageName(found_storage),
                 root_dir
             );
         }
@@ -2437,7 +2437,7 @@ static int SeleneResolveIOPath(
      * Writes: the SAF game root owns unqualified paths.
      */
     {
-        const char *saf = RaymobGetDefaultSafAlias();
+        const char *saf = SeleneVFSGetDefaultSAFAlias();
 
         if (saf != NULL && saf[0] != '\0') {
             if (outSafPath == NULL || outAlias == NULL || outAliasSize == 0)
@@ -2446,7 +2446,7 @@ static int SeleneResolveIOPath(
             snprintf(outAlias, outAliasSize, "%s", saf);
 
             char rooted[1024];
-            const char *rootDir = RaymobGetGameRootDir();
+            const char *rootDir = SeleneVFSGetGameRootDir();
 
             if (!SeleneJoinRelativePath(
                     rootDir,
@@ -3910,7 +3910,7 @@ static int SeleneIOOpen(
              */
             char resolved[1024];
 
-            if (RaymobResolveVFSPath(filename, resolved, sizeof(resolved)))
+            if (SeleneVFSResolvePath(filename, resolved, sizeof(resolved)))
             {
                 SeleneVFSStream *file = SeleneVFSOpenFile(resolved, "r");
                 if (file != NULL)
@@ -4086,7 +4086,7 @@ static int SeleneIOLines(
             char resolved[1024];
             SeleneVFSStream *fallback = NULL;
 
-            if (RaymobResolveVFSPath(filename, resolved, sizeof(resolved)))
+            if (SeleneVFSResolvePath(filename, resolved, sizeof(resolved)))
                 fallback = SeleneVFSOpenFile(resolved, "r");
 
             if (fallback != NULL)
@@ -4678,15 +4678,15 @@ int main(int argc, char *argv[])
         SeleneLogError("CRASH NATIVO (C/C++)");
         SeleneLogError(g_crash_error_buffer);
         if (L != NULL) lua_close(L);
-        RaymobShutdownVFS();
+        SeleneVFSShutdown();
         return 1;
     }
 
     /* Passo 2 */
-    CHECKPOINT("Passo 2: Executando RaymobInitVFS()");
-    if (!RaymobInitVFS())
+    CHECKPOINT("Passo 2: Executando SeleneVFSInitialize()");
+    if (!SeleneVFSInitialize())
     {
-        SeleneLogError("PhysicsFS initialization: unable to initialize the VFS.");
+        SeleneLogError("VFS initialization failed.");
         return 1;
     }
 
@@ -4778,7 +4778,7 @@ int main(int argc, char *argv[])
 
     /* Passo 13 */
     CHECKPOINT("Passo 13: Encerrando execução");
-    RaymobShutdownVFS();
+    SeleneVFSShutdown();
 
     return exit_code;
 }

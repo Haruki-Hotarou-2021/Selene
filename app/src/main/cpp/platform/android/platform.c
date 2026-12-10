@@ -244,3 +244,33 @@ int SelenePlatformVFSFileSeek(void *f, uint64_t p) { return RaymobVFSFileSeek((P
 int SelenePlatformVFSFileEOF(void *f) { return RaymobVFSFileEOF((PHYSFS_File *)f); }
 int SelenePlatformVFSFileFlush(void *f) { return RaymobVFSFileFlush((PHYSFS_File *)f); }
 int SelenePlatformVFSFileClose(void *f) { return RaymobVFSFileClose((PHYSFS_File *)f); }
+
+
+/* Core VFS control adapter. RayMob remains an untouched temporary backend. */
+int SelenePlatformVFSInitialize(void) { return RaymobInitVFS() ? 1 : 0; }
+void SelenePlatformVFSShutdown(void) { RaymobShutdownVFS(); }
+int SelenePlatformVFSResolvePathEx(const char *p, char *o, size_t n, int *s)
+{
+    RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
+    int found = RaymobResolveVFSPathEx(p, o, n, &storage) ? 1 : 0;
+    if (found && s) *s = (int)storage;
+    return found;
+}
+const char *SelenePlatformVFSGetStorageName(int s) { return RaymobGetVFSStorageName((RaymobVFSStorage)s); }
+void SelenePlatformVFSSetDefaultIOStorage(int s) { RaymobSetDefaultIOStorage((RaymobVFSStorage)s); }
+int SelenePlatformVFSGetDefaultIOStorage(void) { return (int)RaymobGetDefaultIOStorage(); }
+void SelenePlatformVFSSetGameRoot(int s, const char *d) { RaymobSetGameRoot((RaymobVFSStorage)s, d); }
+void SelenePlatformVFSSetGameRootSAF(const char *a, const char *d) { RaymobSetGameRootSaf(a, d); }
+void SelenePlatformVFSClearGameRoot(void) { RaymobClearGameRoot(); }
+int SelenePlatformVFSHasGameRoot(void) { return RaymobHasGameRoot() ? 1 : 0; }
+int SelenePlatformVFSGetGameRootStorage(int *s)
+{
+    RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
+    int found = RaymobGetGameRootStorage(&storage) ? 1 : 0;
+    if (found && s) *s = (int)storage;
+    return found;
+}
+const char *SelenePlatformVFSGetGameRootDir(void) { return RaymobGetGameRootDir(); }
+const char *SelenePlatformVFSGetGameRootSAFAlias(void) { return RaymobGetGameRootSafAlias(); }
+void SelenePlatformVFSSetDefaultSAFAlias(const char *a) { RaymobSetDefaultSafAlias(a); }
+const char *SelenePlatformVFSGetDefaultSAFAlias(void) { return RaymobGetDefaultSafAlias(); }
