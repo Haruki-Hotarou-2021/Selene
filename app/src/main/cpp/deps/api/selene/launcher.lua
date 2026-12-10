@@ -1030,7 +1030,21 @@ local function run_once(path, opts)
 
   local file = path
   local source_path = type(path) == "string" and path or cfg.source_path
-  if type(source_path) == "string" and cfg.chdir then
+
+  -- PhysicsFS ChangeDirectory não representa o diretório de trabalho
+  -- de uma árvore SAF. Ao mudar para "games" e reduzir o nome para
+  -- "test.lua", o resolver SAF procura na raiz do jogo e perde "games/".
+  -- Em SAF, preserve o caminho completo e deixe o VFS resolver a árvore.
+  local api = rawget(_G, "selene")
+  local rm = type(api) == "table" and api.raymob or nil
+  local saf_count = 0
+  if type(rm) == "table" and type(rm.GetSafMountCount) == "function" then
+    local ok, count = pcall(rm.GetSafMountCount)
+    if ok and type(count) == "number" then saf_count = count end
+  end
+  local use_chdir = cfg.chdir and saf_count == 0
+
+  if type(source_path) == "string" and use_chdir then
     local dir, name = source_path:match("^(.*)[/\\]([^/\\]+)$")
     if dir and call("ChangeDirectory", dir) and type(path) == "string" then file = name end
   end
