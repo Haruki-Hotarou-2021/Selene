@@ -141,6 +141,14 @@ int SeleneVFSHasGameRoot(void){return s_core_game_root_valid;}
 int SeleneVFSGetGameRootStorage(SeleneVFSStorage *s){if(!s_core_game_root_valid)return 0;if(s)*s=s_core_game_root_storage;return 1;}
 const char *SeleneVFSGetGameRootDir(void){return s_core_game_root_dir;}
 const char *SeleneVFSGetGameRootSAFAlias(void){return s_core_game_root_saf;}
+void SeleneVFSSetDefaultSAFAlias(const char *alias)
+{
+    SelenePlatformVFSSetDefaultSAFAlias(alias);
+}
+const char *SeleneVFSGetDefaultSAFAlias(void)
+{
+    return SelenePlatformVFSGetDefaultSAFAlias();
+}
 SeleneVFSStream *SeleneVFSOpenFile(const char *path, const char *mode)
 {
     if (!path || !mode || !mode[0]) return NULL;
