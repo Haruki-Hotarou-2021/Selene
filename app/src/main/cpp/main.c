@@ -11,6 +11,7 @@
 #include "raymob-lua.h"
 #include "selene.h"
 #include "platform/platform.h"
+#include "vfs/vfs.h"
 
 #include <dlfcn.h>
 
@@ -229,11 +230,11 @@ static int SeleneLoadResolvedLuaFile(
 
     /*
      * The path has already been resolved by Raymob VFS.  Passing
-     * it back to RaymobVFSOpenFile() is therefore an explicit
+     * it back to SeleneVFSOpenFile() is therefore an explicit
      * namespace access and does not perform another priority scan.
      */
-    PHYSFS_File *file =
-        RaymobVFSOpenFile(
+    SeleneVFSStream *file =
+        SeleneVFSOpenFile(
             realPath,
             "r"
         );
@@ -250,13 +251,13 @@ static int SeleneLoadResolvedLuaFile(
     }
 
     PHYSFS_sint64 file_length =
-        RaymobVFSFileLength(
+        SeleneVFSFileLength(
             file
         );
 
     if (file_length < 0)
     {
-        RaymobVFSFileClose(file);
+        SeleneVFSFileClose(file);
 
         lua_pushfstring(
             L,
@@ -272,7 +273,7 @@ static int SeleneLoadResolvedLuaFile(
         (uint64_t)SIZE_MAX
     )
     {
-        RaymobVFSFileClose(file);
+        SeleneVFSFileClose(file);
 
         lua_pushfstring(
             L,
@@ -298,7 +299,7 @@ static int SeleneLoadResolvedLuaFile(
 
     if (buffer == NULL)
     {
-        RaymobVFSFileClose(file);
+        SeleneVFSFileClose(file);
 
         lua_pushfstring(
             L,
@@ -316,7 +317,7 @@ static int SeleneLoadResolvedLuaFile(
     )
     {
         PHYSFS_sint64 amount =
-            RaymobVFSFileRead(
+            SeleneVFSFileRead(
                 file,
                 buffer + total_read,
                 (PHYSFS_uint64)(
@@ -327,7 +328,7 @@ static int SeleneLoadResolvedLuaFile(
         if (amount <= 0)
         {
             RL_FREE(buffer);
-            RaymobVFSFileClose(file);
+            SeleneVFSFileClose(file);
 
             lua_pushfstring(
                 L,
@@ -342,7 +343,7 @@ static int SeleneLoadResolvedLuaFile(
             (size_t)amount;
     }
 
-    RaymobVFSFileClose(file);
+    SeleneVFSFileClose(file);
 
     char chunk_name[1024];
 
@@ -2271,7 +2272,7 @@ typedef struct SeleneVFSFile
 {
     SeleneVFSBackend backend;
 
-    PHYSFS_File *file;
+    SeleneVFSStream *file;
 
     unsigned char *buffer;
     size_t size;
@@ -2520,7 +2521,7 @@ static PHYSFS_sint64 SeleneFileBackendRead(
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileRead(handle->file, buffer, (PHYSFS_uint64)bytes);
+        return SeleneVFSFileRead(handle->file, buffer, (PHYSFS_uint64)bytes);
 
     if (buffer == NULL && bytes != 0)
         return -1;
@@ -2549,7 +2550,7 @@ static PHYSFS_sint64 SeleneFileBackendWrite(
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileWrite(handle->file, buffer, (PHYSFS_uint64)bytes);
+        return SeleneVFSFileWrite(handle->file, buffer, (PHYSFS_uint64)bytes);
 
     if (buffer == NULL && bytes != 0)
         return -1;
@@ -2580,7 +2581,7 @@ static PHYSFS_sint64 SeleneFileBackendTell(SeleneVFSFile *handle)
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileTell(handle->file);
+        return SeleneVFSFileTell(handle->file);
 
     return (PHYSFS_sint64)handle->position;
 }
@@ -2591,7 +2592,7 @@ static PHYSFS_sint64 SeleneFileBackendLength(SeleneVFSFile *handle)
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileLength(handle->file);
+        return SeleneVFSFileLength(handle->file);
 
     return (PHYSFS_sint64)handle->size;
 }
@@ -2602,7 +2603,7 @@ static int SeleneFileBackendSeek(SeleneVFSFile *handle, size_t position)
         return 0;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileSeek(handle->file, (PHYSFS_uint64)position);
+        return SeleneVFSFileSeek(handle->file, (PHYSFS_uint64)position);
 
     if (!handle->writable && position > handle->size)
         return 0;
@@ -2617,7 +2618,7 @@ static int SeleneFileBackendEOF(SeleneVFSFile *handle)
         return 1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileEOF(handle->file);
+        return SeleneVFSFileEOF(handle->file);
 
     return handle->position >= handle->size;
 }
@@ -2628,7 +2629,7 @@ static int SeleneFileBackendFlush(SeleneVFSFile *handle)
         return 0;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileFlush(handle->file);
+        return SeleneVFSFileFlush(handle->file);
 
     if (!handle->writable || !handle->dirty)
         return 1;
@@ -2666,7 +2667,7 @@ static int SeleneFileBackendClose(SeleneVFSFile *handle)
         ok = 0;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS) {
-        if (handle->file != NULL && !RaymobVFSFileClose(handle->file))
+        if (handle->file != NULL && !SeleneVFSFileClose(handle->file))
             ok = 0;
         handle->file = NULL;
     }
@@ -3911,7 +3912,7 @@ static int SeleneIOOpen(
 
             if (RaymobResolveVFSPath(filename, resolved, sizeof(resolved)))
             {
-                PHYSFS_File *file = RaymobVFSOpenFile(resolved, "r");
+                SeleneVFSStream *file = SeleneVFSOpenFile(resolved, "r");
                 if (file != NULL)
                 {
                     handle->backend = SELENE_VFS_BACKEND_PHYSFS;
@@ -3961,8 +3962,8 @@ static int SeleneIOOpen(
         return 1;
     }
 
-    PHYSFS_File *file =
-        RaymobVFSOpenFile(
+    SeleneVFSStream *file =
+        SeleneVFSOpenFile(
             vfsPath,
             mode
         );
@@ -4083,10 +4084,10 @@ static int SeleneIOLines(
         if (data == NULL)
         {
             char resolved[1024];
-            PHYSFS_File *fallback = NULL;
+            SeleneVFSStream *fallback = NULL;
 
             if (RaymobResolveVFSPath(filename, resolved, sizeof(resolved)))
-                fallback = RaymobVFSOpenFile(resolved, "r");
+                fallback = SeleneVFSOpenFile(resolved, "r");
 
             if (fallback != NULL)
             {
@@ -4120,8 +4121,8 @@ static int SeleneIOLines(
     }
     else
     {
-        PHYSFS_File *file =
-            RaymobVFSOpenFile(
+        SeleneVFSStream *file =
+            SeleneVFSOpenFile(
                 vfsPath,
                 "r"
             );

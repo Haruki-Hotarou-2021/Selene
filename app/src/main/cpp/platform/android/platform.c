@@ -1,6 +1,7 @@
 #include "../platform.h"
 
 #include "raymob.h"
+#include "physfs.h"
 #include "raylib.h"
 
 #include <android/log.h>
@@ -232,3 +233,14 @@ void SelenePlatformInitialize(lua_State *L)
 
     RaymobInstallLifecycleHooks();
 }
+
+/* Core VFS native stream backend: Android retains RayMob's SAF-aware IO. */
+void *SelenePlatformVFSOpenFile(const char *path, const char *mode) { return RaymobVFSOpenFile(path, mode); }
+int64_t SelenePlatformVFSFileRead(void *f, void *b, uint64_t n) { return RaymobVFSFileRead((PHYSFS_File *)f,b,n); }
+int64_t SelenePlatformVFSFileWrite(void *f, const void *b, uint64_t n) { return RaymobVFSFileWrite((PHYSFS_File *)f,b,n); }
+int64_t SelenePlatformVFSFileTell(void *f) { return RaymobVFSFileTell((PHYSFS_File *)f); }
+int64_t SelenePlatformVFSFileLength(void *f) { return RaymobVFSFileLength((PHYSFS_File *)f); }
+int SelenePlatformVFSFileSeek(void *f, uint64_t p) { return RaymobVFSFileSeek((PHYSFS_File *)f,p); }
+int SelenePlatformVFSFileEOF(void *f) { return RaymobVFSFileEOF((PHYSFS_File *)f); }
+int SelenePlatformVFSFileFlush(void *f) { return RaymobVFSFileFlush((PHYSFS_File *)f); }
+int SelenePlatformVFSFileClose(void *f) { return RaymobVFSFileClose((PHYSFS_File *)f); }
