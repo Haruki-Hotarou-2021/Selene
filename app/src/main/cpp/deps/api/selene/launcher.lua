@@ -126,6 +126,18 @@ local state = {
 
 local real, wrapped, guards, missing = {}, {}, {}, {}
 
+-- Raymob só é disponibilizado no runtime Android. Não use a resolução
+-- virtual no desktop: ali SetWindowSize deve controlar a janela nativa.
+local function is_mobile_runtime()
+  local api = rawget(_G, "selene")
+  local rm = type(api) == "table" and rawget(api, "raymob")
+  return type(rm) == "table" and type(rm.GetAndroidApp) == "function"
+end
+
+local function virtual_enabled(cfg)
+  return is_mobile_runtime() and (cfg or launcher.config).virtual ~= false
+end
+
 local function depth() return #state.stack end
 
 local function top_cfg()
@@ -226,14 +238,12 @@ local function apply_size(w, h)
     if not mw then return end
     w, h = mw, mh
   end
-  -- A resolução virtual é aplicada pelo RenderTexture do launcher.
-  -- Não encaminhe SetWindowSize à Raylib quando a janela é virtual: no
-  -- Android a função nativa é um stub e, em outras plataformas, alteraria
-  -- a janela física compartilhada por todas as cenas.
-  if cfg.virtual == false then call("SetWindowSize", w, h) end
+  -- A resolução virtual só substitui o redimensionamento nativo no Android.
+  -- No desktop, SetWindowSize continua controlando a janela normalmente.
+  local virtual = virtual_enabled(cfg)
+  if not virtual then call("SetWindowSize", w, h) end
   c.w, c.h = w, h
-  -- O jogo continua enxergando w x h; o launcher escala o desenho para a tela.
-  if auto or cfg.virtual == false then c.vw, c.vh = nil, nil else c.vw, c.vh = w, h end
+  if auto or not virtual then c.vw, c.vh = nil, nil else c.vw, c.vh = w, h end
   if cfg.center then center_window(w, h) end
 end
 
@@ -342,7 +352,7 @@ function guards.SetWindowSize(w, h)
   local c = state.cur
   local same = (c.w == w and c.h == h)
   local cfg = top_cfg() or launcher.config
-  local virtual = cfg.virtual ~= false and
+  local virtual = virtual_enabled(cfg) and
     type(w) == "number" and type(h) == "number" and w > 0 and h > 0
 
   c.w, c.h = w, h
@@ -964,7 +974,7 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
 
   -- 4. flags, tamanho, título, posição, FPS, tecla de saída, cursor, volume
   restore_flags(snap.flags)
-  if cfg and cfg.virtual == false and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+  if not virtual_enabled(cfg) and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
     call("SetWindowSize", saved.w, saved.h)
   end
   if saved.title then call("SetWindowTitle", saved.title) end
