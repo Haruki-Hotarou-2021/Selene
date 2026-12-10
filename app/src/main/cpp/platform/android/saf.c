@@ -8,7 +8,7 @@ static JavaVM *g_vm;
 static jobject g_bridge;
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm,void *r){(void)r;g_vm=vm;return JNI_VERSION_1_6;}
 JNIEXPORT void JNICALL Java_com_raylib_raymob_SeleneSafBridge_nativeSetBridge(JNIEnv*e,jclass c,jobject b){
- (void)c;if(g_bridge)(*e)->DeleteGlobalRef(e,g_bridge);g_bridge=b?(*e)->NewGlobalRef(e,b):NULL;(*e)->GetJavaVM(e,&g_vm);if(g_bridge){jclass k=(*e)->GetObjectClass(e,g_bridge);jmethodID m=(*e)->GetMethodID(e,k,"initialize","()V");if(m)(*e)->CallVoidMethod(e,g_bridge,m);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);(*e)->DeleteLocalRef(e,k);} if(g_bridge){jclass k=(*e)->GetObjectClass(e,g_bridge);jmethodID m=(*e)->GetMethodID(e,k,"initialize","()V");if(m)(*e)->CallVoidMethod(e,g_bridge,m);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);(*e)->DeleteLocalRef(e,k);}}
+ (void)c;if(g_bridge)(*e)->DeleteGlobalRef(e,g_bridge);g_bridge=b?(*e)->NewGlobalRef(e,b):NULL;(*e)->GetJavaVM(e,&g_vm);if(g_bridge){jclass k=(*e)->GetObjectClass(e,g_bridge);jmethodID m=(*e)->GetMethodID(e,k,"initialize","()V");if(m)(*e)->CallVoidMethod(e,g_bridge,m);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);(*e)->DeleteLocalRef(e,k);}}
 static JNIEnv *env_get(int *attached){JNIEnv*e=NULL;*attached=0;if(!g_vm)return NULL;
  if((*g_vm)->GetEnv(g_vm,(void**)&e,JNI_VERSION_1_6)!=JNI_OK){if((*g_vm)->AttachCurrentThread(g_vm,&e,NULL)!=JNI_OK)return NULL;*attached=1;}return e;}
 static void env_end(int a){if(a&&g_vm)(*g_vm)->DetachCurrentThread(g_vm);}

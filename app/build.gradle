@@ -125,6 +125,8 @@ android {
         updateFile("src/main/java/com/raylib/raymob/DisplayManager.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
         updateFile("src/main/java/com/raylib/raymob/SoftKeyboard.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
         updateFile("src/main/java/com/raylib/raymob/AndroidUI.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
+        updateFile("src/main/java/com/raylib/raymob/SeleneSafBridge.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
+        updateFile("src/main/cpp/platform/android/saf.c", "Java_com_raylib_raymob_SeleneSafBridge", "Java_" + project.properties['app.application_id'].replace(".", "_") + "_SeleneSafBridge")
 
         // Modify the package name in proguard-rules.pro
         updateFile("proguard-rules.pro", "com.raylib.raymob", project.properties['app.application_id'])
@@ -147,6 +149,8 @@ android {
         updateFile("src/main/java/com/raylib/raymob/DisplayManager.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
         updateFile("src/main/java/com/raylib/raymob/SoftKeyboard.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
         updateFile("src/main/java/com/raylib/raymob/AndroidUI.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
+        updateFile("src/main/java/com/raylib/raymob/SeleneSafBridge.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
+        updateFile("src/main/cpp/platform/android/saf.c", "Java_" + project.properties['app.application_id'].replace(".", "_") + "_SeleneSafBridge", "Java_com_raylib_raymob_SeleneSafBridge")
 
         // Restore the package name in proguard-rules.pro
         updateFile("proguard-rules.pro", project.properties['app.application_id'], "com.raylib.raymob")
