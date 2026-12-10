@@ -1,0 +1,19 @@
+[submodule "app/src/main/cpp/deps/luajit"]
+	path = app/src/main/cpp/deps/luajit
+	url = https://github.com/LuaJIT/LuaJIT.git
+
+[submodule "app/src/main/cpp/deps/physfs"]
+	path = app/src/main/cpp/deps/physfs
+	url = https://github.com/icculus/physfs.git
+
+[submodule "app/src/main/cpp/deps/raylib"]
+	path = app/src/main/cpp/deps/raylib
+	url = https://github.com/raysan5/raylib.git
+
+[submodule "app/src/main/cpp/deps/box2d"]
+	path = app/src/main/cpp/deps/box2d
+	url = https://github.com/erincatto/box2d.git
+
+[submodule "app/src/main/cpp/deps/box3d"]
+	path = app/src/main/cpp/deps/box3d
+	url = https://github.com/erincatto/box3d.git
