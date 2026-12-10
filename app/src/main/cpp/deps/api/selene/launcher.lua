@@ -344,8 +344,14 @@ local function exit_pressed(c)
   if not cfg or not cfg.escape or c.exit_key == KEY_NULL then return false end
   -- o estado das teclas só muda no EndDrawing: uma consulta por frame basta
   if state.esc_frame == state.frame then return false end
-  if key_hit(c.exit_key) then return true end
-  if cfg.back_key and key_hit(KEY_BACK) then return true end
+  local pressed = key_hit(c.exit_key) or (cfg.back_key and key_hit(KEY_BACK))
+  if pressed then
+    if launcher.config.history == false or not state.history_enabled then
+      state.history_enabled = false
+      state.unwind = 0
+    end
+    return true
+  end
   state.esc_frame = state.frame
   return false
 end
@@ -893,6 +899,8 @@ end
 -- Executa UMA tela. Retorna ok, err.
 local function run_once(path, opts)
   local cfg = setmetatable(shallow_copy(opts or {}), { __index = launcher.config })
+  local scene_name = type(path) == "string" and path or
+    ((opts and opts.name) or (type(path) == "function" and "<chunk>" or "<scene>"))
 
   -- frame do pai aberto: fecha agora e reabre no fim
   local parent_was_drawing = state.drawing
@@ -929,13 +937,11 @@ local function run_once(path, opts)
   c.w, c.h, c.title, c.fps = saved.w, saved.h, saved.title, saved.fps
   state.cur = c
   state.stack[#state.stack + 1] = {
-    path = path, cfg = cfg, mark = mark,
-    main = (path == state.main_path),
+    path = scene_name, cfg = cfg, mark = mark,
+    main = (type(path) == "string" and path == state.main_path),
   }
 
   local file = path
-  local scene_name = type(path) == "string" and path or
-    (type(path) == "function" and (opts and opts.name) or "<scene>")
   if type(path) == "string" and cfg.chdir then
     local dir, name = path:match("^(.*)[/\\]([^/\\]+)$")
     if dir and call("ChangeDirectory", dir) then file = name end
