@@ -19,9 +19,10 @@ M.ORIENTATION_SENSOR_LANDSCAPE = 11
 M.ORIENTATION_SENSOR_PORTRAIT = 12
 M.ORIENTATION_USER_LANDSCAPE = 13
 M.ORIENTATION_USER_PORTRAIT = 14
+M.ORIENTATION_FULL_USER = 15
 
 function M.set_orientation(value)
-    assert(type(value) == "number" and value % 1 == 0 and value >= 0 and value <= 14,
+    assert(type(value) == "number" and value % 1 == 0 and value >= 0 and value <= 15,
         "unsupported Android orientation")
     rm.RaymobSetScreenOrientation(value)
 end
@@ -33,6 +34,7 @@ function M.landscape_reversed() M.set_orientation(M.ORIENTATION_LANDSCAPE_REVERS
 function M.sensor() M.set_orientation(M.ORIENTATION_SENSOR) end
 function M.full_sensor() M.set_orientation(M.ORIENTATION_FULL_SENSOR) end
 function M.user_orientation() M.set_orientation(M.ORIENTATION_USER) end
+function M.full_user() M.set_orientation(M.ORIENTATION_FULL_USER) end
 function M.lock_orientation() M.set_orientation(M.ORIENTATION_LOCKED) end
 function M.unlock_orientation() rm.RaymobUnlockOrientation() end
 
@@ -48,7 +50,7 @@ M.keyboard = {
 
 M.TOAST_SHORT, M.TOAST_LONG = 0, 1
 M.TOAST_BOTTOM, M.TOAST_CENTER, M.TOAST_TOP = 0, 1, 2
-M.NOTIFICATION_DEFAULT, M.NOTIFICATION_BIG_TEXT, M.NOTIFICATION_PROGRESS = 0, 1, 2
+M.NOTIFICATION_DEFAULT, M.NOTIFICATION_BIG_TEXT, M.NOTIFICATION_PROGRESS, M.NOTIFICATION_INBOX = 0, 1, 2, 3
 M.NOTIFICATION_PRIORITY_MIN, M.NOTIFICATION_PRIORITY_LOW = -2, -1
 M.NOTIFICATION_PRIORITY_DEFAULT, M.NOTIFICATION_PRIORITY_HIGH, M.NOTIFICATION_PRIORITY_MAX = 0, 1, 2
 M.NOTIFICATION_IMPORTANCE_NONE, M.NOTIFICATION_IMPORTANCE_MIN = 0, 1
@@ -94,6 +96,10 @@ function M.notify(options)
 end
 function M.notify_big_text(options)
     options = options or {}; options.style = M.NOTIFICATION_BIG_TEXT
+    return M.notify(options)
+end
+function M.notify_inbox(options)
+    options = options or {}; options.style = M.NOTIFICATION_INBOX
     return M.notify(options)
 end
 function M.notify_progress(options)

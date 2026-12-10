@@ -89,6 +89,11 @@ public final class AndroidUI {
                     .setDefaults(((flags & 4) != 0 ? Notification.DEFAULT_SOUND : 0)
                         | ((flags & 8) != 0 ? Notification.DEFAULT_VIBRATE : 0));
                 if (style == 1) builder.setStyle(new Notification.BigTextStyle().bigText(bigText));
+                if (style == 3) {
+                    Notification.InboxStyle inbox = new Notification.InboxStyle();
+                    for (String line : bigText.split("\\n")) inbox.addLine(line);
+                    builder.setStyle(inbox);
+                }
                 if (style == 2) {
                     int max = Math.max(1, maxProgress);
                     builder.setProgress(max, Math.max(0, Math.min(progress, max)), false);
