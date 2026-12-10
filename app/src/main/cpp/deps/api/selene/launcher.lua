@@ -44,6 +44,17 @@ end
 
 local launcher = { _selene_launcher = true }
 
+-- Funções nativas do runtime Selene, preservadas antes da instalação dos dispatchers.
+local native_loaders = {
+  dofile = dofile,
+  require = require,
+  load = load,
+  loadfile = loadfile,
+}
+local loader_wrappers = {}
+local pack = function(...) return { n = select("#", ...), ... } end
+local unpack_values = unpack or table.unpack
+
 launcher.config = {
   escape          = true, -- ESC volta para a cena anterior
   history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha
@@ -823,6 +834,69 @@ function launcher.install()
       end
     end
   end
+
+  -- Integra os carregadores Lua ao Launcher sem exigir require("launcher")
+  -- nos projetos. O main.lua raiz é o único dofile executado diretamente
+  -- pelo bootstrap; os demais scripts entram no histórico automaticamente.
+  if not loader_wrappers.dofile then
+    loader_wrappers.dofile = function(filename, opts)
+      if depth() == 0 and filename == state.main_path then
+        return native_loaders.dofile(filename)
+      end
+      if depth() > 0 then
+        return native_loaders.dofile(filename)
+      end
+
+      local ok, err, result = launcher.run(filename, opts or {})
+      if not ok then error(err, 2) end
+      if result then return unpack_values(result, 1, result.n) end
+    end
+
+    loader_wrappers.require = function(name)
+      -- Dependências de um jogo são carregadas normalmente dentro da cena.
+      if depth() > 0 then return native_loaders.require(name) end
+
+      local result
+      local ok, err = launcher.run(function()
+        result = native_loaders.require(name)
+      end, { isolate = false, chdir = false, name = name })
+      if not ok then error(err, 2) end
+      return result
+    end
+
+    local function wrap_chunk(chunk, opts)
+      if type(chunk) ~= "function" then return chunk end
+      return function(...)
+        if depth() > 0 then return chunk(...) end
+        local args = { n = select("#", ...), ... }
+        local result
+        local ok, err = launcher.run(function()
+          result = pack(chunk(unpack_values(args, 1, args.n)))
+        end, opts or { isolate = false, chdir = false })
+        if not ok then error(err, 2) end
+        if result then return unpack_values(result, 1, result.n) end
+      end
+    end
+
+    loader_wrappers.load = function(...)
+      local chunk, err = native_loaders.load(...)
+      if not chunk then return nil, err end
+      local chunk_name = select(2, ...)
+      return wrap_chunk(chunk, { name = chunk_name or "<chunk>", isolate = false, chdir = false })
+    end
+
+    loader_wrappers.loadfile = function(...)
+      local filename = select(1, ...)
+      local chunk, err = native_loaders.loadfile(...)
+      if not chunk then return nil, err end
+      return wrap_chunk(chunk, { name = filename, source_path = filename, isolate = false })
+    end
+  end
+
+  _G.dofile = loader_wrappers.dofile
+  _G.require = loader_wrappers.require
+  _G.load = loader_wrappers.load
+  _G.loadfile = loader_wrappers.loadfile
 end
 
 ---------------------------------------------------------------------
@@ -955,36 +1029,54 @@ local function run_once(path, opts)
   }
 
   local file = path
-  if type(path) == "string" and cfg.chdir then
-    local dir, name = path:match("^(.*)[/\\]([^/\\]+)$")
-    if dir and call("ChangeDirectory", dir) then file = name end
+  local source_path = type(path) == "string" and path or cfg.source_path
+
+  -- PhysicsFS ChangeDirectory não representa o diretório de trabalho
+  -- de uma árvore SAF. Ao mudar para "games" e reduzir o nome para
+  -- "test.lua", o resolver SAF procura na raiz do jogo e perde "games/".
+  -- Em SAF, preserve o caminho completo e deixe o VFS resolver a árvore.
+  local api = rawget(_G, "selene")
+  local rm = type(api) == "table" and api.raymob or nil
+  local saf_count = 0
+  if type(rm) == "table" and type(rm.GetSafMountCount) == "function" then
+    local ok, count = pcall(rm.GetSafMountCount)
+    if ok and type(count) == "number" then saf_count = count end
+  end
+  local use_chdir = cfg.chdir and saf_count == 0
+
+  if type(source_path) == "string" and use_chdir then
+    local dir, name = source_path:match("^(.*)[/\\]([^/\\]+)$")
+    if dir and call("ChangeDirectory", dir) and type(path) == "string" then file = name end
   end
   apply_exit_key() -- com cfg.escape o ESC real fica desligado
 
+  local scene_result
   local ok, err = xpcall(function()
-    local result
+    local values
     if type(path) == "function" then
       -- chunk retornado por load()/loadfile(), executado dentro do contexto da cena
-      result = path()
+      values = pack(path())
     elseif type(path) == "table" then
       -- cena declarativa: { load, update, draw, unload }
-      result = path
+      values = pack(path)
     elseif type(path) == "string" then
       local loader = cfg.loader or "dofile"
       if loader == "require" then
-        result = require(path)
+        values = pack(require(path))
       elseif loader == "load" then
         local chunk, load_err = loadfile(file)
         if not chunk then error(load_err, 0) end
-        result = chunk()
+        values = pack(chunk())
       elseif loader == "dofile" then
-        result = dofile(file)
+        values = pack(dofile(file))
       else
         error("launcher.run: loader deve ser 'dofile', 'require' ou 'load'", 0)
       end
     else
       error("launcher.run: esperado caminho, função/chunk ou tabela de cena", 0)
     end
+    scene_result = values
+    local result = values[1]
     if type(result) == "table" and (result.update or result.draw or result.load or result.unload) then
       run_module(result)
     end
@@ -998,7 +1090,7 @@ local function run_once(path, opts)
   cleanup_child(mark, open0, saved, snap)
 
   if cfg.isolate then
-    restore(_G, g_snap, { launcher = true })
+    restore(_G, g_snap, { launcher = true, dofile = true, require = true, load = true, loadfile = true })
     restore(package.loaded, p_snap)
     launcher.install() -- _G foi restaurado: garante as proteções
   end
@@ -1013,7 +1105,7 @@ local function run_once(path, opts)
     return false, err
   end
   launcher.last_error = nil
-  return true
+  return true, nil, scene_result
 end
 
 ---------------------------------------------------------------------
@@ -1037,9 +1129,9 @@ function launcher.run(path, opts)
     "launcher.run: esperado caminho, função/chunk ou tabela de cena")
   launcher.install()
   local level = #state.stack + 1
-  local ok, err
+  local ok, err, result
   while true do
-    ok, err = run_once(path, opts)
+    ok, err, result = run_once(path, opts)
 
     -- back/home/navigate/X pediram para voltar mais de uma tela:
     -- fecha também a tela que chamou run() e deixa o próximo run() continuar
@@ -1059,7 +1151,7 @@ function launcher.run(path, opts)
       break
     end
   end
-  return ok, err
+  return ok, err, result
 end
 
 -- Define o script principal (padrão: "main.lua"). launcher.home() volta a ele.

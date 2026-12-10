@@ -444,6 +444,8 @@ endif()
 target_link_options(${APP_LIB_NAME} PRIVATE
     -Wl,--gc-sections
     -Wl,--as-needed
+    # Require 16 KB alignment for every ELF PT_LOAD segment.
+    -Wl,-z,max-page-size=16384
 )
 
 

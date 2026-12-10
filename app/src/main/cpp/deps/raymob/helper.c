@@ -367,7 +367,7 @@ void* ReadFromAppStorage(const char *filepath, int *dataSize){
     return data;
 }
 
-bool WriteToAppStorage(const char *filepath, void *data, unsigned int dataSize){
+bool WriteToAppStorage(const char *filepath, const void *data, unsigned int dataSize){
 
     char *appStoragePath = GetAppStoragePath();
 

@@ -269,7 +269,7 @@ unsigned char *RaymobVFSLoadFileData(
 
 bool RaymobVFSSaveFileData(
     const char *fileName,
-    void *data,
+    const void *data,
     int dataSize
 );
 
@@ -2496,7 +2496,7 @@ unsigned char *RaymobVFSLoadFileData(
 
 bool RaymobVFSSaveFileData(
     const char *fileName,
-    void *data,
+    const void *data,
     int dataSize
 )
 {

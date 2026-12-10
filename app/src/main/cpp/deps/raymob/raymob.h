@@ -242,7 +242,7 @@ void *ReadFromAppStorage(
 
 bool WriteToAppStorage(
     const char *filepath,
-    void *data,
+    const void *data,
     unsigned int size
 );
 
@@ -621,7 +621,7 @@ unsigned char *RaymobVFSLoadFileData(
  */
 bool RaymobVFSSaveFileData(
     const char *fileName,
-    void *data,
+    const void *data,
     int dataSize
 );
 
