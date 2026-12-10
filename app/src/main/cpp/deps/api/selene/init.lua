@@ -83,6 +83,86 @@ for i = 1, #modules do
     end
 end
 
+
+------------------------------------------------------------------------
+-- Event Manager
+------------------------------------------------------------------------
+local event_handlers, event_next_id = {}, 0
+local function event_name(name)
+    if type(name) ~= "string" or name == "" then error("event name must be a non-empty string", 3) end
+    return name:lower()
+end
+local function add_event(name, callback, once)
+    name = event_name(name)
+    if type(callback) ~= "function" then error("event callback must be a function", 3) end
+    event_next_id = event_next_id + 1
+    local e = { id = event_next_id, callback = callback, active = true, once = once }
+    local list = event_handlers[name] or {}; event_handlers[name] = list; list[#list + 1] = e
+    return e.id
+end
+local function on_event(name, callback) return add_event(name, callback, false) end
+local function once_event(name, callback) return add_event(name, callback, true) end
+local function off_event(name, callback_or_id)
+    name = event_name(name)
+    local list, removed = event_handlers[name], 0
+    if not list then return 0 end
+    for i = #list, 1, -1 do
+        local e = list[i]
+        if callback_or_id == nil or callback_or_id == e.id or callback_or_id == e.callback then
+            e.active = false; table.remove(list, i); removed = removed + 1
+        end
+    end
+    if #list == 0 then event_handlers[name] = nil end
+    return removed
+end
+local function emit_event(name, ...)
+    name = event_name(name)
+    local list = event_handlers[name]; if not list then return 0 end
+    local snapshot, called = {}, 0
+    for i = 1, #list do snapshot[i] = list[i] end
+    for i = 1, #snapshot do
+        local e = snapshot[i]
+        if e.active then
+            if e.once then e.active = false; off_event(name, e.id) end
+            called = called + 1
+            local ok, err = pcall(e.callback, ...)
+            if not ok then
+                local msg = "[Selene event:" .. name .. "] " .. tostring(err)
+                if type(TraceLog) == "function" and LOG_WARNING ~= nil then pcall(TraceLog, LOG_WARNING, "%s", msg)
+                else pcall(print, msg) end
+            end
+        end
+    end
+    return called
+end
+rawset(selene, "on_event", on_event)
+rawset(selene, "off_event", off_event)
+rawset(selene, "once_event", once_event)
+rawset(selene, "emit_event", emit_event)
+
+-- Desktop polling adapter; the Launcher calls this once per frame.
+local last_focus, last_orientation = nil, nil
+local function poll_events()
+    if type(IsWindowReady) ~= "function" or not IsWindowReady() then return end
+    if type(IsWindowResized) == "function" and IsWindowResized() then
+        local w = type(GetScreenWidth) == "function" and GetScreenWidth() or 0
+        local h = type(GetScreenHeight) == "function" and GetScreenHeight() or 0
+        emit_event("resize", w, h)
+        local o = w >= h and "landscape" or "portrait"
+        if last_orientation and o ~= last_orientation then emit_event("orientation", o, w, h) end
+        last_orientation = o
+    end
+    if type(IsWindowFocused) == "function" then
+        local focused = not not IsWindowFocused()
+        if last_focus ~= nil and focused ~= last_focus then
+            emit_event("focus", focused)
+            if focused then emit_event("resume") else emit_event("blur"); emit_event("pause") end
+        end
+        last_focus = focused
+    end
+end
+rawset(selene, "poll_events", poll_events)
+
 -----------------------------------------------------------------------
 -- 2c) Read-only configurável de `selene`, `sel` e `rl`
 -----------------------------------------------------------------------

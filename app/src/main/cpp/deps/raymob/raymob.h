@@ -871,8 +871,9 @@ void RaymobUnlockOrientation(void);
  * ============================================================ */
 
 typedef void (*RaymobLife0Fn)(void);
+typedef void (*RaymobLife1iFn)(int);
 typedef void (*RaymobLife2iFn)(int, int);
-void RaymobLifecycleSetHandlers(RaymobLife0Fn pause_fn, RaymobLife0Fn resume_fn, RaymobLife2iFn resize_fn);
+void RaymobLifecycleSetHandlers(RaymobLife0Fn pause_fn, RaymobLife0Fn resume_fn, RaymobLife2iFn resize_fn, RaymobLife1iFn focus_fn);
 void RaymobInstallLifecycleHooks(void);
 
 /* ============================================================

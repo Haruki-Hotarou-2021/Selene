@@ -404,11 +404,22 @@ local function exit_pressed(c)
 end
 
 function guards.WindowShouldClose()
-  if depth() == 0 then return call("WindowShouldClose") end
+  local poll = rawget(_G, "poll_events")
+  if type(poll) == "function" then pcall(poll) end
+  if depth() == 0 then
+    local closing = call("WindowShouldClose")
+    if closing and not state.close_event_sent then
+      state.close_event_sent = true
+      local emit = rawget(_G, "emit_event")
+      if type(emit) == "function" then pcall(emit, "close") end
+    end
+    return closing
+  end
   local c = state.cur
   c.uses_wsc = true
   if c.want_close then return true end
   if call("WindowShouldClose") then -- botão X da janela: encerra tudo
+    if not state.close_event_sent then state.close_event_sent = true; local emit = rawget(_G, "emit_event"); if type(emit) == "function" then pcall(emit, "close") end end
     state.quit, c.want_close = true, true
     state.unwind = 0
     return true
