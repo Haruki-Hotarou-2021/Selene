@@ -85,12 +85,13 @@ public final class AndroidUI {
         if (id == 0) id = activity.getResources().getIdentifier(name, "mipmap", activity.getPackageName());
         return id == 0 ? fallback : id;
     }
-    private PendingIntent activityIntent(int requestCode, String action) {
+    private PendingIntent activityIntent(int requestCode, String action, boolean mutable) {
         Intent intent = new Intent(activity, NativeLoader.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (action != null) intent.putExtra(ACTION_EXTRA, action);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        if (Build.VERSION.SDK_INT >= 31) flags |= mutable ? PendingIntent.FLAG_MUTABLE : PendingIntent.FLAG_IMMUTABLE;
+        else if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getActivity(activity, requestCode, intent, flags);
     }
 
@@ -136,7 +137,7 @@ public final class AndroidUI {
                     b.setDefaults((o.optBoolean("sound", false) ? Notification.DEFAULT_SOUND : 0) |
                         (o.optBoolean("vibrate", false) ? Notification.DEFAULT_VIBRATE : 0));
                 if (o.has("content_intent") || o.optBoolean("open_app", true))
-                    b.setContentIntent(activityIntent(id * 1000, o.optString("content_action", null)));
+                    b.setContentIntent(activityIntent(id * 1000, o.optString("content_action", null), false));
 
                 Bitmap large = bitmap(o.opt("large_icon"));
                 if (large != null) b.setLargeIcon(large);
@@ -173,10 +174,10 @@ public final class AndroidUI {
                     String label=a.optString("title",a.optString("text","Action"));
                     String action=a.optString("action",a.optString("id",label));
                     int icon=resourceIcon(a.has("icon")?a.opt("icon"):null,android.R.drawable.ic_menu_view);
-                    PendingIntent pi=activityIntent(id*100+i+1,action);
+                    String inputKey=a.optString("remote_input", "");
+                    PendingIntent pi=activityIntent(id*100+i+1,action,!inputKey.isEmpty());
                     if(Build.VERSION.SDK_INT>=23) {
                         Notification.Action.Builder actionBuilder=new Notification.Action.Builder(icon,label,pi);
-                        String inputKey=a.optString("remote_input", "");
                         if(!inputKey.isEmpty() && Build.VERSION.SDK_INT>=20) {
                             RemoteInput input=new RemoteInput.Builder(inputKey)
                                 .setLabel(a.optString("input_label","Reply")).build();
