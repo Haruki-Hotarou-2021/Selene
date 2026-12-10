@@ -1165,7 +1165,7 @@ bool RaymobWaitOpenFolder(char *outAlias, size_t outAliasSize, int timeout_ms)
         if (app != NULL) {
             int events = 0;
             struct android_poll_source *source = NULL;
-            int ident = ALooper_pollAll(step_ms, NULL, &events, (void **)&source);
+            int ident = ALooper_pollOnce(step_ms, NULL, &events, (void **)&source);
             /* LOOPER_ID_INPUT == 1, LOOPER_ID_MAIN == 2 in native_app_glue.h */
             if (ident == 1 /* LOOPER_ID_INPUT */ && source != NULL)
                 source->process(app, source);
