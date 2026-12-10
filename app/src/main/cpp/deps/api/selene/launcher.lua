@@ -847,12 +847,7 @@ function launcher.install()
         return native_loaders.dofile(filename)
       end
 
-      local result
-      local scene_opts = shallow_copy(opts or {})
-      scene_opts.name = scene_opts.name or filename
-      local ok, err = launcher.run(function()
-        result = pack(native_loaders.dofile(filename))
-      end, scene_opts)
+      local ok, err, result = launcher.run(filename, opts or {})
       if not ok then error(err, 2) end
       if result then return unpack_values(result, 1, result.n) end
     end
@@ -894,7 +889,7 @@ function launcher.install()
       local filename = select(1, ...)
       local chunk, err = native_loaders.loadfile(...)
       if not chunk then return nil, err end
-      return wrap_chunk(chunk, { name = filename, isolate = false, chdir = false })
+      return wrap_chunk(chunk, { name = filename, source_path = filename, isolate = false })
     end
   end
 
@@ -1034,36 +1029,40 @@ local function run_once(path, opts)
   }
 
   local file = path
-  if type(path) == "string" and cfg.chdir then
-    local dir, name = path:match("^(.*)[/\\]([^/\\]+)$")
-    if dir and call("ChangeDirectory", dir) then file = name end
+  local source_path = type(path) == "string" and path or cfg.source_path
+  if type(source_path) == "string" and cfg.chdir then
+    local dir, name = source_path:match("^(.*)[/\\]([^/\\]+)$")
+    if dir and call("ChangeDirectory", dir) and type(path) == "string" then file = name end
   end
   apply_exit_key() -- com cfg.escape o ESC real fica desligado
 
+  local scene_result
   local ok, err = xpcall(function()
-    local result
+    local values
     if type(path) == "function" then
       -- chunk retornado por load()/loadfile(), executado dentro do contexto da cena
-      result = path()
+      values = pack(path())
     elseif type(path) == "table" then
       -- cena declarativa: { load, update, draw, unload }
-      result = path
+      values = pack(path)
     elseif type(path) == "string" then
       local loader = cfg.loader or "dofile"
       if loader == "require" then
-        result = require(path)
+        values = pack(require(path))
       elseif loader == "load" then
         local chunk, load_err = loadfile(file)
         if not chunk then error(load_err, 0) end
-        result = chunk()
+        values = pack(chunk())
       elseif loader == "dofile" then
-        result = dofile(file)
+        values = pack(dofile(file))
       else
         error("launcher.run: loader deve ser 'dofile', 'require' ou 'load'", 0)
       end
     else
       error("launcher.run: esperado caminho, função/chunk ou tabela de cena", 0)
     end
+    scene_result = values
+    local result = values[1]
     if type(result) == "table" and (result.update or result.draw or result.load or result.unload) then
       run_module(result)
     end
@@ -1092,7 +1091,7 @@ local function run_once(path, opts)
     return false, err
   end
   launcher.last_error = nil
-  return true
+  return true, nil, scene_result
 end
 
 ---------------------------------------------------------------------
@@ -1116,9 +1115,9 @@ function launcher.run(path, opts)
     "launcher.run: esperado caminho, função/chunk ou tabela de cena")
   launcher.install()
   local level = #state.stack + 1
-  local ok, err
+  local ok, err, result
   while true do
-    ok, err = run_once(path, opts)
+    ok, err, result = run_once(path, opts)
 
     -- back/home/navigate/X pediram para voltar mais de uma tela:
     -- fecha também a tela que chamou run() e deixa o próximo run() continuar
@@ -1138,7 +1137,7 @@ function launcher.run(path, opts)
       break
     end
   end
-  return ok, err
+  return ok, err, result
 end
 
 -- Define o script principal (padrão: "main.lua"). launcher.home() volta a ele.
