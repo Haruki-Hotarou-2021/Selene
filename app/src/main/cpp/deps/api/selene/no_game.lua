@@ -55,11 +55,11 @@ local function log(message)
 end
 
 if rl == nil or ui == nil then
-    function M.show()
-        log("no game screen unavailable (raylib or ui missing)")
-        return false
-    end
-    return M
+    error(
+        "NoGame screen initialization failed: "
+            .. (rl == nil and "raylib binding unavailable" or "Selene UI module unavailable"),
+        0
+    )
 end
 
 -- Reutiliza a janela existente, se houver.
@@ -569,12 +569,10 @@ function M.show(load)
     state.press_moved = false
     state.started = false
 
-    local ok, started = pcall(run_loop, load)
-
-    if not ok then
-        log("no game screen failure: " .. tostring(started))
-        return false
-    end
+    -- Do not swallow Lua failures here.  Let the bootstrap propagate
+    -- them to StartSelene(), where the native error-screen handler can
+    -- display the actual failure instead of silently returning to C.
+    local started = run_loop(load)
 
     return started == true or state.started
 end
