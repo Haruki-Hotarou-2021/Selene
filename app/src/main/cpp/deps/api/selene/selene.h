@@ -3859,7 +3859,21 @@ static const char selene_launcher_source[] =
 "\n"
 "  local file = path\n"
 "  local source_path = type(path) == \"string\" and path or cfg.source_path\n"
-"  if type(source_path) == \"string\" and cfg.chdir then\n"
+"\n"
+"  -- PhysicsFS ChangeDirectory não representa o diretório de trabalho\n"
+"  -- de uma árvore SAF. Ao mudar para \"games\" e reduzir o nome para\n"
+"  -- \"test.lua\", o resolver SAF procura na raiz do jogo e perde \"games/\".\n"
+"  -- Em SAF, preserve o caminho completo e deixe o VFS resolver a árvore.\n"
+"  local api = rawget(_G, \"selene\")\n"
+"  local rm = type(api) == \"table\" and api.raymob or nil\n"
+"  local saf_count = 0\n"
+"  if type(rm) == \"table\" and type(rm.GetSafMountCount) == \"function\" then\n"
+"    local ok, count = pcall(rm.GetSafMountCount)\n"
+"    if ok and type(count) == \"number\" then saf_count = count end\n"
+"  end\n"
+"  local use_chdir = cfg.chdir and saf_count == 0\n"
+"\n"
+"  if type(source_path) == \"string\" and use_chdir then\n"
 "    local dir, name = source_path:match(\"^(.*)[/\\\\]([^/\\\\]+)$\")\n"
 "    if dir and call(\"ChangeDirectory\", dir) and type(path) == \"string\" then file = name end\n"
 "  end\n"
@@ -4068,8 +4082,7 @@ static const char selene_launcher_source[] =
 "end\n"
 "\n"
 "launcher.install() -- instala as proteções assim que a biblioteca é carregada\n"
-"return launcher\n"
-;
+"return launcher";
 
 static const size_t selene_launcher_source_size = sizeof(selene_launcher_source) - 1;
 
