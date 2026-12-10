@@ -69,6 +69,7 @@ public final class SeleneSafBridge {
   public synchronized String mountUri(String a){return mounts.get(a);}
   public synchronized boolean isAlias(String a){return mounts.containsKey(a);}
   public boolean fileExists(String a,String p){try{return resolve(a,p)!=null;}catch(Exception e){return false;}}
+  public boolean isDirectory(String a,String p){try{Uri u=resolve(a,p);if(u==null)return false;Cursor c=activity.getContentResolver().query(u,new String[]{DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);if(c==null)return false;try{return c.moveToFirst()&&DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(0));}finally{c.close();}}catch(Exception e){return false;}}
   public byte[] readFile(String a,String p){
     try{Uri u=resolve(a,p);if(u==null)return null;InputStream in=activity.getContentResolver().openInputStream(u);if(in==null)return null;
       try{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}finally{in.close();}

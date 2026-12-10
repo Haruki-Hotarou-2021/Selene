@@ -55,7 +55,7 @@ void *SelenePlatformVFSOpenFile(const char *p,const char *m)
 {
     if(!p||!m||!m[0])return NULL;
     char alias[256];const char *rel=NULL;
-    if(!saf_path(p,alias,sizeof(alias),&rel))return RaymobVFSOpenFile(p,m);
+    if(!saf_path(p,alias,sizeof(alias),&rel)){ PHYSFS_File *native=RaymobVFSOpenFile(p,m); if(!native)return NULL; SeleneAndroidVFSFile *wrapped=calloc(1,sizeof(*wrapped)); if(!wrapped){RaymobVFSFileClose(native);return NULL;} wrapped->native=native; return wrapped; }
     if(!*rel||strchr(m,'+'))return NULL;
     SeleneAndroidVFSFile *f=calloc(1,sizeof(*f));if(!f)return NULL;
     f->saf=1;snprintf(f->alias,sizeof(f->alias),"%s",alias);
@@ -110,12 +110,12 @@ const char *SelenePlatformVFSGetDefaultSAFAlias(void) { return s_default_saf_ali
 int SelenePlatformVFSSetUserStoragePath(const char *p) { return RaymobSetUserStoragePath(p)?1:0; }
 const char *SelenePlatformVFSGetUserStoragePath(void) { return RaymobGetUserStoragePath(); }
 const char *SelenePlatformVFSGetDefaultIOStorageName(void) { return RaymobGetDefaultIOStorageName(); }
-unsigned char *SelenePlatformVFSLoadFileData(const char *p,int *n) { return RaymobVFSLoadFileData(p,n); }
-int SelenePlatformVFSSaveFileData(const char *p,const void *d,int n) { return RaymobVFSSaveFileData(p,d,n)?1:0; }
-int SelenePlatformVFSFileExists(const char *p) { return RaymobVFSFileExists(p)?1:0; }
-int SelenePlatformVFSIsDirectory(const char *p) { return RaymobVFSIsDirectory(p)?1:0; }
-int SelenePlatformVFSMakeDirectory(const char *p) { return RaymobVFSMakeDirectory(p)?1:0; }
-int SelenePlatformVFSDeleteFile(const char *p) { return RaymobVFSDeleteFile(p)?1:0; }
+unsigned char *SelenePlatformVFSLoadFileData(const char *p,int *n) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafLoadFileData(a,r,n):RaymobVFSLoadFileData(p,n); }
+int SelenePlatformVFSSaveFileData(const char *p,const void *d,int n) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafSaveFileData(a,r,d,n):(RaymobVFSSaveFileData(p,d,n)?1:0); }
+int SelenePlatformVFSFileExists(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafFileExists(a,r):(RaymobVFSFileExists(p)?1:0); }
+int SelenePlatformVFSIsDirectory(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafIsDirectory(a,r):(RaymobVFSIsDirectory(p)?1:0); }
+int SelenePlatformVFSMakeDirectory(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafMakeDirectory(a,r):(RaymobVFSMakeDirectory(p)?1:0); }
+int SelenePlatformVFSDeleteFile(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafDeleteFile(a,r):(RaymobVFSDeleteFile(p)?1:0); }
 const char *SelenePlatformVFSGetRealDir(const char *p) { return RaymobVFSGetRealDir(p); }
 int SelenePlatformVFSRenameFile(const char *a,const char *b) { return RaymobVFSRenameFile(a,b)?1:0; }
 int SelenePlatformVFSCopyFile(const char *a,const char *b) { return RaymobVFSCopyFile(a,b)?1:0; }
@@ -128,8 +128,8 @@ int SelenePlatformVFSFileTextReplace(const char *p,const char *s,const char *r) 
 char **SelenePlatformVFSListDirectoryEx(const char *p,const char *f,int recursive,int *n) { return RaymobVFSListDirectoryEx(p,f,recursive?true:false,n); }
 void SelenePlatformVFSFreeDirectoryList(char **p,int n) { RaymobVFSFreeDirectoryList(p,n); }
 int SelenePlatformVFSGetDirectoryFileCountEx(const char *p,const char *f,int recursive) { return RaymobVFSGetDirectoryFileCountEx(p,f,recursive?true:false); }
-char *SelenePlatformVFSLoadFileText(const char *p) { return RaymobVFSLoadFileText(p); }
-int SelenePlatformVFSSaveFileText(const char *p,const char *t) { return RaymobVFSSaveFileText(p,t)?1:0; }
+char *SelenePlatformVFSLoadFileText(const char *p) { int n=0;unsigned char*d=SelenePlatformVFSLoadFileData(p,&n);if(!d)return NULL;char*t=malloc((size_t)n+1);if(t){memcpy(t,d,(size_t)n);t[n]=0;}free(d);return t; }
+int SelenePlatformVFSSaveFileText(const char *p,const char *t) { return t?SelenePlatformVFSSaveFileData(p,t,(int)strlen(t)):0; }
 int SelenePlatformVFSOpenFolder(void) { s_last_opened_saf_alias[0]=0; return SeleneSafOpenFolder(); }
 int SelenePlatformVFSWaitOpenFolder(char *a,size_t n,int t) { int elapsed=0; while(elapsed<=t){if(SelenePlatformVFSPollOpenFolder(a,n))return 1;if(!SeleneSafIsOpenFolderPending())return 0; struct timespec ts={0,10000000}; nanosleep(&ts,NULL); elapsed+=10;}return 0; }
 int SelenePlatformVFSIsOpenFolderPending(void) { return SeleneSafIsOpenFolderPending(); }

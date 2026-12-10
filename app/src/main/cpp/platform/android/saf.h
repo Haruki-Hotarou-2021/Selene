@@ -14,6 +14,7 @@ const char *SeleneSafMountURI(const char *alias);
 int SeleneSafIsAlias(const char *alias);
 int SeleneSafUnmount(const char *alias);
 int SeleneSafFileExists(const char *alias,const char *path);
+int SeleneSafIsDirectory(const char *alias,const char *path);
 unsigned char *SeleneSafLoadFileData(const char *alias,const char *path,int *size);
 int SeleneSafSaveFileData(const char *alias,const char *path,const void *data,int size);
 char **SeleneSafListDirectory(const char *alias,const char *path,int *count);
