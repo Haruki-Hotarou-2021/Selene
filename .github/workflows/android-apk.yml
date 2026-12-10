@@ -33,6 +33,13 @@ jobs:
 
       # Do not install the obsolete "tools" package: current Android SDK
       # repositories no longer publish it.
+      # LuaJIT builds 32-bit host tools (minilua) for armeabi-v7a/x86.
+      # Ubuntu runners do not include the 32-bit glibc development headers by default.
+      - name: Install 32-bit host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib libc6-dev-i386
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
