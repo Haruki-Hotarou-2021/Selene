@@ -333,11 +333,7 @@ if not ok then
     -- the no-project state.  Do not silently replace a failed screen
     -- initialization with a one-shot folder picker: that hid Lua errors
     -- and made startup failures look like an unexplained app exit.
-    local no_game_ok, no_game = pcall(require, "selene.no_game")
-
-    if not no_game_ok then
-        error(no_game, 0)
-    end
+    local no_game = require("selene.no_game")
 
     if type(no_game) ~= "table" or type(no_game.show) ~= "function" then
         error("selene.no_game is unavailable or has no show() function", 0)
