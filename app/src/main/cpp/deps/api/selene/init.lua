@@ -3,11 +3,10 @@
 
   1) Carrega os bindings (raylib, raymath, rlgl, rcamera, raymob)
   2) Unifica todas as funções/constantes em `selene`
-  3) Instala o hot reload
-  4) Cria os aliases `sel` e `rl`
-  5) Expõe tudo globalmente (sem sobrescrever globais existentes)
-  6) Executa main.lua via VFS
-  7) Se main.lua realmente não existir, mostra a tela "No Game"
+  3) Cria os aliases `sel` e `rl`
+  4) Expõe tudo globalmente (sem sobrescrever globais existentes)
+  5) Executa main.lua via VFS
+  6) Se main.lua realmente não existir, mostra a tela "No Game"
 
   As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`,
   `raymob`) são sempre read-only.  As tabelas `selene`, `sel` e `rl`
