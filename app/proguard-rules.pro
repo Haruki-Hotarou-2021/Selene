@@ -29,7 +29,9 @@
 # methods and native callback names unchanged in minified release builds.
 -keep class **.SafFolder { *; }
 
-# JNI looks up NativeLoader.safFolder by its exact field name.
+-keep class **.AndroidUI { *; }
+
+# JNI looks up NativeLoader fields by their exact field names.
 -keepclassmembers class **.NativeLoader {
     public <fields>;
 }

@@ -4,6 +4,7 @@ add_library(raymoblib STATIC
     sensor.c
     vibrator.c
     display.c
+    android_ui.c
     soft_keyboard.c
     callback.c
     vfs.c

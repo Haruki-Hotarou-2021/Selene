@@ -62,32 +62,45 @@ public class DisplayManager {
     }
 
 
-    /** Orientation: 0=portrait, 1=portrait reverse, 2=landscape, 3=landscape reverse, -1=sensor full */
+    /**
+     * Android orientation abstraction:
+     * 0 portrait, 1 reverse portrait, 2 landscape, 3 reverse landscape,
+     * 4 sensor, 5 full sensor, 6 user, 7 locked, 8 unspecified,
+     * 9 behind, 10 no sensor, 11 sensor landscape, 12 sensor portrait,
+     * 13 user landscape, 14 user portrait, 15 full user.
+     */
     public void setOrientation(int orientation) {
-        try {
-            final int o = orientation;
-            activity.runOnUiThread(() -> {
-                if (o < 0) {
-                    activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
-                } else if (o == 0) {
-                    activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                } else if (o == 1) {
-                    activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT);
-                } else if (o == 2) {
-                    activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-                } else if (o == 3) {
-                    activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE);
-                } else {
-                    activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR);
-                }
-            });
-        } catch (Exception e) {
-            android.util.Log.e("RaymobDisplay", "setOrientation failed", e);
+        final int requested;
+        switch (orientation) {
+            case 0: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; break;
+            case 1: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT; break;
+            case 2: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; break;
+            case 3: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE; break;
+            case 4: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR; break;
+            case 5: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR; break;
+            case 6: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER; break;
+            case 7: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED; break;
+            case 8: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; break;
+            case 9: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_BEHIND; break;
+            case 10: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR; break;
+            case 11: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; break;
+            case 12: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; break;
+            case 13: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE; break;
+            case 14: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT; break;
+            case 15: requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER; break;
+            default: throw new IllegalArgumentException("Unknown orientation: " + orientation);
         }
+        activity.runOnUiThread(() -> {
+            try {
+                activity.setRequestedOrientation(requested);
+            } catch (Exception e) {
+                android.util.Log.e("RaymobDisplay", "setOrientation failed", e);
+            }
+        });
     }
 
     public void lockPortrait() { setOrientation(0); }
     public void lockLandscape() { setOrientation(2); }
-    public void unlockOrientation() { setOrientation(-1); }
+    public void unlockOrientation() { setOrientation(5); }
 
 }

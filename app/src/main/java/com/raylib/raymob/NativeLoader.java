@@ -35,6 +35,7 @@ public class NativeLoader extends NativeActivity {
     public DisplayManager displayManager;
     public SoftKeyboard softKeyboard;
     public SafFolder safFolder;
+    public AndroidUI androidUI;
     public boolean initCallback = false;
 
     // Loading method of your native application
@@ -50,6 +51,7 @@ public class NativeLoader extends NativeActivity {
         super.onCreate(savedInstanceState);
         displayManager = new DisplayManager(this);
         softKeyboard = new SoftKeyboard(this);
+        androidUI = new AndroidUI(this);
         System.loadLibrary("raymob");   // Load your game library (don't change raymob, see gradle.properties)
     }
 
