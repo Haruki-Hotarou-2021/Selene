@@ -4742,18 +4742,7 @@ int main(int argc, char *argv[])
     CHECKPOINT("Passo 3: Executando RaymobRegisterRaylibVFS()");
     RaymobRegisterRaylibVFS();
 
-    /*
-     * ------------------------------------------------------------
-     * Lua states
-     *
-     * Normally this loop runs once.  On hot reload the game loop is
-     * stopped (WindowShouldClose -> true) without closing the window;
-     * the old state is destroyed and a fresh one is bootstrapped.  If
-     * a window already exists the app is restarted (see Passo 12),
-     * because raylib's InitWindow() cannot safely initialize the
-     * Android platform twice.
-     * ------------------------------------------------------------
-     */
+    /* Lua runtime: one state per application execution. */
 
     int exit_code = 0;
 
