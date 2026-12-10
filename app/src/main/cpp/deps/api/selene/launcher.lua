@@ -874,7 +874,7 @@ function launcher.install()
           result = pack(chunk(unpack_values(args, 1, args.n)))
         end, opts or { isolate = false, chdir = false })
         if not ok then error(err, 2) end
-        if result then return unpack(result, 1, result.n) end
+        if result then return unpack_values(result, 1, result.n) end
       end
     end
 
