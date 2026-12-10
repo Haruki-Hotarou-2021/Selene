@@ -848,9 +848,11 @@ function launcher.install()
       end
 
       local result
+      local scene_opts = shallow_copy(opts or {})
+      scene_opts.name = scene_opts.name or filename
       local ok, err = launcher.run(function()
         result = pack(native_loaders.dofile(filename))
-      end, opts or {})
+      end, scene_opts)
       if not ok then error(err, 2) end
       if result then return unpack_values(result, 1, result.n) end
     end
@@ -862,7 +864,7 @@ function launcher.install()
       local result
       local ok, err = launcher.run(function()
         result = native_loaders.require(name)
-      end, { isolate = false, chdir = false })
+      end, { isolate = false, chdir = false, name = name })
       if not ok then error(err, 2) end
       return result
     end
@@ -884,13 +886,15 @@ function launcher.install()
     loader_wrappers.load = function(...)
       local chunk, err = native_loaders.load(...)
       if not chunk then return nil, err end
-      return wrap_chunk(chunk)
+      local chunk_name = select(2, ...)
+      return wrap_chunk(chunk, { name = chunk_name or "<chunk>", isolate = false, chdir = false })
     end
 
     loader_wrappers.loadfile = function(...)
+      local filename = select(1, ...)
       local chunk, err = native_loaders.loadfile(...)
       if not chunk then return nil, err end
-      return wrap_chunk(chunk)
+      return wrap_chunk(chunk, { name = filename, isolate = false, chdir = false })
     end
   end
 
