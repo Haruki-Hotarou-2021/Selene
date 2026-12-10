@@ -270,6 +270,18 @@ function guards.InitWindow(w, h, title)
       apply_size(w, h)
       if title then call("SetWindowTitle", title); c.title = title end
     else
+      -- O bootstrap chama InitWindow(0, 0) para ocupar a tela inteira.
+      -- A Raylib nativa não trata dimensões zero como "fullscreen" em todas
+      -- as plataformas; convertemos para a resolução do monitor antes de
+      -- inicializar a única janela real do processo.
+      if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then
+        local mw, mh = monitor_size()
+        if mw and mh then
+          w, h = mw, mh
+        else
+          error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 2)
+        end
+      end
       call("InitWindow", w, h, title)
       state.window, c.window = true, true
       c.w = call("GetScreenWidth") or w
@@ -1138,30 +1150,9 @@ function launcher.shutdown()
   if state.window then call("CloseWindow"); state.window = false end
 end
 
--- Atalhos de carregamento para projetos que preferem explicitar o mecanismo.
--- run() também aceita diretamente o chunk retornado por load()/loadfile().
-function launcher.dofile(path, opts)
-  opts = shallow_copy(opts or {})
-  opts.loader = "dofile"
-  return launcher.run(path, opts)
-end
-
-function launcher.require(module_name, opts)
-  opts = shallow_copy(opts or {})
-  opts.loader = "require"
-  return launcher.run(module_name, opts)
-end
-
-function launcher.load(source, chunkname, opts)
-  assert(type(source) == "string", "launcher.load: source deve ser string")
-  local compiler = loadstring or load
-  local chunk, err = compiler(source, chunkname or "=(launcher.load)")
-  if not chunk then error(err, 2) end
-  opts = shallow_copy(opts or {})
-  opts.name = opts.name or chunkname or "=(launcher.load)"
-  return launcher.run(chunk, opts)
-end
-
+-- O módulo é idempotente quando carregado pelos loaders nativos do Lua:
+-- require() reutiliza package.loaded; dofile()/load()/loadfile() também
+-- recebem a mesma instância porque ela é registrada abaixo.
 -- Compatibilidade com require("launcher"), require("selene.launcher"),
 -- dofile() e chunks produzidos por load().
 if package and package.loaded then
