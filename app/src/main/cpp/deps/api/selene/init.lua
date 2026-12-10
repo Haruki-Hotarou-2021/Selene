@@ -278,7 +278,7 @@ package.loaded["rl"] = rl
 -- feitas pelo jogo são virtualizadas pelo Launcher e não recriam a janela.
 local launcher = require("selene.launcher")
 launcher.set_main("main.lua")
-launcher.init(0, 0, "Selene")
+InitWindow(0, 0, "Selene")
 rawset(selene, "launcher", launcher)
 -- A mesma função fica disponível por todos os aliases públicos:
 -- selene.run(), rl.run(), sel.run() e run().
