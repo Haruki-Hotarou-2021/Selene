@@ -143,10 +143,18 @@ rawset(selene, "emit_event", emit_event)
 -- Desktop polling adapter; the Launcher calls this once per frame.
 local last_focus, last_orientation = nil, nil
 local function poll_events()
+    -- Android sends lifecycle and resize notifications from native app glue.
+    -- Polling the same state here would duplicate focus/resize events.
+    if rawget(_G, "__selene_android") then return end
     if type(IsWindowReady) ~= "function" or not IsWindowReady() then return end
     if type(IsWindowResized) == "function" and IsWindowResized() then
         local w = type(GetScreenWidth) == "function" and GetScreenWidth() or 0
         local h = type(GetScreenHeight) == "function" and GetScreenHeight() or 0
+        local callback = rawget(_G, "resize")
+        if type(callback) == "function" then
+            local ok, err = pcall(callback, w, h)
+            if not ok then pcall(print, "[Selene resize] " .. tostring(err)) end
+        end
         emit_event("resize", w, h)
         local o = w >= h and "landscape" or "portrait"
         if last_orientation and o ~= last_orientation then emit_event("orientation", o, w, h) end

@@ -4621,6 +4621,10 @@ static void SeleneLifeResize(int w, int h)
 static int StartSelene(lua_State *L)
 {
     s_lifecycle_L = L;
+#ifdef __ANDROID__
+    lua_pushboolean(L, 1);
+    lua_setglobal(L, "__selene_android");
+#endif
     RaymobLifecycleSetHandlers(SeleneLifePause, SeleneLifeResume, SeleneLifeResize, SeleneLifeFocus);
     RaymobInstallLifecycleHooks();
 
