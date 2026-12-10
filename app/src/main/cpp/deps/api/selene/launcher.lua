@@ -44,6 +44,15 @@ end
 
 local launcher = { _selene_launcher = true }
 
+-- Funções nativas do runtime Selene, preservadas antes da instalação dos dispatchers.
+local native_loaders = {
+  dofile = dofile,
+  require = require,
+  load = load,
+  loadfile = loadfile,
+}
+local loader_wrappers = {}
+
 launcher.config = {
   escape          = true, -- ESC volta para a cena anterior
   history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha
@@ -823,6 +832,76 @@ function launcher.install()
       end
     end
   end
+
+  -- Integra os carregadores Lua ao Launcher sem exigir require("launcher")
+  -- nos projetos. O main.lua raiz é o único dofile executado diretamente
+  -- pelo bootstrap; os demais scripts entram no histórico automaticamente.
+  if not loader_wrappers.dofile then
+    loader_wrappers.dofile = function(filename, opts)
+      if depth() == 0 and filename == state.main_path then
+        return native_loaders.dofile(filename)
+      end
+      if depth() > 0 then
+        return native_loaders.dofile(filename)
+      end
+
+      local result
+      local ok, err = launcher.run(function()
+        result = { n = 0 }
+        local values = { native_loaders.dofile(filename) }
+        result.n = #values
+        for i = 1, result.n do result[i] = values[i] end
+      end, opts or {})
+      if not ok then error(err, 2) end
+      if result then return unpack(result, 1, result.n) end
+    end
+
+    loader_wrappers.require = function(name)
+      -- Dependências de um jogo são carregadas normalmente dentro da cena.
+      if depth() > 0 then return native_loaders.require(name) end
+
+      local result
+      local ok, err = launcher.run(function()
+        result = native_loaders.require(name)
+      end, { isolate = false, chdir = false })
+      if not ok then error(err, 2) end
+      return result
+    end
+
+    local function wrap_chunk(chunk, opts)
+      if type(chunk) ~= "function" then return chunk end
+      return function(...)
+        if depth() > 0 then return chunk(...) end
+        local args = { n = select("#", ...), ... }
+        local result
+        local ok, err = launcher.run(function()
+          result = { n = 0 }
+          local values = { chunk(unpack(args, 1, args.n)) }
+          result.n = #values
+          for i = 1, result.n do result[i] = values[i] end
+        end, opts or { isolate = false, chdir = false })
+        if not ok then error(err, 2) end
+        if result then return unpack(result, 1, result.n) end
+      end
+    end
+
+    loader_wrappers.load = function(...)
+      local chunk, err = native_loaders.load(...)
+      if not chunk then return nil, err end
+      return wrap_chunk(chunk)
+    end
+
+    loader_wrappers.loadfile = function(...)
+      local chunk, err = native_loaders.loadfile(...)
+      if not chunk then return nil, err end
+      return wrap_chunk(chunk)
+    end
+  end
+
+  _G.dofile = loader_wrappers.dofile
+  _G.require = loader_wrappers.require
+  _G.load = loader_wrappers.load
+  _G.loadfile = loader_wrappers.loadfile
 end
 
 ---------------------------------------------------------------------
@@ -998,7 +1077,7 @@ local function run_once(path, opts)
   cleanup_child(mark, open0, saved, snap)
 
   if cfg.isolate then
-    restore(_G, g_snap, { launcher = true })
+    restore(_G, g_snap, { launcher = true, dofile = true, require = true, load = true, loadfile = true })
     restore(package.loaded, p_snap)
     launcher.install() -- _G foi restaurado: garante as proteções
   end
