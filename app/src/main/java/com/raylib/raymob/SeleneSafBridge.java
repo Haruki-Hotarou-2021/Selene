@@ -10,14 +10,25 @@ import java.util.*;
 
 /** Selene-owned SAF implementation; independent of RayMob's SafFolder. */
 public final class SeleneSafBridge {
-  private static final int REQUEST_TREE=0x53454C54;
+  private static final int REQUEST_TREE=0x53454C54, REQUEST_FILE=0x53454C46, REQUEST_SAVE=0x53454C47;
   private static final String PREFS="selene_saf_v1", KEY="mounts";
   private final Activity activity;
   private final LinkedHashMap<String,String> mounts=new LinkedHashMap<>();
-  private String pendingUri;
-  private boolean pending,cancelled;
-  public SeleneSafBridge(Activity a){activity=a;restore();}
+  private String pendingUri,pendingFileUri;
+  private boolean pending,cancelled,restored;
+  public SeleneSafBridge(Activity a){activity=a;}
+  public synchronized void initialize(){if(!restored){restore();restored=true;}}
   public static native void nativeSetBridge(SeleneSafBridge bridge);
+  public void openFilePicker(String mime){launchPicker(REQUEST_FILE,mime,null);}
+  public void openSavePicker(String mime,String name){launchPicker(REQUEST_SAVE,mime,name);}
+  private void launchPicker(int request,String mime,String name){
+    if(pending)return;pending=true;cancelled=false;pendingUri=null;pendingFileUri=null;
+    activity.runOnUiThread(()->{try{Intent i;
+      if(request==REQUEST_FILE){i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(mime==null||mime.isEmpty()?"*/*":mime);}
+      else{i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(mime==null||mime.isEmpty()?"application/octet-stream":mime);if(name!=null&&!name.isEmpty())i.putExtra(Intent.EXTRA_TITLE,name);}
+      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);activity.startActivityForResult(i,request);
+    }catch(Exception e){pending=false;cancelled=true;}});
+  }
   public void openFolderPicker(){
     if(pending)return;pending=true;cancelled=false;pendingUri=null;
     activity.runOnUiThread(()->{try{
@@ -28,13 +39,14 @@ public final class SeleneSafBridge {
     }catch(Exception e){pending=false;cancelled=true;}});
   }
   public void onActivityResult(int code,int result,Intent data){
-    if(code!=REQUEST_TREE)return;
+    if(code!=REQUEST_TREE&&code!=REQUEST_FILE&&code!=REQUEST_SAVE)return;
     if(result!=Activity.RESULT_OK||data==null||data.getData()==null){pending=false;cancelled=true;return;}
     Uri uri=data.getData();int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-    try{activity.getContentResolver().takePersistableUriPermission(uri,flags);pendingUri=uri.toString();pending=false;cancelled=false;}
+    try{activity.getContentResolver().takePersistableUriPermission(uri,flags);if(code==REQUEST_TREE)pendingUri=uri.toString();else pendingFileUri=uri.toString();pending=false;cancelled=false;}
     catch(Exception e){pending=false;cancelled=true;}
   }
   public String pollFolderResult(){String s=pendingUri;pendingUri=null;return s;}
+  public String pollFileResult(){String s=pendingFileUri;pendingFileUri=null;return s;}
   public boolean isPickerPending(){return pending;}
   public boolean wasPickerCancelled(){return cancelled;}
   public synchronized String mountPickedTree(String uri){

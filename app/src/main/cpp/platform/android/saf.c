@@ -8,7 +8,7 @@ static JavaVM *g_vm;
 static jobject g_bridge;
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm,void *r){(void)r;g_vm=vm;return JNI_VERSION_1_6;}
 JNIEXPORT void JNICALL Java_com_raylib_raymob_SeleneSafBridge_nativeSetBridge(JNIEnv*e,jclass c,jobject b){
- (void)c;if(g_bridge)(*e)->DeleteGlobalRef(e,g_bridge);g_bridge=b?(*e)->NewGlobalRef(e,b):NULL;(*e)->GetJavaVM(e,&g_vm);}
+ (void)c;if(g_bridge)(*e)->DeleteGlobalRef(e,g_bridge);g_bridge=b?(*e)->NewGlobalRef(e,b):NULL;(*e)->GetJavaVM(e,&g_vm); if(g_bridge){jclass k=(*e)->GetObjectClass(e,g_bridge);jmethodID m=(*e)->GetMethodID(e,k,"initialize","()V");if(m)(*e)->CallVoidMethod(e,g_bridge,m);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);(*e)->DeleteLocalRef(e,k);}}
 static JNIEnv *env_get(int *attached){JNIEnv*e=NULL;*attached=0;if(!g_vm)return NULL;
  if((*g_vm)->GetEnv(g_vm,(void**)&e,JNI_VERSION_1_6)!=JNI_OK){if((*g_vm)->AttachCurrentThread(g_vm,&e,NULL)!=JNI_OK)return NULL;*attached=1;}return e;}
 static void env_end(int a){if(a&&g_vm)(*g_vm)->DetachCurrentThread(g_vm);}
@@ -48,3 +48,7 @@ char **SeleneSafListDirectory(const char*a,const char*p,int*count){
  if(ar){jsize n=(*e)->GetArrayLength(e,ar);out=(char**)calloc((size_t)n+1,sizeof(char*));if(out){for(jsize i=0;i<n;i++){jstring s=(jstring)(*e)->GetObjectArrayElement(e,ar,i);const char*t=s?(*e)->GetStringUTFChars(e,s,NULL):NULL;if(t)out[i]=strdup(t);if(t)(*e)->ReleaseStringUTFChars(e,s,t);if(s)(*e)->DeleteLocalRef(e,s);if(!out[i]){for(jsize j=0;j<i;j++)free(out[j]);free(out);out=NULL;break;}}if(out&&count)*count=n;}(*e)->DeleteLocalRef(e,ar);}
  if(x)(*e)->DeleteLocalRef(e,x);if(y)(*e)->DeleteLocalRef(e,y);if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);out=NULL;if(count)*count=0;}env_end(at);return out;}
 void SeleneSafFreeDirectoryList(char**v,int n){if(v){for(int i=0;i<n;i++)free(v[i]);free(v);}}
+
+int SeleneSafOpenFilePicker(const char*mime){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"openFilePicker","(Ljava/lang/String;)V");jstring x=js(e,mime);if(m)(*e)->CallVoidMethod(e,g_bridge,m,x);if(x)(*e)->DeleteLocalRef(e,x);int ok=m!=NULL;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;}env_end(a);return ok;}
+int SeleneSafOpenSavePicker(const char*mime,const char*name){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"openSavePicker","(Ljava/lang/String;Ljava/lang/String;)V");jstring x=js(e,mime),y=js(e,name);if(m)(*e)->CallVoidMethod(e,g_bridge,m,x,y);if(x)(*e)->DeleteLocalRef(e,x);if(y)(*e)->DeleteLocalRef(e,y);int ok=m!=NULL;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;}env_end(a);return ok;}
+int SeleneSafPollFile(char*out,size_t cap){if(!out||!cap)return 0;int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"pollFileResult","()Ljava/lang/String;");jstring s=m?(jstring)(*e)->CallObjectMethod(e,g_bridge,m):NULL;const char*t=s?(*e)->GetStringUTFChars(e,s,NULL):NULL;int ok=0;if(t){size_t n=strlen(t);if(n+1<=cap){memcpy(out,t,n+1);ok=1;}(*e)->ReleaseStringUTFChars(e,s,t);}if(s)(*e)->DeleteLocalRef(e,s);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);env_end(a);return ok;}
