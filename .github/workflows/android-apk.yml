@@ -1,0 +1,64 @@
+name: Android APK
+
+on:
+  push:
+    branches:
+      - development
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout development
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          submodules: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Do not install the obsolete "tools" package: current Android SDK
+      # repositories no longer publish it.
+      # LuaJIT builds 32-bit host tools (minilua) for armeabi-v7a/x86.
+      # Ubuntu runners do not include the 32-bit glibc development headers by default.
+      - name: Install 32-bit host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib libc6-dev-i386
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build requirements
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-34" "cmake;3.30.3"
+
+      - name: Build debug APKs
+        run: |
+          chmod +x ./gradlew
+          python3 build.py --variant debug
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-development-debug-apks
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14

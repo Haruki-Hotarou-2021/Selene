@@ -1,0 +1,1164 @@
+-- launcher.lua (v2)
+-- Executa jogos Raylib completos (cada um com InitWindow, loop e CloseWindow)
+-- por cima de um main.lua que também é um projeto Raylib.
+--
+-- Uso básico:
+--   local launcher = require("launcher")   -- instala as proteções sozinho
+--   InitWindow(1280, 720, "Launcher")
+--   ... dentro do loop do main.lua:
+--   launcher.run("games/pong/main.lua")    -- bloqueia até o jogo terminar
+--   CloseWindow()
+--
+-- Como o jogo filho enxerga a Raylib:
+--   Cada função "perigosa" é VIRTUALIZADA: faz o que faria num programa
+--   independente, só que sobre a janela que já existe.
+--     InitWindow(w,h,t)  -> SetWindowSize + SetWindowTitle (+ centraliza).
+--                           Onde a janela não redimensiona (Android), o jogo
+--                           desenha em w x h e o launcher escala para a tela;
+--                           GetScreenWidth/Height e mouse/toque seguem w x h.
+--     CloseWindow()      -> encerra só o jogo filho
+--     IsWindowReady()    -> reflete o InitWindow/CloseWindow do filho
+--     InitAudioDevice()  -> liga o áudio se preciso / CloseAudioDevice() silencia
+--     IsAudioDeviceReady -> reflete o Init/Close do filho
+--     SetConfigFlags(f)  -> guarda e aplica no InitWindow as flags mutáveis
+--     SetExitKey(k)      -> tecla de saída do filho (0 = desativa o ESC)
+--     SetTargetFPS, SetWindowSize, SetWindowTitle, cursor -> restaurados ao sair
+--
+-- Navegação (histórico de telas):
+--   ESC / botão Voltar          -> volta para a tela anterior
+--   launcher.back()             -> o mesmo que ESC (para botões na UI)
+--   launcher.run(path)          -> empilha uma nova tela
+--   launcher.navigate(path)     -> troca a tela atual (sem empilhar)
+--   launcher.home()             -> volta direto ao script principal
+--   launcher.set_main(path)     -> define qual é o script principal
+--
+-- Funciona com as sintaxes rl.X(), sel.X(), selene.X() e X() global.
+
+-- Reuso da mesma instância quando o módulo é carregado por require(), dofile()
+-- ou por um chunk compilado com load(). Evita instalar wrappers duplicados.
+local cached = package and package.loaded
+local existing = cached and (cached["selene.launcher"] or cached["launcher"])
+if type(existing) == "table" and existing._selene_launcher then
+  return existing
+end
+
+local launcher = { _selene_launcher = true }
+
+launcher.config = {
+  escape          = true, -- ESC volta para a cena anterior
+  history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha
+  back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta
+  fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
+  isolate         = true, -- restaura _G e package.loaded depois de cada jogo
+  chdir           = true, -- muda o diretório de trabalho para a pasta do jogo
+  center          = true, -- recentraliza a janela quando o filho chama InitWindow
+  track_resources = true, -- descarrega texturas, sons etc. que o filho esquecer
+  virtual         = true, -- resolução virtual (renderiza no tamanho do InitWindow e escala);
+                          -- false = o jogo desenha direto na tela, sem textura intermediária
+  raw_frame       = false, -- DIAGNÓSTICO: BeginDrawing/EndDrawing vão direto para a Raylib
+                           -- (sem medidor, sem ESC por EndDrawing, sem resolução virtual)
+  profile         = false, -- medidor de frames: true = avisa quando um frame passa de profile_ms,
+                           -- "verbose" = também imprime um resumo por segundo (fps, pior frame)
+  gc_step         = false, -- número (KB) = roda um passo do coletor de lixo por frame, no tempo
+                           -- ocioso do EndDrawing (ex.: 8). Suaviza engasgos de GC; false = desligado
+  profile_ms      = 120,  -- limite, em ms, para considerar um frame "lento"
+}
+
+local NAMES = { "rl", "sel", "selene", "raylib" } -- tabelas onde a Raylib pode estar
+local KEY_NULL, KEY_BACK, KEY_ESCAPE = 0, 4, 256
+
+-- Flags de janela que podem mudar com a janela aberta
+-- (FULLSCREEN, RESIZABLE, UNDECORATED, VSYNC, ALWAYS_RUN, TOPMOST,
+--  MOUSE_PASSTHROUGH, BORDERLESS_WINDOWED)
+local RUNTIME_FLAGS = { 2, 4, 8, 64, 256, 4096, 16384, 32768 }
+
+-- Sinal usado para desenrolar a pilha do filho (ESC, back, home, navigate)
+local EXIT = setmetatable({}, { __tostring = function() return "launcher:exit" end })
+
+-- Operações de bits (LuaJIT: bit; Lua 5.3+: operadores nativos)
+local bitlib = rawget(_G, "bit")
+local band = bitlib and bitlib.band or load("return function(a, b) return a & b end")()
+local bor  = bitlib and bitlib.bor  or load("return function(a, b) return a | b end")()
+
+-- Estado "virtual" de uma tela (pai ou filho): o que ela acha que configurou
+local function new_ctx()
+  return {
+    w = nil, h = nil, title = nil, fps = nil,
+    exit_key = KEY_ESCAPE,
+    window = false, audio = false,
+    want_close = false, uses_wsc = false,
+    pending_flags = 0,
+    cursor_hidden = false, cursor_disabled = false, mouse_cursor = 0,
+  }
+end
+
+local state = {
+  stack = {},           -- histórico: { path=, cfg=, mark=, main= } da mais antiga à atual
+  cur = new_ctx(),      -- contexto da tela em execução (no pai = contexto raiz)
+  window = false, audio = false, -- estado REAL da janela e do áudio
+  quit = false,         -- o usuário clicou no X da janela
+  consumed = nil,       -- tecla de saída já usada (não "vaza" para a tela anterior)
+  drawing = false,
+  frame = 0,            -- contador de frames (EndDrawing)
+  esc_frame = -1,       -- último frame em que o ESC/Voltar foi consultado
+  stats = { t = 0, frames = 0, max = 0, dbl_begin = 0, orphan_end = 0 }, -- medidor de frames
+  vrt = nil,            -- RenderTexture da resolução virtual { rt=, w=, h= }
+  vactive = nil,        -- frame atual está sendo desenhado na resolução virtual
+  vfail = false,        -- o blit falhou: desiste da resolução virtual
+  main_path = "main.lua",
+  history_enabled = launcher.config.history,
+  unwind = nil,         -- quantas telas devem permanecer na pilha (back/home/navigate)
+  nav = nil,            -- navegação pendente { level=, path=, opts= }
+  open = {},            -- blocos Begin* abertos (indexado pelo End*)
+  res = {},             -- recursos carregados pelo filho
+}
+
+local real, wrapped, guards, missing = {}, {}, {}, {}
+
+local function depth() return #state.stack end
+
+local function top_cfg()
+  local f = state.stack[#state.stack]
+  return f and f.cfg
+end
+
+---------------------------------------------------------------------
+-- Acesso à Raylib original (sem as proteções)
+---------------------------------------------------------------------
+local function targets()
+  local t, seen = { _G }, { [_G] = true }
+  local canonical = rawget(_G, "selene")
+  for _, n in ipairs(NAMES) do
+    local v = rawget(_G, n)
+    if n == "raylib" and type(v) ~= "table" and type(canonical) == "table" then
+      v = rawget(canonical, "raylib") or
+        (package and package.loaded and package.loaded["raylib"])
+    end
+    if type(v) == "table" and not seen[v] then
+      seen[v] = true
+      t[#t + 1] = v
+    end
+  end
+  return t
+end
+
+local function raw(name)
+  local f = real[name]
+  if f then return f end
+  if missing[name] then return nil end -- função inexistente: não varre tudo a cada chamada
+  for _, t in ipairs(targets()) do
+    f = t[name]
+    if type(f) == "function" and not wrapped[f] then
+      real[name] = f
+      return f
+    end
+  end
+  missing[name] = true
+end
+
+local function call(name, ...)
+  local f = raw(name)
+  if f then return f(...) end
+end
+
+-- tempo em segundos (Raylib GetTime, ou os.clock se não existir)
+local function now()
+  local f = raw("GetTime")
+  if f then return f() end
+  return os.clock()
+end
+
+-- leitura segura de campos aninhados (v.a.b) em tabela, userdata ou cdata.
+-- Sem criar closures/tabelas: pode ser chamada todo frame sem gerar lixo.
+local function index(v, k) return v[k] end
+local function get(v, ...)
+  local x = v
+  for i = 1, select("#", ...) do
+    local ok, r = pcall(index, x, (select(i, ...)))
+    if not ok or r == nil then return nil end
+    x = r
+  end
+  return x
+end
+
+-- aceita Vector2 como tabela/cdata ({x=,y=}) ou como dois valores
+local function vec2(a, b)
+  if type(a) == "number" then return a, b end
+  return get(a, "x"), get(a, "y")
+end
+
+---------------------------------------------------------------------
+-- Janela
+---------------------------------------------------------------------
+local function monitor_size()
+  local m = call("GetCurrentMonitor") or 0
+  local mw, mh = call("GetMonitorWidth", m), call("GetMonitorHeight", m)
+  if mw and mh and mw > 0 and mh > 0 then return mw, mh end
+end
+
+local function center_window(w, h)
+  pcall(function()
+    local mw, mh = monitor_size()
+    if mw then
+      call("SetWindowPosition", math.floor((mw - w) / 2), math.floor((mh - h) / 2))
+    end
+  end)
+end
+
+-- InitWindow(0, 0) = tamanho do monitor, como na Raylib
+local function apply_size(w, h)
+  local c = state.cur
+  local cfg = top_cfg() or launcher.config
+  local auto = type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0
+  if auto then
+    local mw, mh = monitor_size()
+    if not mw then return end
+    w, h = mw, mh
+  end
+  call("SetWindowSize", w, h)
+  c.w, c.h = w, h
+  -- Em plataformas onde SetWindowSize não faz nada (Android), o jogo
+  -- continua enxergando w x h: o launcher escala o desenho para a tela.
+  if auto or cfg.virtual == false then c.vw, c.vh = nil, nil else c.vw, c.vh = w, h end
+  if cfg.center then center_window(w, h) end
+end
+
+local function apply_flags(flags)
+  flags = flags or 0
+  for _, b in ipairs(RUNTIME_FLAGS) do
+    if band(flags, b) ~= 0 and not call("IsWindowState", b) then
+      pcall(call, "SetWindowState", b)
+    end
+  end
+end
+
+local function snapshot_flags()
+  local m = 0
+  for _, b in ipairs(RUNTIME_FLAGS) do
+    if call("IsWindowState", b) then m = bor(m, b) end
+  end
+  return m
+end
+
+local function restore_flags(saved)
+  for _, b in ipairs(RUNTIME_FLAGS) do
+    local was = band(saved, b) ~= 0
+    local now = call("IsWindowState", b) and true or false
+    if was and not now then
+      pcall(call, "SetWindowState", b)
+    elseif now and not was then
+      pcall(call, "ClearWindowState", b)
+    end
+  end
+end
+
+-- ESC fica 0 na Raylib real enquanto há filho (o launcher trata a saída)
+local function apply_exit_key()
+  local cfg = top_cfg()
+  if cfg and cfg.escape then
+    call("SetExitKey", KEY_NULL)
+  else
+    call("SetExitKey", state.cur.exit_key)
+  end
+end
+
+function guards.InitWindow(w, h, title)
+  local c = state.cur
+  if depth() == 0 then -- a janela real só é inicializada uma vez
+    if state.window or call("IsWindowReady") then
+      state.window, c.window = true, true
+      apply_size(w, h)
+      if title then call("SetWindowTitle", title); c.title = title end
+    else
+      -- O bootstrap chama InitWindow(0, 0) para ocupar a tela inteira.
+      -- A Raylib nativa não trata dimensões zero como "fullscreen" em todas
+      -- as plataformas; convertemos para a resolução do monitor antes de
+      -- inicializar a única janela real do processo.
+      if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then
+        local mw, mh = monitor_size()
+        if mw and mh then
+          w, h = mw, mh
+        else
+          error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 2)
+        end
+      end
+      call("InitWindow", w, h, title)
+      state.window, c.window = true, true
+      c.w = call("GetScreenWidth") or w
+      c.h = call("GetScreenHeight") or h
+      c.title = title
+    end
+    return
+  end
+  -- jogo filho: a janela já existe; só aplica tamanho, título e flags
+  if not c.window then
+    c.window = true
+    c.want_close = false -- reabriu depois de um CloseWindow
+  end
+  apply_flags(c.pending_flags)
+  c.pending_flags = 0
+  apply_size(w, h)
+  if title then
+    call("SetWindowTitle", title)
+    c.title = title
+  end
+end
+
+function guards.CloseWindow()
+  local c = state.cur
+  if depth() == 0 then
+    -- CloseWindow também só pode encerrar uma janela real existente.
+    if state.window or call("IsWindowReady") then call("CloseWindow") end
+    state.window, c.window = false, false
+  else
+    c.window = false
+    c.want_close = true -- o filho só "fecha" o próprio jogo
+  end
+end
+
+function guards.IsWindowReady()
+  if depth() == 0 then return call("IsWindowReady") end
+  return state.cur.window and true or false
+end
+
+-- Frameworks costumam chamar SetWindowSize/SetWindowTitle/SetTargetFPS todo
+-- frame. Se nada mudou, a chamada é ignorada (no Android cada uma vira um
+-- aviso no logcat e uma ida à Raylib à toa).
+function guards.SetWindowSize(w, h)
+  local c = state.cur
+  local same = (c.w == w and c.h == h)
+  c.w, c.h = w, h
+  local cfg = top_cfg()
+  if cfg and cfg.virtual ~= false and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+    c.vw, c.vh = w, h
+  end
+  if same then return end
+  return call("SetWindowSize", w, h)
+end
+
+function guards.SetWindowTitle(title)
+  local c = state.cur
+  if c.title == title then return end
+  c.title = title
+  return call("SetWindowTitle", title)
+end
+
+-- tecla de saída pressionada neste frame? (marca a tecla como "consumida")
+local function key_hit(k)
+  if state.consumed ~= k and call("IsKeyPressed", k) then
+    state.consumed = k
+    return true
+  end
+  return false
+end
+
+local function exit_pressed(c)
+  local cfg = top_cfg()
+  if not cfg or not cfg.escape or c.exit_key == KEY_NULL then return false end
+  -- o estado das teclas só muda no EndDrawing: uma consulta por frame basta
+  if state.esc_frame == state.frame then return false end
+  local pressed = key_hit(c.exit_key) or (cfg.back_key and key_hit(KEY_BACK))
+  if pressed then
+    if launcher.config.history == false or not state.history_enabled then
+      state.history_enabled = false
+      state.unwind = 0
+    end
+    return true
+  end
+  state.esc_frame = state.frame
+  return false
+end
+
+function guards.WindowShouldClose()
+  if depth() == 0 then return call("WindowShouldClose") end
+  local c = state.cur
+  c.uses_wsc = true
+  if c.want_close then return true end
+  if call("WindowShouldClose") then -- botão X da janela: encerra tudo
+    state.quit, c.want_close = true, true
+    state.unwind = 0
+    return true
+  end
+  if exit_pressed(c) then
+    c.want_close = true
+    return true
+  end
+  return false
+end
+
+function guards.SetExitKey(key)
+  state.cur.exit_key = key or KEY_NULL
+  apply_exit_key()
+end
+
+-- SetConfigFlags só vale antes do InitWindow real. No filho: guarda as
+-- flags e aplica (as que podem mudar em tempo de execução) no InitWindow.
+function guards.SetConfigFlags(flags)
+  local c = state.cur
+  if depth() == 0 and not (state.window or call("IsWindowReady")) then
+    return call("SetConfigFlags", flags)
+  end
+  -- SetConfigFlags só pode ser aplicado antes do InitWindow real.
+  -- Depois disso, guardamos e aplicamos apenas as flags mutáveis.
+  if c.window or depth() == 0 then
+    apply_flags(flags)
+  else
+    c.pending_flags = flags or 0
+  end
+end
+
+function guards.SetTargetFPS(fps)
+  local c = state.cur
+  if c.fps == fps then return end
+  c.fps = fps
+  call("SetTargetFPS", fps)
+end
+
+---------------------------------------------------------------------
+-- Teclas: a tecla que acabou de fechar o filho não vaza para a tela anterior
+---------------------------------------------------------------------
+for _, name in ipairs({ "IsKeyPressed", "IsKeyPressedRepeat", "IsKeyReleased", "IsKeyDown" }) do
+  guards[name] = function(key, ...)
+    if state.consumed ~= nil and key == state.consumed then return false end
+    return call(name, key, ...)
+  end
+end
+
+---------------------------------------------------------------------
+-- Cursor
+---------------------------------------------------------------------
+function guards.ShowCursor()    state.cur.cursor_hidden = false;   call("ShowCursor") end
+function guards.HideCursor()    state.cur.cursor_hidden = true;    call("HideCursor") end
+function guards.EnableCursor()  state.cur.cursor_disabled = false; call("EnableCursor") end
+function guards.DisableCursor() state.cur.cursor_disabled = true;  call("DisableCursor") end
+function guards.SetMouseCursor(k) state.cur.mouse_cursor = k or 0; call("SetMouseCursor", k) end
+
+---------------------------------------------------------------------
+-- Áudio
+---------------------------------------------------------------------
+-- CloseAudioDevice no filho: silencia o que ele tocou (o descarregamento
+-- continua com o filho ou com o launcher, sem liberar nada duas vezes)
+local function silence_child_audio()
+  local f = state.stack[#state.stack]
+  for i = #state.res, (f and f.mark or 0) + 1, -1 do
+    local r = state.res[i]
+    if r.unload == "UnloadSound" or r.unload == "UnloadSoundAlias" then
+      pcall(call, "StopSound", r.value)
+    elseif r.unload == "UnloadMusicStream" then
+      pcall(call, "StopMusicStream", r.value)
+    end
+  end
+end
+
+function guards.InitAudioDevice()
+  local c = state.cur
+  -- O dispositivo de áudio também é global ao processo: nunca inicializar
+  -- novamente enquanto a instância real já estiver pronta.
+  if not call("IsAudioDeviceReady") then call("InitAudioDevice") end
+  state.audio, c.audio = true, true
+end
+
+function guards.CloseAudioDevice()
+  local c = state.cur
+  if depth() == 0 then
+    if call("IsAudioDeviceReady") then call("CloseAudioDevice") end
+    state.audio, c.audio = false, false
+  else
+    c.audio = false
+    silence_child_audio()
+  end
+end
+
+function guards.IsAudioDeviceReady()
+  if depth() == 0 then return call("IsAudioDeviceReady") end
+  return (state.cur.audio and call("IsAudioDeviceReady")) and true or false
+end
+
+---------------------------------------------------------------------
+-- Desenho e blocos Begin*/End*
+---------------------------------------------------------------------
+-- Resolução virtual: se o tamanho real da tela difere do que o filho pediu
+-- no InitWindow, ele desenha numa RenderTexture w x h e o launcher escala
+-- (com barras pretas) para a tela. Retorna escala, offset x/y ou nil.
+local function vlayout(c)
+  if state.vfail or not c.vw then return nil end
+  local rw, rh = state.rw, state.rh -- atualizados 1x por frame (end_frame)
+  if not rw then
+    rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
+    state.rw, state.rh = rw, rh
+  end
+  if not rw or not rh or rw <= 0 or rh <= 0 then return nil end
+  if rw == c.vw and rh == c.vh then return nil end
+  local s = math.min(rw / c.vw, rh / c.vh)
+  return s, (rw - c.vw * s) / 2, (rh - c.vh * s) / 2
+end
+
+local function drop_rt()
+  if state.vrt then
+    pcall(call, "UnloadRenderTexture", state.vrt.rt)
+    state.vrt = nil
+  end
+end
+
+local function get_rt(w, h)
+  local v = state.vrt
+  if v and v.w == w and v.h == h then return v.rt end
+  drop_rt()
+  local ok, rt = pcall(call, "LoadRenderTexture", w, h) -- original: não rastreado
+  if not ok or rt == nil then state.vfail = true; return nil end
+  pcall(call, "SetTextureFilter", get(rt, "texture") or rt, 1) -- bilinear
+  state.vrt = { rt = rt, w = w, h = h }
+  return rt
+end
+
+-- tabelas reaproveitadas (a binding copia os valores): zero lixo por frame
+local BLACK  = { r = 0, g = 0, b = 0, a = 255 }
+local WHITE  = { r = 255, g = 255, b = 255, a = 255 }
+local SRC    = { x = 0, y = 0, width = 0, height = 0 }
+local DST    = { x = 0, y = 0, width = 0, height = 0 }
+local ORIGIN = { x = 0, y = 0 }
+
+local function blit(v)
+  local rw = state.rw or call("GetScreenWidth")
+  local rh = state.rh or call("GetScreenHeight")
+  local s = math.min(rw / v.vw, rh / v.vh)
+  local dw, dh = v.vw * s, v.vh * s
+  SRC.width, SRC.height = v.vw, -v.vh
+  DST.x, DST.y, DST.width, DST.height = (rw - dw) / 2, (rh - dh) / 2, dw, dh
+  call("ClearBackground", BLACK)
+  call("DrawTexturePro", v.rt.texture, SRC, DST, ORIGIN, 0, WHITE)
+end
+
+-- Medidor de frame lento: se um frame passa de config.profile_ms, imprime
+-- quanto tempo foi gasto em cada fase (lógica, desenho, escala, EndDrawing)
+-- e o uso de memória Lua. Mostra se o travamento vem do jogo, da GPU/swap
+-- ou do coletor de lixo. Desligue com launcher.config.profile = false.
+local function profile_frame(t1, t2, virt)
+  local t3 = now()
+  local t0, prev = state.t0, state.prev_end
+  state.prev_end = t3
+  if not (t0 and prev) then return end
+  local total = (t3 - prev) * 1000
+
+  -- resumo por segundo (profile = "verbose")
+  local st = state.stats
+  st.frames = st.frames + 1
+  if total > st.max then st.max = total end
+  if launcher.config.profile == "verbose" and t3 - st.t >= 1 then
+    print(("[launcher] %d frames/s | pior frame %.0f ms | Begin sem End: %d, End sem Begin: %d | Lua %.1f MB"):format(
+      st.frames, st.max, st.dbl_begin, st.orphan_end, collectgarbage("count") / 1024))
+    st.t, st.frames, st.max = t3, 0, 0
+  end
+
+  if total < launcher.config.profile_ms or t3 - (state.last_log or -10) < 1 then return end
+  state.last_log = t3
+  print(("[launcher] frame lento %.0f ms | lógica %.0f, desenho %.0f, escala %.0f, EndDrawing %.0f | Lua %.1f MB, recursos %d%s"):format(
+    total, (t0 - prev) * 1000, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000,
+    collectgarbage("count") / 1024, #state.res, virt and " (virtual)" or ""))
+end
+
+local function end_frame()
+  local prof = launcher.config.profile
+  local t1, t2
+  if prof then t1 = now() end
+  local v = state.vactive
+  local virt = v ~= nil
+  if v then
+    state.vactive = nil
+    pcall(call, "EndTextureMode")
+    local ok, e = pcall(blit, v)
+    if not ok then
+      state.vfail = true
+      print("[launcher] resolução virtual desativada (falha ao escalar): " .. tostring(e))
+    end
+  end
+  if prof then t2 = now() end
+  -- O EndDrawing espera o fim do frame (SetTargetFPS): o tempo ocioso dele é
+  -- o melhor momento para um pedacinho do coletor de lixo (config.gc_step).
+  local gc = launcher.config.gc_step
+  if gc then collectgarbage("step", gc) end
+  state.drawing = false
+  call("EndDrawing")
+  state.consumed = nil -- novo poll de eventos: a tecla consumida já passou
+  state.frame = state.frame + 1
+  if state.cur.vw then -- só a resolução virtual precisa do tamanho real
+    state.rw, state.rh = call("GetScreenWidth"), call("GetScreenHeight")
+  end
+  if prof then profile_frame(t1, t2, virt) end
+end
+
+function guards.BeginDrawing()
+  if launcher.config.raw_frame then
+    state.drawing = true
+    return call("BeginDrawing")
+  end
+  if state.drawing then
+    -- frame anterior nunca terminou: a imagem desse frame se perde na tela
+    local st = state.stats
+    st.dbl_begin = st.dbl_begin + 1
+    if st.dbl_begin == 1 then
+      print("[launcher] aviso: BeginDrawing chamado sem EndDrawing no frame anterior (frames perdidos)")
+    end
+  end
+  state.drawing = true
+  if launcher.config.profile then state.t0 = now() end
+  call("BeginDrawing")
+  local c = state.cur
+  if depth() > 0 and vlayout(c) then
+    local rt = get_rt(c.vw, c.vh)
+    if rt then
+      call("BeginTextureMode", rt)
+      state.vactive = { rt = rt, vw = c.vw, vh = c.vh, tex = 0 }
+    end
+  end
+end
+
+-- Tamanho da tela e entrada (mouse/toque) na resolução do jogo
+for _, n in ipairs({ "GetScreenWidth", "GetRenderWidth" }) do
+  guards[n] = function()
+    local c = state.cur
+    if depth() > 0 and c.vw and not state.vfail then return c.vw end
+    return call(n)
+  end
+end
+for _, n in ipairs({ "GetScreenHeight", "GetRenderHeight" }) do
+  guards[n] = function()
+    local c = state.cur
+    if depth() > 0 and c.vh and not state.vfail then return c.vh end
+    return call(n)
+  end
+end
+
+local function map_xy(x, y)
+  if depth() == 0 or x == nil or y == nil then return x, y end
+  local s, dx, dy = vlayout(state.cur)
+  if not s then return x, y end
+  return (x - dx) / s, (y - dy) / s
+end
+
+local function map_vec(v)
+  if v == nil or depth() == 0 then return v end
+  local mx, my = map_xy(get(v, "x"), get(v, "y"))
+  if mx ~= nil then pcall(function() v.x = mx; v.y = my end) end
+  return v
+end
+
+function guards.GetMouseX()
+  local mx = map_xy(call("GetMouseX"), call("GetMouseY"))
+  return mx and math.floor(mx)
+end
+function guards.GetMouseY()
+  local _, my = map_xy(call("GetMouseX"), call("GetMouseY"))
+  return my and math.floor(my)
+end
+-- Vector2 como tabela/cdata (mapeado no lugar) ou como dois números (x, y)
+function guards.GetMousePosition()
+  local a, b = call("GetMousePosition")
+  if type(a) == "number" then return map_xy(a, b) end
+  return map_vec(a)
+end
+function guards.GetTouchPosition(i)
+  local a, b = call("GetTouchPosition", i)
+  if type(a) == "number" then return map_xy(a, b) end
+  return map_vec(a)
+end
+function guards.GetTouchX(i)
+  local mx = map_xy(call("GetTouchX", i), call("GetTouchY", i))
+  return mx and math.floor(mx)
+end
+function guards.GetTouchY(i)
+  local _, my = map_xy(call("GetTouchX", i), call("GetTouchY", i))
+  return my and math.floor(my)
+end
+function guards.GetMouseDelta()
+  local v = call("GetMouseDelta")
+  if v == nil or depth() == 0 then return v end
+  local s = vlayout(state.cur)
+  if not s then return v end
+  pcall(function() v.x = v.x / s; v.y = v.y / s end)
+  return v
+end
+
+-- Filho com loop próprio que nunca chama WindowShouldClose também
+-- precisa obedecer ao ESC: encerra desenrolando a pilha dele.
+function guards.EndDrawing()
+  if launcher.config.raw_frame then
+    state.drawing = false
+    return call("EndDrawing")
+  end
+  if not state.drawing then
+    local st = state.stats
+    st.orphan_end = st.orphan_end + 1
+    if st.orphan_end == 1 then
+      print("[launcher] aviso: EndDrawing chamado sem BeginDrawing (desenho fora do frame)")
+    end
+  end
+  end_frame()
+  if depth() == 0 then return end
+  local c = state.cur
+  if c.want_close or c.uses_wsc then return end
+  if exit_pressed(c) then
+    c.want_close = true
+    error(EXIT, 0)
+  end
+end
+
+-- ordem de fechamento dos blocos que o filho deixar abertos
+local BLOCKS = {
+  { "BeginScissorMode", "EndScissorMode" },
+  { "BeginBlendMode", "EndBlendMode" },
+  { "BeginShaderMode", "EndShaderMode" },
+  { "BeginMode3D", "EndMode3D" },
+  { "BeginMode2D", "EndMode2D" },
+  { "BeginTextureMode", "EndTextureMode" },
+}
+
+for _, pair in ipairs(BLOCKS) do
+  local b, e = pair[1], pair[2]
+  guards[b] = function(...)
+    state.open[e] = (state.open[e] or 0) + 1
+    if b == "BeginTextureMode" and state.vactive then
+      state.vactive.tex = state.vactive.tex + 1
+    end
+    return call(b, ...)
+  end
+  guards[e] = function(...)
+    state.open[e] = math.max(0, (state.open[e] or 0) - 1)
+    local r = call(e, ...)
+    -- o EndTextureMode do filho volta para a tela: reentra na textura virtual
+    local v = state.vactive
+    if e == "EndTextureMode" and v and v.tex > 0 then
+      v.tex = v.tex - 1
+      if v.tex == 0 then pcall(call, "BeginTextureMode", v.rt) end
+    end
+    return r
+  end
+end
+
+---------------------------------------------------------------------
+-- Rastreamento de recursos (o que o filho não descarregar é
+-- descarregado pelo launcher quando o jogo terminar)
+---------------------------------------------------------------------
+local LOADERS = {
+  UnloadTexture       = { "LoadTexture", "LoadTextureFromImage", "LoadTextureCubemap" },
+  UnloadRenderTexture = { "LoadRenderTexture" },
+  UnloadFont          = { "LoadFont", "LoadFontEx", "LoadFontFromImage", "LoadFontFromMemory" },
+  UnloadSound         = { "LoadSound", "LoadSoundFromWave" },
+  UnloadSoundAlias    = { "LoadSoundAlias" },
+  UnloadMusicStream   = { "LoadMusicStream", "LoadMusicStreamFromMemory" },
+  UnloadWave          = { "LoadWave", "LoadWaveFromMemory" },
+  UnloadImage         = { "LoadImage", "LoadImageFromTexture" },
+  UnloadModel         = { "LoadModel", "LoadModelFromMesh" },
+  UnloadShader        = { "LoadShader", "LoadShaderFromMemory" },
+}
+
+-- identificador estável de um recurso (nil = não dá para rastrear com segurança)
+local function key_of(v)
+  local t = type(v)
+  if t ~= "table" and t ~= "userdata" and t ~= "cdata" then return nil end
+  local id = get(v, "id")
+  if id ~= nil and id ~= 0 then return "id:" .. tostring(id) end
+  local tid = get(v, "texture", "id")
+  if tid ~= nil and tid ~= 0 then return "tid:" .. tostring(tid) end
+  local sb = get(v, "stream", "buffer")
+  if sb ~= nil then return "sb:" .. tostring(sb) end
+  local m = get(v, "meshes")
+  if m ~= nil then return "mesh:" .. tostring(m) end
+  local d = get(v, "data")
+  if d ~= nil then return "data:" .. tostring(d) end
+  if t ~= "cdata" then return "obj:" .. tostring(v) end
+end
+
+local function track(unload, value)
+  local k = key_of(value)
+  if k then
+    state.res[#state.res + 1] = { unload = unload, key = unload .. "|" .. k, value = value }
+  end
+end
+
+local function untrack(unload, value)
+  local k = key_of(value)
+  if not k then return end
+  k = unload .. "|" .. k
+  for i = #state.res, 1, -1 do
+    if state.res[i].key == k then table.remove(state.res, i); return end
+  end
+end
+
+for unload, loaders in pairs(LOADERS) do
+  for _, name in ipairs(loaders) do
+    guards[name] = function(...)
+      local r = call(name, ...)
+      if depth() > 0 and launcher.config.track_resources then track(unload, r) end
+      return r
+    end
+  end
+  guards[unload] = function(v, ...)
+    if depth() > 0 then untrack(unload, v) end
+    return call(unload, v, ...)
+  end
+end
+
+for _, g in pairs(guards) do wrapped[g] = true end
+
+---------------------------------------------------------------------
+-- Instalação das proteções em _G, rl, sel e selene (idempotente)
+---------------------------------------------------------------------
+function launcher.install()
+  for k in pairs(missing) do missing[k] = nil end
+  for name, guard in pairs(guards) do
+    for _, t in ipairs(targets()) do
+      local f = t[name]
+      if type(f) == "function" and not wrapped[f] then
+        real[name] = real[name] or f
+        -- raylib é um módulo read-only por metatable; rawset é necessário
+        -- para que raylib.InitWindow também passe pelo gerenciador.
+        if t == rawget(_G, "raylib")
+          or (type(rawget(_G, "selene")) == "table" and t == rawget(rawget(_G, "selene"), "raylib"))
+          or (package and package.loaded and t == package.loaded["raylib"]) then
+          rawset(t, name, guard)
+        else
+          pcall(function() t[name] = guard end)
+        end
+      end
+    end
+  end
+end
+
+---------------------------------------------------------------------
+-- Internos de run()
+---------------------------------------------------------------------
+local function shallow_copy(t)
+  local c = {}
+  for k, v in pairs(t) do c[k] = v end
+  return c
+end
+
+local function restore(target, snapshot, keep)
+  local keys = {}
+  for k in pairs(target) do keys[#keys + 1] = k end
+  for _, k in ipairs(keys) do
+    if snapshot[k] == nil and not (keep and keep[k]) then target[k] = nil end
+  end
+  for k, v in pairs(snapshot) do
+    if target[k] ~= v then target[k] = v end
+  end
+end
+
+local function get_window_pos()
+  local ok, a, b = pcall(call, "GetWindowPosition")
+  if not ok or a == nil then return nil end
+  return vec2(a, b)
+end
+
+-- Fecha tudo que o filho deixou aberto e devolve a Raylib ao estado da
+-- tela anterior (`saved` = contexto dela; state.cur já aponta para ele)
+local function cleanup_child(mark, open0, saved, snap)
+  -- 1. blocos Begin* que ficaram abertos
+  for _, pair in ipairs(BLOCKS) do
+    local e = pair[2]
+    while (state.open[e] or 0) > (open0[e] or 0) do
+      state.open[e] = state.open[e] - 1
+      pcall(call, e)
+    end
+  end
+  -- 2. frame que ficou aberto
+  if state.drawing then pcall(end_frame); state.drawing = false end
+  state.vactive = nil
+  drop_rt()
+  state.vfail = false
+
+  -- 3. recursos que o filho não descarregou (do mais novo para o mais antigo)
+  for i = #state.res, mark + 1, -1 do
+    local r = state.res[i]
+    state.res[i] = nil
+    pcall(call, r.unload, r.value)
+  end
+
+  -- 4. flags, tamanho, título, posição, FPS, tecla de saída, cursor, volume
+  restore_flags(snap.flags)
+  if saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+    call("SetWindowSize", saved.w, saved.h)
+  end
+  if saved.title then call("SetWindowTitle", saved.title) end
+  if snap.wx then pcall(call, "SetWindowPosition", snap.wx, snap.wy) end
+  call("SetTargetFPS", saved.fps or launcher.config.fps)
+  apply_exit_key()
+
+  if saved.cursor_disabled then call("DisableCursor") else call("EnableCursor") end
+  if saved.cursor_hidden then call("HideCursor") else call("ShowCursor") end
+  call("SetMouseCursor", saved.mouse_cursor or 0)
+
+  if snap.volume then pcall(call, "SetMasterVolume", snap.volume) end
+end
+
+-- Para filhos que retornam { load, update, draw, unload } em vez de ter loop próprio
+local function run_module(m)
+  local c = state.cur
+  c.window, c.uses_wsc = true, true
+  if m.load then m.load() end
+  local ok, e = pcall(function()
+    while not guards.WindowShouldClose() do
+      if m.update then m.update(call("GetFrameTime")) end
+      guards.BeginDrawing()
+      if m.draw then m.draw() end
+      end_frame()
+    end
+  end)
+  if m.unload then m.unload() end -- roda mesmo com back()/home()/erro
+  if not ok then error(e, 0) end
+end
+
+-- Executa UMA tela. Retorna ok, err.
+local function run_once(path, opts)
+  local cfg = setmetatable(shallow_copy(opts or {}), { __index = launcher.config })
+  local scene_name = type(path) == "string" and path or
+    ((opts and opts.name) or (type(path) == "function" and "<chunk>" or "<scene>"))
+
+  -- frame do pai aberto: fecha agora e reabre no fim
+  local parent_was_drawing = state.drawing
+  if parent_was_drawing then end_frame() end
+
+  -- pai que abriu janela/áudio antes do install: captura o estado atual
+  if not state.window and call("IsWindowReady") then state.window = true end
+  if not state.audio and call("IsAudioDeviceReady") then state.audio = true end
+
+  -- contexto da tela anterior (pai ou filho que está chamando run)
+  local saved = state.cur
+  if depth() == 0 then
+    saved.window = state.window
+    saved.audio = state.audio
+  end
+  local sw, sh = call("GetScreenWidth"), call("GetScreenHeight")
+  if sw and sh then saved.w, saved.h = sw, sh end
+  state.rw, state.rh = sw, sh
+  state.prev_end, state.t0 = nil, nil -- a troca de tela não conta como frame lento
+  state.esc_frame = -1
+
+  -- foto do estado real
+  local g_snap = cfg.isolate and shallow_copy(_G)
+  local p_snap = cfg.isolate and shallow_copy(package.loaded)
+  local old_cwd = call("GetWorkingDirectory")
+  local wx, wy = get_window_pos()
+  local mark = #state.res
+  local open0 = shallow_copy(state.open)
+  local snap = { flags = snapshot_flags(), wx = wx, wy = wy }
+  if call("IsAudioDeviceReady") then snap.volume = call("GetMasterVolume") end
+
+  -- contexto virtual novo para o filho (herda o que o pai configurou)
+  local c = new_ctx()
+  c.w, c.h, c.title, c.fps = saved.w, saved.h, saved.title, saved.fps
+  state.cur = c
+  state.stack[#state.stack + 1] = {
+    path = scene_name, cfg = cfg, mark = mark,
+    main = (type(path) == "string" and path == state.main_path),
+  }
+
+  local file = path
+  if type(path) == "string" and cfg.chdir then
+    local dir, name = path:match("^(.*)[/\\]([^/\\]+)$")
+    if dir and call("ChangeDirectory", dir) then file = name end
+  end
+  apply_exit_key() -- com cfg.escape o ESC real fica desligado
+
+  local ok, err = xpcall(function()
+    local result
+    if type(path) == "function" then
+      -- chunk retornado por load()/loadfile(), executado dentro do contexto da cena
+      result = path()
+    elseif type(path) == "table" then
+      -- cena declarativa: { load, update, draw, unload }
+      result = path
+    elseif type(path) == "string" then
+      local loader = cfg.loader or "dofile"
+      if loader == "require" then
+        result = require(path)
+      elseif loader == "load" then
+        local chunk, load_err = loadfile(file)
+        if not chunk then error(load_err, 0) end
+        result = chunk()
+      elseif loader == "dofile" then
+        result = dofile(file)
+      else
+        error("launcher.run: loader deve ser 'dofile', 'require' ou 'load'", 0)
+      end
+    else
+      error("launcher.run: esperado caminho, função/chunk ou tabela de cena", 0)
+    end
+    if type(result) == "table" and (result.update or result.draw or result.load or result.unload) then
+      run_module(result)
+    end
+  end, debug.traceback)
+  if not ok and err == EXIT then ok, err = true, nil end
+
+  -- volta para a tela anterior
+  table.remove(state.stack)
+  state.cur = saved
+  if cfg.chdir and old_cwd then call("ChangeDirectory", old_cwd) end
+  cleanup_child(mark, open0, saved, snap)
+
+  if cfg.isolate then
+    restore(_G, g_snap, { launcher = true })
+    restore(package.loaded, p_snap)
+    launcher.install() -- _G foi restaurado: garante as proteções
+  end
+
+  state.rw, state.rh = call("GetScreenWidth"), call("GetScreenHeight")
+  state.prev_end, state.t0 = nil, nil
+  if parent_was_drawing then guards.BeginDrawing() end
+
+  if not ok then
+    launcher.last_error = tostring(err)
+    print(("[launcher] erro em %s:\n%s"):format(tostring(scene_name), launcher.last_error))
+    return false, err
+  end
+  launcher.last_error = nil
+  return true
+end
+
+---------------------------------------------------------------------
+-- API pública
+---------------------------------------------------------------------
+
+-- (opcional) abre a janela principal, se o main.lua não tiver aberto
+function launcher.init(w, h, title, flags)
+  launcher.install()
+  if flags and flags ~= 0 then call("SetConfigFlags", flags) end
+  guards.InitWindow(w, h, title)
+  guards.SetTargetFPS(launcher.config.fps)
+end
+
+-- Executa uma tela/jogo completo e empilha no histórico. ESC (ou
+-- launcher.back()) volta para quem chamou. Retorna true, ou false + erro.
+-- Chame fora do BeginDrawing/EndDrawing do pai (se estiver dentro, o
+-- launcher fecha o frame do pai e reabre depois).
+function launcher.run(path, opts)
+  assert(type(path) == "string" or type(path) == "function" or type(path) == "table",
+    "launcher.run: esperado caminho, função/chunk ou tabela de cena")
+  launcher.install()
+  local level = #state.stack + 1
+  local ok, err
+  while true do
+    ok, err = run_once(path, opts)
+
+    -- back/home/navigate/X pediram para voltar mais de uma tela:
+    -- fecha também a tela que chamou run() e deixa o próximo run() continuar
+    local keep = state.unwind
+    if keep ~= nil and #state.stack > keep then
+      state.cur.want_close = true
+      error(EXIT, 0)
+    end
+    state.unwind = nil
+
+    -- navigate(): troca a tela no mesmo nível, sem crescer o histórico
+    local nav = state.nav
+    state.nav = nil
+    if nav and nav.level == level then
+      path, opts = nav.path, nav.opts
+    else
+      break
+    end
+  end
+  return ok, err
+end
+
+-- Define o script principal (padrão: "main.lua"). launcher.home() volta a ele.
+-- Se o script principal for o que está chamando launcher.run (o pai), home()
+-- volta para o pai.
+function launcher.set_main(path)
+  assert(type(path) == "string", "launcher.set_main: caminho deve ser string")
+  state.main_path = path
+end
+
+function launcher.get_main() return state.main_path end
+
+-- Executa o script principal como uma tela (útil se o pai for só um boot)
+function launcher.run_main(opts) return launcher.run(state.main_path, opts) end
+
+-- Volta para a tela anterior (igual ao ESC). Use em botões "Voltar".
+function launcher.back()
+  if depth() == 0 then return false end
+  state.cur.want_close = true
+  -- Sem histórico, ESC/Voltar encerra a navegação inteira e retorna ao host.
+  if not launcher.is_history_enabled() then state.unwind = 0 end
+  error(EXIT, 0)
+end
+
+-- Ativa/desativa o histórico. A pilha de execução continua existindo para
+-- restaurar corretamente o contexto Lua, mas deixa de ser navegável quando
+-- history=false.
+function launcher.set_history_enabled(enabled)
+  assert(type(enabled) == "boolean", "set_history_enabled: esperado boolean")
+  local previous = launcher.is_history_enabled()
+  state.history_enabled = enabled
+  launcher.config.history = enabled
+  return previous
+end
+
+function launcher.is_history_enabled()
+  if launcher.config.history ~= state.history_enabled then
+    state.history_enabled = launcher.config.history and true or false
+  end
+  return state.history_enabled
+end
+
+launcher.enable_history = function() return launcher.set_history_enabled(true) end
+launcher.disable_history = function() return launcher.set_history_enabled(false) end
+
+-- Volta direto ao script principal, descartando as telas do meio
+function launcher.home()
+  if depth() == 0 then return false end
+  local keep = 0
+  for i, f in ipairs(state.stack) do
+    if f.main then keep = i; break end
+  end
+  if #state.stack <= keep then return false end -- já está na principal
+  state.unwind = keep
+  state.cur.want_close = true
+  error(EXIT, 0)
+end
+
+-- Troca a tela atual por outra (sem empilhar). Fora de um filho, é um run().
+function launcher.navigate(path, opts)
+  if depth() == 0 then return launcher.run(path, opts) end
+  state.nav = { level = #state.stack, path = path, opts = opts }
+  state.unwind = #state.stack - 1
+  state.cur.want_close = true
+  error(EXIT, 0)
+end
+
+-- Cópia do histórico (da mais antiga para a atual), ex.: { "menu.lua", "games/a.lua" }
+function launcher.history()
+  local h = {}
+  if not launcher.is_history_enabled() then return h end
+  for i, f in ipairs(state.stack) do h[i] = f.path end
+  return h
+end
+
+function launcher.current() local f = state.stack[#state.stack]; return f and f.path end
+function launcher.depth() return depth() end
+
+-- true se o usuário fechou a janela de verdade (botão X) durante um filho
+function launcher.should_quit() return state.quit end
+
+-- true enquanto um jogo filho está rodando
+function launcher.is_running() return depth() > 0 end
+
+-- Opcional: o CloseWindow normal do pai também serve
+function launcher.shutdown()
+  if state.audio then call("CloseAudioDevice"); state.audio = false end
+  if state.window then call("CloseWindow"); state.window = false end
+end
+
+-- O módulo é idempotente quando carregado pelos loaders nativos do Lua:
+-- require() reutiliza package.loaded; dofile()/load()/loadfile() também
+-- recebem a mesma instância porque ela é registrada abaixo.
+-- Compatibilidade com require("launcher"), require("selene.launcher"),
+-- dofile() e chunks produzidos por load().
+if package and package.loaded then
+  package.loaded["selene.launcher"] = launcher
+  package.loaded["launcher"] = launcher
+end
+
+launcher.install() -- instala as proteções assim que a biblioteca é carregada
+return launcher

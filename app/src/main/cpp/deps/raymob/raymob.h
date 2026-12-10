@@ -798,9 +798,6 @@ bool RaymobSafParsePath(const char *filename, char *outAlias, size_t aliasSize, 
 
 bool RaymobSafFileExists(const char *alias, const char *relativePath);
 
-/* Cheap change stamp (mtime + size) used by hot reload. -1 on failure. */
-long long RaymobSafFileStamp(const char *alias, const char *relativePath);
-
 unsigned char *RaymobSafLoadFileData(const char *alias, const char *relativePath, int *dataSize);
 
 bool RaymobSafSaveFileData(const char *alias, const char *relativePath, const void *data, int dataSize);

@@ -1317,19 +1317,6 @@ bool RaymobSafFileExists(const char *alias, const char *relativePath)
 #endif
 }
 
-long long RaymobSafFileStamp(const char *alias, const char *relativePath)
-{
-#ifdef __ANDROID__
-    const char *uri = RaymobGetSafMountUri(alias);
-    if (uri == NULL)
-        return -1;
-    return RaymobSafCallLong2("fileStamp", uri, relativePath ? relativePath : "");
-#else
-    (void)alias;
-    (void)relativePath;
-    return -1;
-#endif
-}
 
 unsigned char *RaymobSafLoadFileData(const char *alias, const char *relativePath, int *dataSize)
 {

@@ -3,11 +3,10 @@
 
   1) Carrega os bindings (raylib, raymath, rlgl, rcamera, raymob)
   2) Unifica todas as funções/constantes em `selene`
-  3) Instala o hot reload
-  4) Cria os aliases `sel` e `rl`
-  5) Expõe tudo globalmente (sem sobrescrever globais existentes)
-  6) Executa main.lua via VFS
-  7) Se main.lua realmente não existir, mostra a tela "No Game"
+  3) Cria os aliases `sel` e `rl`
+  4) Expõe tudo globalmente (sem sobrescrever globais existentes)
+  5) Executa main.lua via VFS
+  6) Se main.lua realmente não existir, mostra a tela "No Game"
 
   As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`,
   `raymob`) são sempre read-only.  As tabelas `selene`, `sel` e `rl`
@@ -80,25 +79,6 @@ for i = 1, #modules do
             end
         end
     end
-end
-
------------------------------------------------------------------------
--- 2b) Hot reload
------------------------------------------------------------------------
-
---[[
-  O hot reload substitui WindowShouldClose()/CloseWindow() para que
-  uma mudança em qualquer .lua carregado encerre o loop do jogo sem
-  fechar a janela.  O main() em C recria o estado Lua e executa o
-  bootstrap novamente.
-]]
-local hot_reload = try_require("selene.hot_reload")
-
-if hot_reload ~= nil then
-    hot_reload.install(raylib)
-    hot_reload.install(selene)
-
-    rawset(selene, "hot_reload", hot_reload)
 end
 
 -----------------------------------------------------------------------
@@ -269,6 +249,29 @@ package.loaded["sel"] = sel
 package.loaded["rl"] = rl
 
 ------------------------------------------------------------------------
+-- 4b) Launcher: gerenciador de cenas e proteção do ciclo de vida Raylib
+------------------------------------------------------------------------
+
+-- O bootstrap é dono da janela principal. Inicializamos uma única janela
+-- com dimensões automáticas (0, 0 = resolução do monitor/tela) antes de
+-- executar main.lua ou a tela NoGame. Chamadas posteriores a InitWindow()
+-- feitas pelo jogo são virtualizadas pelo Launcher e não recriam a janela.
+-- A Raylib inicializa a janela diretamente; o Launcher só é carregado
+-- depois que a janela principal já existe.
+InitWindow(0, 0, "Selene")
+
+local launcher = require("selene.launcher")
+launcher.set_main("main.lua")
+rawset(selene, "launcher", launcher)
+-- A mesma função fica disponível por todos os aliases públicos:
+-- selene.run(), rl.run(), sel.run() e run().
+rawset(selene, "run", launcher.run)
+_G.launcher = launcher
+_G.run = launcher.run
+package.loaded["launcher"] = launcher
+package.loaded["selene.launcher"] = launcher
+
+------------------------------------------------------------------------
 -- 5) main.lua (VFS)
 ------------------------------------------------------------------------
 
@@ -300,11 +303,15 @@ local NOT_FOUND_TAG = "[selene:not_found]"
 local function is_missing_main(err)
     local msg = tostring(err or "")
 
-    if msg:sub(1, #NOT_FOUND_TAG) ~= NOT_FOUND_TAG then
+    -- Lua may prefix errors raised through nested pcall/dofile frames
+    -- with a source location. Search for the private marker instead of
+    -- assuming it is byte 1, then parse only the filename after it.
+    local marker_start = msg:find(NOT_FOUND_TAG, 1, true)
+    if marker_start == nil then
         return false
     end
 
-    local name = msg:sub(#NOT_FOUND_TAG + 1):match("^%s*(%S+)")
+    local name = msg:sub(marker_start + #NOT_FOUND_TAG):match("^%s*(%S+)")
 
     return name == "main.lua"
 end
@@ -325,41 +332,23 @@ if not ok then
     -- 6) main.lua realmente não existe → tela "No Game"
     ------------------------------------------------------------------
 
-    local no_game = try_require("selene.no_game")
-    local started = false
+    -- This module is embedded in the application and is required for
+    -- the no-project state.  Do not silently replace a failed screen
+    -- initialization with a one-shot folder picker: that hid Lua errors
+    -- and made startup failures look like an unexplained app exit.
+    local no_game = require("selene.no_game")
 
-    if no_game ~= nil and type(no_game.show) == "function" then
-        started = no_game.show(load_main)
-    else
-        --[[
-          Fallback mínimo: sem o módulo no_game (não deveria ocorrer,
-          pois ele é embutido), faz uma única tentativa de seletor.
-        ]]
-        local wait_fn = safe_get(raymob, "WaitOpenFolder")
-            or safe_get(selene, "WaitOpenFolder")
-
-        if wait_fn ~= nil then
-            local wok, alias = pcall(wait_fn, -1)
-
-            if wok and type(alias) == "string" and alias ~= "" then
-                _G.SAF_ALIAS = alias
-                started = load_main()
-            end
-        end
+    if type(no_game) ~= "table" or type(no_game.show) ~= "function" then
+        error("selene.no_game is unavailable or has no show() function", 0)
     end
 
-    if started then
-        return selene
-    end
+    no_game.show(load_main)
 
-    error(
-        "cannot open main.lua: not found "
-            .. "(internal/external/user/assets/SAF)\n"
-            .. "Selecione a pasta que contém main.lua.\n"
-            .. "dofile: "
-            .. tostring(err),
-        0
-    )
+    -- The No Game screen owns the no-project state. If the user closes
+    -- it without selecting a game, finish the bootstrap normally instead
+    -- of raising a second error that opens the generic crash/error screen.
+    -- A successful selection has already executed main.lua.
+    return selene
 end
 
 return selene
