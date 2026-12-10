@@ -329,28 +329,21 @@ if not ok then
     -- 6) main.lua realmente não existe → tela "No Game"
     ------------------------------------------------------------------
 
-    local no_game = try_require("selene.no_game")
-    local started = false
+    -- This module is embedded in the application and is required for
+    -- the no-project state.  Do not silently replace a failed screen
+    -- initialization with a one-shot folder picker: that hid Lua errors
+    -- and made startup failures look like an unexplained app exit.
+    local no_game_ok, no_game = pcall(require, "selene.no_game")
 
-    if no_game ~= nil and type(no_game.show) == "function" then
-        started = no_game.show(load_main)
-    else
-        --[[
-          Fallback mínimo: sem o módulo no_game (não deveria ocorrer,
-          pois ele é embutido), faz uma única tentativa de seletor.
-        ]]
-        local wait_fn = safe_get(raymob, "WaitOpenFolder")
-            or safe_get(selene, "WaitOpenFolder")
-
-        if wait_fn ~= nil then
-            local wok, alias = pcall(wait_fn, -1)
-
-            if wok and type(alias) == "string" and alias ~= "" then
-                _G.SAF_ALIAS = alias
-                started = load_main()
-            end
-        end
+    if not no_game_ok then
+        error(no_game, 0)
     end
+
+    if type(no_game) ~= "table" or type(no_game.show) ~= "function" then
+        error("selene.no_game is unavailable or has no show() function", 0)
+    end
+
+    no_game.show(load_main)
 
     -- The No Game screen owns the no-project state. If the user closes
     -- it without selecting a game, finish the bootstrap normally instead
