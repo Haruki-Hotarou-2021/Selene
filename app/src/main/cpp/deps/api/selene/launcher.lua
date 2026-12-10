@@ -226,10 +226,13 @@ local function apply_size(w, h)
     if not mw then return end
     w, h = mw, mh
   end
-  call("SetWindowSize", w, h)
+  -- A resolução virtual é aplicada pelo RenderTexture do launcher.
+  -- Não encaminhe SetWindowSize à Raylib quando a janela é virtual: no
+  -- Android a função nativa é um stub e, em outras plataformas, alteraria
+  -- a janela física compartilhada por todas as cenas.
+  if cfg.virtual == false then call("SetWindowSize", w, h) end
   c.w, c.h = w, h
-  -- Em plataformas onde SetWindowSize não faz nada (Android), o jogo
-  -- continua enxergando w x h: o launcher escala o desenho para a tela.
+  -- O jogo continua enxergando w x h; o launcher escala o desenho para a tela.
   if auto or cfg.virtual == false then c.vw, c.vh = nil, nil else c.vw, c.vh = w, h end
   if cfg.center then center_window(w, h) end
 end
@@ -338,12 +341,22 @@ end
 function guards.SetWindowSize(w, h)
   local c = state.cur
   local same = (c.w == w and c.h == h)
+  local cfg = top_cfg() or launcher.config
+  local virtual = cfg.virtual ~= false and
+    type(w) == "number" and type(h) == "number" and w > 0 and h > 0
+
   c.w, c.h = w, h
-  local cfg = top_cfg()
-  if cfg and cfg.virtual ~= false and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+  if virtual then
+    -- A resolução virtual substitui o redimensionamento da janela nativa.
+    -- BeginDrawing renderiza em uma textura w x h e a escala para a tela;
+    -- GetScreenWidth/Height e as coordenadas de toque/mouse acompanham w x h.
     c.vw, c.vh = w, h
+  else
+    c.vw, c.vh = nil, nil
   end
+
   if same then return end
+  if virtual then return end -- nunca chamar o SetWindowSize nativo no modo virtual
   return call("SetWindowSize", w, h)
 end
 
@@ -615,7 +628,7 @@ function guards.BeginDrawing()
   if launcher.config.profile then state.t0 = now() end
   call("BeginDrawing")
   local c = state.cur
-  if depth() > 0 and vlayout(c) then
+  if vlayout(c) then
     local rt = get_rt(c.vw, c.vh)
     if rt then
       call("BeginTextureMode", rt)
@@ -628,27 +641,27 @@ end
 for _, n in ipairs({ "GetScreenWidth", "GetRenderWidth" }) do
   guards[n] = function()
     local c = state.cur
-    if depth() > 0 and c.vw and not state.vfail then return c.vw end
+    if c.vw and not state.vfail then return c.vw end
     return call(n)
   end
 end
 for _, n in ipairs({ "GetScreenHeight", "GetRenderHeight" }) do
   guards[n] = function()
     local c = state.cur
-    if depth() > 0 and c.vh and not state.vfail then return c.vh end
+    if c.vh and not state.vfail then return c.vh end
     return call(n)
   end
 end
 
 local function map_xy(x, y)
-  if depth() == 0 or x == nil or y == nil then return x, y end
+  if x == nil or y == nil then return x, y end
   local s, dx, dy = vlayout(state.cur)
   if not s then return x, y end
   return (x - dx) / s, (y - dy) / s
 end
 
 local function map_vec(v)
-  if v == nil or depth() == 0 then return v end
+  if v == nil then return v end
   local mx, my = map_xy(get(v, "x"), get(v, "y"))
   if mx ~= nil then pcall(function() v.x = mx; v.y = my end) end
   return v
@@ -683,7 +696,7 @@ function guards.GetTouchY(i)
 end
 function guards.GetMouseDelta()
   local v = call("GetMouseDelta")
-  if v == nil or depth() == 0 then return v end
+  if v == nil then return v end
   local s = vlayout(state.cur)
   if not s then return v end
   pcall(function() v.x = v.x / s; v.y = v.y / s end)
@@ -927,7 +940,7 @@ end
 
 -- Fecha tudo que o filho deixou aberto e devolve a Raylib ao estado da
 -- tela anterior (`saved` = contexto dela; state.cur já aponta para ele)
-local function cleanup_child(mark, open0, saved, snap)
+local function cleanup_child(mark, open0, saved, snap, cfg)
   -- 1. blocos Begin* que ficaram abertos
   for _, pair in ipairs(BLOCKS) do
     local e = pair[2]
@@ -951,7 +964,7 @@ local function cleanup_child(mark, open0, saved, snap)
 
   -- 4. flags, tamanho, título, posição, FPS, tecla de saída, cursor, volume
   restore_flags(snap.flags)
-  if saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+  if cfg and cfg.virtual == false and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
     call("SetWindowSize", saved.w, saved.h)
   end
   if saved.title then call("SetWindowTitle", saved.title) end
@@ -1087,7 +1100,7 @@ local function run_once(path, opts)
   table.remove(state.stack)
   state.cur = saved
   if cfg.chdir and old_cwd then call("ChangeDirectory", old_cwd) end
-  cleanup_child(mark, open0, saved, snap)
+  cleanup_child(mark, open0, saved, snap, cfg)
 
   if cfg.isolate then
     restore(_G, g_snap, { launcher = true, dofile = true, require = true, load = true, loadfile = true })
