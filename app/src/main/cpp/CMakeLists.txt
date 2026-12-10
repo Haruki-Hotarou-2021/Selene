@@ -394,11 +394,19 @@ set_target_properties(
 file(GLOB_RECURSE SOURCES "${CMAKE_SOURCE_DIR}/*.c" "${CMAKE_SOURCE_DIR}/*.cpp")
 list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/deps/.*")
 
-# Only compile the adapter selected for the current target. The Android
-# build remains the only enabled target at this stage; desktop and Web
-# adapters will be enabled as their toolchains are integrated.
+# Compile exactly one platform adapter. The Android toolchain is the
+# only enabled target in this stage; the other branches establish source
+# selection for the upcoming desktop and Web toolchain work.
 if(ANDROID)
     list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(windows|linux|web)/")
+elseif(WIN32)
+    list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(android|linux|web)/")
+elseif(EMSCRIPTEN)
+    list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(android|windows|linux)/")
+elseif(UNIX)
+    list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(android|windows|web)/")
+else()
+    message(FATAL_ERROR "Unsupported Selene platform.")
 endif()
 
 
