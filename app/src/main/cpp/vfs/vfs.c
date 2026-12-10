@@ -206,9 +206,9 @@ int SeleneVFSGetDirectoryFileCount(const char *p) { return SeleneVFSGetDirectory
 char *SeleneVFSLoadFileText(const char *p) { return SelenePlatformVFSLoadFileText(p); }
 int SeleneVFSSaveFileText(const char *p,const char *t) { return SelenePlatformVFSSaveFileText(p,t); }
 static unsigned char *SeleneVFSRaylibLoadData(const char *p,int *n) { return SeleneVFSLoadFileData(p,n); }
-static void SeleneVFSRaylibSaveData(const char *p,void *d,int n) { (void)SeleneVFSSaveFileData(p,d,n); }
+static bool SeleneVFSRaylibSaveData(const char *p,const void *d,int n) { return SeleneVFSSaveFileData(p,d,n)!=0; }
 static char *SeleneVFSRaylibLoadText(const char *p) { return SeleneVFSLoadFileText(p); }
-static void SeleneVFSRaylibSaveText(const char *p,char *t) { (void)SeleneVFSSaveFileText(p,t); }
+static bool SeleneVFSRaylibSaveText(const char *p,const char *t) { return SeleneVFSSaveFileText(p,t)!=0; }
 void SeleneVFSRegisterRaylibCallbacks(void)
 {
     SetLoadFileDataCallback(SeleneVFSRaylibLoadData);
