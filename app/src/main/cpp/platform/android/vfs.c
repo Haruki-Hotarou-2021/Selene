@@ -5,6 +5,9 @@
 #include "saf.h"
 
 #include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdint.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -25,18 +28,69 @@ static char s_last_opened_saf_alias[256];
 int RaymobVFSFileTextFindIndex(const char *fileName, const char *search);
 int RaymobVFSFileTextReplace(const char *fileName, const char *search, const char *replacement);
 
-/* Android VFS backend. RayMob remains the compatibility implementation
- * until the Android-native backend is independently rewritten. */
-void *SelenePlatformVFSOpenFile(const char *p,const char *m) { return RaymobVFSOpenFile(p,m); }
-int64_t SelenePlatformVFSFileRead(void *f,void *b,uint64_t n) { return RaymobVFSFileRead((PHYSFS_File*)f,b,n); }
-int64_t SelenePlatformVFSFileWrite(void *f,const void *b,uint64_t n) { return RaymobVFSFileWrite((PHYSFS_File*)f,b,n); }
-int64_t SelenePlatformVFSFileTell(void *f) { return RaymobVFSFileTell((PHYSFS_File*)f); }
-int SelenePlatformVFSFileSetBuffer(void *f,uint64_t n) { return RaymobVFSFileSetBuffer((PHYSFS_File*)f,n)?1:0; }
-int64_t SelenePlatformVFSFileLength(void *f) { return RaymobVFSFileLength((PHYSFS_File*)f); }
-int SelenePlatformVFSFileSeek(void *f,uint64_t p) { return RaymobVFSFileSeek((PHYSFS_File*)f,p); }
-int SelenePlatformVFSFileEOF(void *f) { return RaymobVFSFileEOF((PHYSFS_File*)f); }
-int SelenePlatformVFSFileFlush(void *f) { return RaymobVFSFileFlush((PHYSFS_File*)f); }
-int SelenePlatformVFSFileClose(void *f) { return RaymobVFSFileClose((PHYSFS_File*)f); }
+/* SAF streams are buffered because the Storage Access Framework exposes
+ * document streams rather than seekable file descriptors. Local storage keeps
+ * the existing PhysicsFS-backed compatibility path for now. */
+typedef struct SeleneAndroidVFSFile {
+    int saf;
+    PHYSFS_File *native;
+    char alias[256], path[4096], mode[8];
+    unsigned char *data;
+    size_t length, position;
+    int dirty;
+} SeleneAndroidVFSFile;
+
+static int saf_path(const char *p,char *alias,size_t cap,const char **relative)
+{ return SelenePlatformVFSSafParsePath(p,alias,cap,relative); }
+
+static int saf_flush(SeleneAndroidVFSFile *f)
+{
+    if(!f||!f->saf||!f->dirty)return 1;
+    if(f->length>INT32_MAX)return 0;
+    if(!SeleneSafSaveFileData(f->alias,f->path,f->data,(int)f->length))return 0;
+    f->dirty=0;return 1;
+}
+
+void *SelenePlatformVFSOpenFile(const char *p,const char *m)
+{
+    if(!p||!m||!m[0])return NULL;
+    char alias[256];const char *rel=NULL;
+    if(!saf_path(p,alias,sizeof(alias),&rel))return RaymobVFSOpenFile(p,m);
+    if(!*rel||strchr(m,'+'))return NULL;
+    SeleneAndroidVFSFile *f=calloc(1,sizeof(*f));if(!f)return NULL;
+    f->saf=1;snprintf(f->alias,sizeof(f->alias),"%s",alias);
+    snprintf(f->path,sizeof(f->path),"%s",rel);snprintf(f->mode,sizeof(f->mode),"%s",m);
+    int size=0;
+    if(m[0]=='r'||m[0]=='a'){
+        f->data=SeleneSafLoadFileData(alias,rel,&size);
+        if(!f->data&&m[0]=='r'){free(f);return NULL;}
+        if(size<0){free(f->data);free(f);return NULL;}f->length=(size_t)size;
+    } else if(m[0]!='w'){free(f);return NULL;}
+    if(m[0]=='w'){free(f->data);f->data=NULL;f->length=0;f->dirty=1;}
+    if(m[0]=='a')f->position=f->length;
+    if(!f->data){f->data=calloc(1,1);if(!f->data){free(f);return NULL;}}
+    return f;
+}
+int64_t SelenePlatformVFSFileRead(void *v,void *b,uint64_t n)
+{
+    SeleneAndroidVFSFile*f=v;if(!f)return -1;if(!f->saf)return RaymobVFSFileRead(f->native,b,n);
+    if(f->mode[0]!='r'||(!b&&n))return -1;size_t left=f->length-f->position;
+    size_t take=n<left?(size_t)n:left;if(take)memcpy(b,f->data+f->position,take);f->position+=take;return (int64_t)take;
+}
+int64_t SelenePlatformVFSFileWrite(void *v,const void *b,uint64_t n)
+{
+    SeleneAndroidVFSFile*f=v;if(!f)return -1;if(!f->saf)return RaymobVFSFileWrite(f->native,b,n);
+    if(f->mode[0]=='r'||(!b&&n)||n>SIZE_MAX-f->position)return -1;
+    size_t end=f->position+(size_t)n;if(end>f->length){unsigned char*x=realloc(f->data,end?end:1);if(!x)return -1;memset(x+f->length,0,end-f->length);f->data=x;f->length=end;}
+    if(n)memcpy(f->data+f->position,b,(size_t)n);f->position=end;f->dirty=1;return (int64_t)n;
+}
+int64_t SelenePlatformVFSFileTell(void*v){SeleneAndroidVFSFile*f=v;if(!f)return -1;return f->saf?(int64_t)f->position:RaymobVFSFileTell(f->native);}
+int SelenePlatformVFSFileSetBuffer(void*v,uint64_t n){SeleneAndroidVFSFile*f=v;return f?(f->saf?1:RaymobVFSFileSetBuffer(f->native,n)):0;}
+int64_t SelenePlatformVFSFileLength(void*v){SeleneAndroidVFSFile*f=v;if(!f)return -1;return f->saf?(int64_t)f->length:RaymobVFSFileLength(f->native);}
+int SelenePlatformVFSFileSeek(void*v,uint64_t p){SeleneAndroidVFSFile*f=v;if(!f)return 0; if(!f->saf)return RaymobVFSFileSeek(f->native,p);if(p>f->length||p>INT64_MAX)return 0;f->position=(size_t)p;return 1;}
+int SelenePlatformVFSFileEOF(void*v){SeleneAndroidVFSFile*f=v;if(!f)return 1;return f->saf?f->position>=f->length:RaymobVFSFileEOF(f->native);}
+int SelenePlatformVFSFileFlush(void*v){SeleneAndroidVFSFile*f=v;if(!f)return 0;return f->saf?saf_flush(f):RaymobVFSFileFlush(f->native);}
+int SelenePlatformVFSFileClose(void*v){SeleneAndroidVFSFile*f=v;if(!f)return 1;int ok;if(!f->saf)ok=RaymobVFSFileClose(f->native);else{ok=saf_flush(f);free(f->data);}free(f);return ok;}
 int SelenePlatformVFSInitialize(void) { return RaymobInitVFS() ? 1 : 0; }
 void SelenePlatformVFSShutdown(void) { RaymobShutdownVFS(); }
 int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s) { RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL; int ok=RaymobResolveVFSPathEx(p,o,n,&x)?1:0; if(ok&&s)*s=(int)x; return ok; }
