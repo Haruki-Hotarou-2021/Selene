@@ -67,7 +67,6 @@ local selene = {
     rlgl = rlgl,
     rcamera = rcamera,
     raymob = raymob,
-    android = android,
 }
 
 -- Ordem de precedência: o primeiro nome encontrado vence.

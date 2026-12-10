@@ -47,11 +47,11 @@ public class NativeLoader extends NativeActivity {
          * safFolder bridge must exist before that happens.
          */
         safFolder = new SafFolder(this);
+        androidUI = new AndroidUI(this);
 
         super.onCreate(savedInstanceState);
         displayManager = new DisplayManager(this);
         softKeyboard = new SoftKeyboard(this);
-        androidUI = new AndroidUI(this);
         System.loadLibrary("raymob");   // Load your game library (don't change raymob, see gradle.properties)
     }
 
