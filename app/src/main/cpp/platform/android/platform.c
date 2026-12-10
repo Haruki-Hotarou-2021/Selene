@@ -218,6 +218,9 @@ void SelenePlatformInitialize(lua_State *L)
     {
         lua_pushboolean(L, 1);
         lua_setglobal(L, "__selene_android");
+
+        lua_pushliteral(L, "android");
+        lua_setglobal(L, "__selene_platform");
     }
 
     RaymobLifecycleSetHandlers(
