@@ -5,45 +5,147 @@
 #include <limits.h>
 struct SeleneVFSStream { void *native; int open; };
 
-int SeleneVFSInitialize(void) { return SelenePlatformVFSInitialize(); }
-void SeleneVFSShutdown(void) { SelenePlatformVFSShutdown(); }
-int SeleneVFSResolvePathEx(const char *p, char *o, size_t n, SeleneVFSStorage *s)
+static int s_core_game_root_valid = 0;
+static SeleneVFSStorage s_core_game_root_storage = SELENE_VFS_STORAGE_INTERNAL;
+static char s_core_game_root_dir[4096] = {0};
+static char s_core_game_root_saf[128] = {0};
+static SeleneVFSStorage s_core_default_io = SELENE_VFS_STORAGE_INTERNAL;
+
+static const char *SeleneVFSStorageLabel(SeleneVFSStorage s)
 {
-    if (!p || !o || n == 0) return 0;
-    int storage = (int)SELENE_VFS_STORAGE_INTERNAL;
-    int found = SelenePlatformVFSResolvePathEx(p, o, n, &storage);
-    if (found && s) *s = (SeleneVFSStorage)storage;
+    static const char *names[] = {"internal","external","user","assets"};
+    return s >= SELENE_VFS_STORAGE_INTERNAL && s <= SELENE_VFS_STORAGE_ASSETS ? names[(int)s] : NULL;
+}
+static int SeleneVFSParseStoragePath(const char *p, SeleneVFSStorage *s, const char **rel)
+{
+    if (!p || !s || !rel) return 0;
+    for (int i=0;i<4;i++) {
+        const char *name=SeleneVFSStorageLabel((SeleneVFSStorage)i);
+        size_t n=strlen(name);
+        if (!strncmp(p,name,n) && (p[n]==':' || p[n]=='/')) {
+            *s=(SeleneVFSStorage)i; *rel=p+n+1; return 1;
+        }
+    }
+    return 0;
+}
+static int SeleneVFSPathIsSafe(const char *p)
+{
+    if (!p || p[0]=='/') return 0;
+    const char *q=p;
+    while (*q) {
+        const char *b=q; while (*q && *q!='/') ++q;
+        if ((q-b)==2 && b[0]=='.' && b[1]=='.') return 0;
+        if (*q=='/' && q[1]=='/') return 0;
+        if (*q=='/') ++q;
+    }
+    return 1;
+}
+static int SeleneVFSJoinPath(const char *a,const char *b,char *o,size_t n)
+{
+    int k=(!a||!*a)?snprintf(o,n,"%s",b?b:""):
+        (!b||!*b)?snprintf(o,n,"%s",a):snprintf(o,n,"%s/%s",a,b);
+    return k>=0 && (size_t)k<n;
+}
+int SeleneVFSInitialize(void)
+{
+    int ok=SelenePlatformVFSInitialize();
+    if(ok) {
+        s_core_game_root_valid=0; s_core_game_root_storage=SELENE_VFS_STORAGE_INTERNAL;
+        s_core_game_root_dir[0]=0; s_core_game_root_saf[0]=0;
+        s_core_default_io=SELENE_VFS_STORAGE_INTERNAL;
+    }
+    return ok;
+}
+void SeleneVFSShutdown(void)
+{
+    SelenePlatformVFSShutdown();
+    s_core_game_root_valid=0; s_core_game_root_dir[0]=0; s_core_game_root_saf[0]=0;
+    s_core_game_root_storage=SELENE_VFS_STORAGE_INTERNAL; s_core_default_io=SELENE_VFS_STORAGE_INTERNAL;
+}
+int SeleneVFSResolvePathEx(const char *p,char *o,size_t n,SeleneVFSStorage *storage)
+{
+    if(!p||!o||!n)return 0;
+    SeleneVFSStorage explicit_storage; const char *relative=NULL;
+    if(SeleneVFSParseStoragePath(p,&explicit_storage,&relative)) {
+        if(!SeleneVFSPathIsSafe(relative))return 0;
+        int found=SelenePlatformVFSResolveStoragePath((int)explicit_storage,relative,o,n);
+        if(found&&storage)*storage=explicit_storage;
+        return found;
+    }
+    if(!SeleneVFSPathIsSafe(p))return 0;
+    if(s_core_game_root_valid&&s_core_game_root_saf[0]) {
+        char rooted[4096],qualified[4352]; int k;
+        if(SeleneVFSJoinPath(s_core_game_root_dir,p,rooted,sizeof(rooted))) {
+            k=snprintf(qualified,sizeof(qualified),"%s:%s",s_core_game_root_saf,rooted);
+            int found_storage=SELENE_VFS_STORAGE_USER;
+            if(k>=0&&(size_t)k<sizeof(qualified)&&SelenePlatformVFSResolvePathEx(qualified,o,n,&found_storage)) {
+                if(storage)*storage=(SeleneVFSStorage)found_storage;
+                return 1;
+            }
+        }
+    }
+    if(s_core_game_root_valid&&s_core_game_root_dir[0]) {
+        char rooted[4096];
+        if(SeleneVFSJoinPath(s_core_game_root_dir,p,rooted,sizeof(rooted))&&
+           SelenePlatformVFSResolveStoragePath((int)s_core_game_root_storage,rooted,o,n)) {
+            if(storage)*storage=s_core_game_root_storage;
+            return 1;
+        }
+    }
+    static const SeleneVFSStorage order[]={SELENE_VFS_STORAGE_INTERNAL,SELENE_VFS_STORAGE_EXTERNAL,SELENE_VFS_STORAGE_USER,SELENE_VFS_STORAGE_ASSETS};
+    for(size_t i=0;i<sizeof(order)/sizeof(order[0]);i++) {
+        SeleneVFSStorage current=order[i];
+        if(s_core_game_root_valid&&s_core_game_root_saf[0]&&current==SELENE_VFS_STORAGE_USER)continue;
+        if(SelenePlatformVFSResolveStoragePath((int)current,p,o,n)) {
+            if(storage)*storage=current;
+            return 1;
+        }
+    }
+    int found_storage=SELENE_VFS_STORAGE_INTERNAL;
+    int found=SelenePlatformVFSResolvePathEx(p,o,n,&found_storage);
+    if(found&&storage)*storage=(SeleneVFSStorage)found_storage;
     return found;
 }
-int SeleneVFSResolvePath(const char *p, char *o, size_t n)
-{ return SeleneVFSResolvePathEx(p, o, n, NULL); }
-const char *SeleneVFSGetStorageName(SeleneVFSStorage s)
-{ return SelenePlatformVFSGetStorageName((int)s); }
+int SeleneVFSResolvePath(const char *p,char *o,size_t n){return SeleneVFSResolvePathEx(p,o,n,NULL);}
+const char *SeleneVFSGetStorageName(SeleneVFSStorage s){return SeleneVFSStorageLabel(s);}
 void SeleneVFSSetDefaultIOStorage(SeleneVFSStorage s)
-{ SelenePlatformVFSSetDefaultIOStorage((int)s); }
-SeleneVFSStorage SeleneVFSGetDefaultIOStorage(void)
-{ return (SeleneVFSStorage)SelenePlatformVFSGetDefaultIOStorage(); }
-void SeleneVFSSetGameRoot(SeleneVFSStorage s, const char *d)
-{ SelenePlatformVFSSetGameRoot((int)s, d); }
-void SeleneVFSSetGameRootSAF(const char *a, const char *d)
-{ SelenePlatformVFSSetGameRootSAF(a, d); }
-void SeleneVFSClearGameRoot(void) { SelenePlatformVFSClearGameRoot(); }
-int SeleneVFSHasGameRoot(void) { return SelenePlatformVFSHasGameRoot(); }
-int SeleneVFSGetGameRootStorage(SeleneVFSStorage *s)
 {
-    int storage = (int)SELENE_VFS_STORAGE_INTERNAL;
-    int found = SelenePlatformVFSGetGameRootStorage(&storage);
-    if (found && s) *s = (SeleneVFSStorage)storage;
-    return found;
+    if(s<SELENE_VFS_STORAGE_INTERNAL||s>SELENE_VFS_STORAGE_ASSETS)return;
+    SelenePlatformVFSSetDefaultIOStorage((int)s);
+    s_core_default_io=(SeleneVFSStorage)SelenePlatformVFSGetDefaultIOStorage();
 }
-const char *SeleneVFSGetGameRootDir(void) { return SelenePlatformVFSGetGameRootDir(); }
-const char *SeleneVFSGetGameRootSAFAlias(void) { return SelenePlatformVFSGetGameRootSAFAlias(); }
-void SeleneVFSSetDefaultSAFAlias(const char *a) { SelenePlatformVFSSetDefaultSAFAlias(a); }
-const char *SeleneVFSGetDefaultSAFAlias(void) { return SelenePlatformVFSGetDefaultSAFAlias(); }
+SeleneVFSStorage SeleneVFSGetDefaultIOStorage(void){return s_core_default_io;}
+void SeleneVFSSetGameRoot(SeleneVFSStorage s,const char *d)
+{
+    if(s<SELENE_VFS_STORAGE_INTERNAL||s>SELENE_VFS_STORAGE_ASSETS)s=SELENE_VFS_STORAGE_INTERNAL;
+    s_core_game_root_valid=1;s_core_game_root_storage=s;s_core_game_root_saf[0]=0;
+    snprintf(s_core_game_root_dir,sizeof(s_core_game_root_dir),"%s",d?d:"");
+    SelenePlatformVFSSetGameRoot((int)s,d);
+}
+void SeleneVFSSetGameRootSAF(const char *a,const char *d)
+{
+    if(!a||!*a){SeleneVFSClearGameRoot();return;}
+    s_core_game_root_valid=1;s_core_game_root_storage=SELENE_VFS_STORAGE_USER;
+    snprintf(s_core_game_root_saf,sizeof(s_core_game_root_saf),"%s",a);
+    snprintf(s_core_game_root_dir,sizeof(s_core_game_root_dir),"%s",d?d:"");
+    SelenePlatformVFSSetGameRootSAF(a,d);
+}
+void SeleneVFSClearGameRoot(void)
+{
+    s_core_game_root_valid=0;s_core_game_root_storage=SELENE_VFS_STORAGE_INTERNAL;
+    s_core_game_root_dir[0]=0;s_core_game_root_saf[0]=0;SelenePlatformVFSClearGameRoot();
+}
+int SeleneVFSHasGameRoot(void){return s_core_game_root_valid;}
+int SeleneVFSGetGameRootStorage(SeleneVFSStorage *s){if(!s_core_game_root_valid)return 0;if(s)*s=s_core_game_root_storage;return 1;}
+const char *SeleneVFSGetGameRootDir(void){return s_core_game_root_dir;}
+const char *SeleneVFSGetGameRootSAFAlias(void){return s_core_game_root_saf;}
 SeleneVFSStream *SeleneVFSOpenFile(const char *path, const char *mode)
 {
     if (!path || !mode || !mode[0]) return NULL;
-    void *native = SelenePlatformVFSOpenFile(path, mode);
+    char resolved[4096];
+    const char *open_path=path;
+    if(mode[0]=='r' && SeleneVFSResolvePath(path,resolved,sizeof(resolved))) open_path=resolved;
+    void *native = SelenePlatformVFSOpenFile(open_path, mode);
     if (!native) return NULL;
     SeleneVFSStream *stream = (SeleneVFSStream *)calloc(1, sizeof(*stream));
     if (!stream) { SelenePlatformVFSFileClose(native); return NULL; }
@@ -81,7 +183,7 @@ const char *SeleneVFSGetUserStoragePath(void) { return SelenePlatformVFSGetUserS
 const char *SeleneVFSGetDefaultIOStorageName(void) { return SelenePlatformVFSGetDefaultIOStorageName(); }
 unsigned char *SeleneVFSLoadFileData(const char *p, int *n) { return SelenePlatformVFSLoadFileData(p,n); }
 int SeleneVFSSaveFileData(const char *p,const void *d,int n) { return SelenePlatformVFSSaveFileData(p,d,n); }
-int SeleneVFSFileExists(const char *p) { return SelenePlatformVFSFileExists(p); }
+int SeleneVFSFileExists(const char *p) { char resolved[4096]; return SeleneVFSResolvePath(p,resolved,sizeof(resolved)) || SelenePlatformVFSFileExists(p); }
 int SeleneVFSIsDirectory(const char *p) { return SelenePlatformVFSIsDirectory(p); }
 int SeleneVFSMakeDirectory(const char *p) { return SelenePlatformVFSMakeDirectory(p); }
 int SeleneVFSDeleteFile(const char *p) { return SelenePlatformVFSDeleteFile(p); }

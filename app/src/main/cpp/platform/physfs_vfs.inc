@@ -211,6 +211,7 @@ void SelenePlatformVFSShutdown(void)
     for(int i=0;i<4;i++)s_storage_paths[i][0]=0;
 }
 int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s){return svfs_resolve(p,o,n,s);}
+int SelenePlatformVFSResolveStoragePath(int s,const char *r,char *o,size_t n){return svfs_valid_storage(s)&&svfs_safe(r)&&svfs_virtual(s,r,o,n)&&PHYSFS_exists(o);}
 const char *SelenePlatformVFSGetStorageName(int s){return svfs_storage_name(s);}
 void SelenePlatformVFSSetDefaultIOStorage(int s)
 {

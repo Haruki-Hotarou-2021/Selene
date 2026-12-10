@@ -26,6 +26,7 @@ void SelenePlatformLogError(const char *message);
 int SelenePlatformVFSInitialize(void);
 void SelenePlatformVFSShutdown(void);
 int SelenePlatformVFSResolvePathEx(const char *path, char *out_path, size_t out_size, int *storage);
+int SelenePlatformVFSResolveStoragePath(int storage, const char *relative_path, char *out_path, size_t out_size);
 const char *SelenePlatformVFSGetStorageName(int storage);
 void SelenePlatformVFSSetDefaultIOStorage(int storage);
 int SelenePlatformVFSGetDefaultIOStorage(void);

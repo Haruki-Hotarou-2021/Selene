@@ -253,6 +253,7 @@ int SelenePlatformVFSFileClose(void *f) { return RaymobVFSFileClose((PHYSFS_File
 int SelenePlatformVFSInitialize(void) { return RaymobInitVFS() ? 1 : 0; }
 void SelenePlatformVFSShutdown(void) { RaymobShutdownVFS(); }
 int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s) { RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL; int ok=RaymobResolveVFSPathEx(p,o,n,&x)?1:0; if(ok&&s)*s=(int)x; return ok; }
+int SelenePlatformVFSResolveStoragePath(int s,const char *r,char *o,size_t n) { char p[4096]; const char *name=RaymobGetVFSStorageName((RaymobVFSStorage)s); if(!name||!r)return 0; int k=snprintf(p,sizeof(p),"%s:%s",name,r); if(k<0||(size_t)k>=sizeof(p))return 0; RaymobVFSStorage x; return RaymobResolveVFSPathEx(p,o,n,&x)?1:0; }
 const char *SelenePlatformVFSGetStorageName(int s) { return RaymobGetVFSStorageName((RaymobVFSStorage)s); }
 void SelenePlatformVFSSetDefaultIOStorage(int s) { RaymobSetDefaultIOStorage((RaymobVFSStorage)s); }
 int SelenePlatformVFSGetDefaultIOStorage(void) { return (int)RaymobGetDefaultIOStorage(); }
