@@ -394,6 +394,13 @@ set_target_properties(
 file(GLOB_RECURSE SOURCES "${CMAKE_SOURCE_DIR}/*.c" "${CMAKE_SOURCE_DIR}/*.cpp")
 list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/deps/.*")
 
+# Only compile the adapter selected for the current target. The Android
+# build remains the only enabled target at this stage; desktop and Web
+# adapters will be enabled as their toolchains are integrated.
+if(ANDROID)
+    list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(windows|linux|web)/")
+endif()
+
 
 # -----------------------------------------------------------------------------
 # Android native_app_glue
