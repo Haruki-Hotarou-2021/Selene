@@ -106,7 +106,7 @@ local state = {
   vactive = nil,        -- frame atual está sendo desenhado na resolução virtual
   vfail = false,        -- o blit falhou: desiste da resolução virtual
   main_path = "main.lua",
-  history_enabled = true,
+  history_enabled = launcher.config.history,
   unwind = nil,         -- quantas telas devem permanecer na pilha (back/home/navigate)
   nav = nil,            -- navegação pendente { level=, path=, opts= }
   open = {},            -- blocos Begin* abertos (indexado pelo End*)
@@ -126,10 +126,18 @@ end
 -- Acesso à Raylib original (sem as proteções)
 ---------------------------------------------------------------------
 local function targets()
-  local t = { _G }
+  local t, seen = { _G }, { [_G] = true }
+  local canonical = rawget(_G, "selene")
   for _, n in ipairs(NAMES) do
     local v = rawget(_G, n)
-    if type(v) == "table" then t[#t + 1] = v end
+    if n == "raylib" and type(v) ~= "table" and type(canonical) == "table" then
+      v = rawget(canonical, "raylib") or
+        (package and package.loaded and package.loaded["raylib"])
+    end
+    if type(v) == "table" and not seen[v] then
+      seen[v] = true
+      t[#t + 1] = v
+    end
   end
   return t
 end
@@ -786,7 +794,9 @@ function launcher.install()
         real[name] = real[name] or f
         -- raylib é um módulo read-only por metatable; rawset é necessário
         -- para que raylib.InitWindow também passe pelo gerenciador.
-        if t == rawget(_G, "raylib") then
+        if t == rawget(_G, "raylib")
+          or (type(rawget(_G, "selene")) == "table" and t == rawget(rawget(_G, "selene"), "raylib"))
+          or (package and package.loaded and t == package.loaded["raylib"]) then
           rawset(t, name, guard)
         else
           pcall(function() t[name] = guard end)
@@ -1051,7 +1061,7 @@ function launcher.back()
   if depth() == 0 then return false end
   state.cur.want_close = true
   -- Sem histórico, ESC/Voltar encerra a navegação inteira e retorna ao host.
-  if not state.history_enabled then state.unwind = 0 end
+  if not launcher.is_history_enabled() then state.unwind = 0 end
   error(EXIT, 0)
 end
 
@@ -1060,13 +1070,16 @@ end
 -- history=false.
 function launcher.set_history_enabled(enabled)
   assert(type(enabled) == "boolean", "set_history_enabled: esperado boolean")
-  local previous = state.history_enabled
+  local previous = launcher.is_history_enabled()
   state.history_enabled = enabled
   launcher.config.history = enabled
   return previous
 end
 
 function launcher.is_history_enabled()
+  if launcher.config.history ~= state.history_enabled then
+    state.history_enabled = launcher.config.history and true or false
+  end
   return state.history_enabled
 end
 
@@ -1098,7 +1111,7 @@ end
 -- Cópia do histórico (da mais antiga para a atual), ex.: { "menu.lua", "games/a.lua" }
 function launcher.history()
   local h = {}
-  if not state.history_enabled then return h end
+  if not launcher.is_history_enabled() then return h end
   for i, f in ipairs(state.stack) do h[i] = f.path end
   return h
 end
