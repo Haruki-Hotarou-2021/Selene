@@ -34,10 +34,19 @@
 --
 -- Funciona com as sintaxes rl.X(), sel.X(), selene.X() e X() global.
 
-local launcher = {}
+-- Reuso da mesma instância quando o módulo é carregado por require(), dofile()
+-- ou por um chunk compilado com load(). Evita instalar wrappers duplicados.
+local cached = package and package.loaded
+local existing = cached and (cached["selene.launcher"] or cached["launcher"])
+if type(existing) == "table" and existing._selene_launcher then
+  return existing
+end
+
+local launcher = { _selene_launcher = true }
 
 launcher.config = {
-  escape          = true, -- ESC encerra só o jogo filho (não a janela inteira)
+  escape          = true, -- ESC volta para a cena anterior
+  history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha
   back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
   isolate         = true, -- restaura _G e package.loaded depois de cada jogo
@@ -55,7 +64,7 @@ launcher.config = {
   profile_ms      = 120,  -- limite, em ms, para considerar um frame "lento"
 }
 
-local NAMES = { "rl", "sel", "selene" } -- tabelas onde a Raylib pode estar
+local NAMES = { "rl", "sel", "selene", "raylib" } -- tabelas onde a Raylib pode estar
 local KEY_NULL, KEY_BACK, KEY_ESCAPE = 0, 4, 256
 
 -- Flags de janela que podem mudar com a janela aberta
@@ -97,6 +106,7 @@ local state = {
   vactive = nil,        -- frame atual está sendo desenhado na resolução virtual
   vfail = false,        -- o blit falhou: desiste da resolução virtual
   main_path = "main.lua",
+  history_enabled = true,
   unwind = nil,         -- quantas telas devem permanecer na pilha (back/home/navigate)
   nav = nil,            -- navegação pendente { level=, path=, opts= }
   open = {},            -- blocos Begin* abertos (indexado pelo End*)
@@ -246,12 +256,18 @@ end
 
 function guards.InitWindow(w, h, title)
   local c = state.cur
-  if depth() == 0 then -- jogo pai: abre a janela de verdade
-    call("InitWindow", w, h, title)
-    state.window, c.window = true, true
-    c.w = call("GetScreenWidth") or w
-    c.h = call("GetScreenHeight") or h
-    c.title = title
+  if depth() == 0 then -- a janela real só é inicializada uma vez
+    if state.window or call("IsWindowReady") then
+      state.window, c.window = true, true
+      apply_size(w, h)
+      if title then call("SetWindowTitle", title); c.title = title end
+    else
+      call("InitWindow", w, h, title)
+      state.window, c.window = true, true
+      c.w = call("GetScreenWidth") or w
+      c.h = call("GetScreenHeight") or h
+      c.title = title
+    end
     return
   end
   -- jogo filho: a janela já existe; só aplica tamanho, título e flags
@@ -351,9 +367,13 @@ end
 -- SetConfigFlags só vale antes do InitWindow real. No filho: guarda as
 -- flags e aplica (as que podem mudar em tempo de execução) no InitWindow.
 function guards.SetConfigFlags(flags)
-  if depth() == 0 then return call("SetConfigFlags", flags) end
   local c = state.cur
-  if c.window then
+  if depth() == 0 and not (state.window or call("IsWindowReady")) then
+    return call("SetConfigFlags", flags)
+  end
+  -- SetConfigFlags só pode ser aplicado antes do InitWindow real.
+  -- Depois disso, guardamos e aplicamos apenas as flags mutáveis.
+  if c.window or depth() == 0 then
     apply_flags(flags)
   else
     c.pending_flags = flags or 0
@@ -405,16 +425,16 @@ end
 
 function guards.InitAudioDevice()
   local c = state.cur
-  if depth() == 0 or not call("IsAudioDeviceReady") then
-    call("InitAudioDevice")
-  end
+  -- O dispositivo de áudio também é global ao processo: nunca inicializar
+  -- novamente enquanto a instância real já estiver pronta.
+  if not call("IsAudioDeviceReady") then call("InitAudioDevice") end
   state.audio, c.audio = true, true
 end
 
 function guards.CloseAudioDevice()
   local c = state.cur
   if depth() == 0 then
-    call("CloseAudioDevice")
+    if call("IsAudioDeviceReady") then call("CloseAudioDevice") end
     state.audio, c.audio = false, false
   else
     c.audio = false
@@ -764,7 +784,13 @@ function launcher.install()
       local f = t[name]
       if type(f) == "function" and not wrapped[f] then
         real[name] = real[name] or f
-        pcall(function() t[name] = guard end)
+        -- raylib é um módulo read-only por metatable; rawset é necessário
+        -- para que raylib.InitWindow também passe pelo gerenciador.
+        if t == rawget(_G, "raylib") then
+          rawset(t, name, guard)
+        else
+          pcall(function() t[name] = guard end)
+        end
       end
     end
   end
@@ -898,15 +924,39 @@ local function run_once(path, opts)
   }
 
   local file = path
-  if cfg.chdir then
+  local scene_name = type(path) == "string" and path or
+    (type(path) == "function" and (opts and opts.name) or "<scene>")
+  if type(path) == "string" and cfg.chdir then
     local dir, name = path:match("^(.*)[/\\]([^/\\]+)$")
     if dir and call("ChangeDirectory", dir) then file = name end
   end
   apply_exit_key() -- com cfg.escape o ESC real fica desligado
 
   local ok, err = xpcall(function()
-    local result = dofile(file) -- usa o dofile atual (respeita override do framework)
-    if type(result) == "table" and (result.update or result.draw) then
+    local result
+    if type(path) == "function" then
+      -- chunk retornado por load()/loadfile(), executado dentro do contexto da cena
+      result = path()
+    elseif type(path) == "table" then
+      -- cena declarativa: { load, update, draw, unload }
+      result = path
+    elseif type(path) == "string" then
+      local loader = cfg.loader or "dofile"
+      if loader == "require" then
+        result = require(path)
+      elseif loader == "load" then
+        local chunk, load_err = loadfile(file)
+        if not chunk then error(load_err, 0) end
+        result = chunk()
+      elseif loader == "dofile" then
+        result = dofile(file)
+      else
+        error("launcher.run: loader deve ser 'dofile', 'require' ou 'load'", 0)
+      end
+    else
+      error("launcher.run: esperado caminho, função/chunk ou tabela de cena", 0)
+    end
+    if type(result) == "table" and (result.update or result.draw or result.load or result.unload) then
       run_module(result)
     end
   end, debug.traceback)
@@ -930,7 +980,7 @@ local function run_once(path, opts)
 
   if not ok then
     launcher.last_error = tostring(err)
-    print(("[launcher] erro em %s:\n%s"):format(path, launcher.last_error))
+    print(("[launcher] erro em %s:\n%s"):format(tostring(scene_name), launcher.last_error))
     return false, err
   end
   launcher.last_error = nil
@@ -954,6 +1004,8 @@ end
 -- Chame fora do BeginDrawing/EndDrawing do pai (se estiver dentro, o
 -- launcher fecha o frame do pai e reabre depois).
 function launcher.run(path, opts)
+  assert(type(path) == "string" or type(path) == "function" or type(path) == "table",
+    "launcher.run: esperado caminho, função/chunk ou tabela de cena")
   launcher.install()
   local level = #state.stack + 1
   local ok, err
@@ -998,8 +1050,28 @@ function launcher.run_main(opts) return launcher.run(state.main_path, opts) end
 function launcher.back()
   if depth() == 0 then return false end
   state.cur.want_close = true
+  -- Sem histórico, ESC/Voltar encerra a navegação inteira e retorna ao host.
+  if not state.history_enabled then state.unwind = 0 end
   error(EXIT, 0)
 end
+
+-- Ativa/desativa o histórico. A pilha de execução continua existindo para
+-- restaurar corretamente o contexto Lua, mas deixa de ser navegável quando
+-- history=false.
+function launcher.set_history_enabled(enabled)
+  assert(type(enabled) == "boolean", "set_history_enabled: esperado boolean")
+  local previous = state.history_enabled
+  state.history_enabled = enabled
+  launcher.config.history = enabled
+  return previous
+end
+
+function launcher.is_history_enabled()
+  return state.history_enabled
+end
+
+launcher.enable_history = function() return launcher.set_history_enabled(true) end
+launcher.disable_history = function() return launcher.set_history_enabled(false) end
 
 -- Volta direto ao script principal, descartando as telas do meio
 function launcher.home()
@@ -1026,6 +1098,7 @@ end
 -- Cópia do histórico (da mais antiga para a atual), ex.: { "menu.lua", "games/a.lua" }
 function launcher.history()
   local h = {}
+  if not state.history_enabled then return h end
   for i, f in ipairs(state.stack) do h[i] = f.path end
   return h
 end
@@ -1043,6 +1116,37 @@ function launcher.is_running() return depth() > 0 end
 function launcher.shutdown()
   if state.audio then call("CloseAudioDevice"); state.audio = false end
   if state.window then call("CloseWindow"); state.window = false end
+end
+
+-- Atalhos de carregamento para projetos que preferem explicitar o mecanismo.
+-- run() também aceita diretamente o chunk retornado por load()/loadfile().
+function launcher.dofile(path, opts)
+  opts = shallow_copy(opts or {})
+  opts.loader = "dofile"
+  return launcher.run(path, opts)
+end
+
+function launcher.require(module_name, opts)
+  opts = shallow_copy(opts or {})
+  opts.loader = "require"
+  return launcher.run(module_name, opts)
+end
+
+function launcher.load(source, chunkname, opts)
+  assert(type(source) == "string", "launcher.load: source deve ser string")
+  local compiler = loadstring or load
+  local chunk, err = compiler(source, chunkname or "=(launcher.load)")
+  if not chunk then error(err, 2) end
+  opts = shallow_copy(opts or {})
+  opts.name = opts.name or chunkname or "=(launcher.load)"
+  return launcher.run(chunk, opts)
+end
+
+-- Compatibilidade com require("launcher"), require("selene.launcher"),
+-- dofile() e chunks produzidos por load().
+if package and package.loaded then
+  package.loaded["selene.launcher"] = launcher
+  package.loaded["launcher"] = launcher
 end
 
 launcher.install() -- instala as proteções assim que a biblioteca é carregada
