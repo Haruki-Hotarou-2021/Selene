@@ -278,8 +278,13 @@ package.loaded["rl"] = rl
 local launcher = require("selene.launcher")
 launcher.set_main("main.lua")
 rawset(selene, "launcher", launcher)
+-- A mesma função fica disponível por todos os aliases públicos:
+-- selene.run(), rl.run(), sel.run() e run().
+rawset(selene, "run", launcher.run)
 _G.launcher = launcher
+_G.run = launcher.run
 package.loaded["launcher"] = launcher
+package.loaded["selene.launcher"] = launcher
 
 ------------------------------------------------------------------------
 -- 5) main.lua (VFS)
