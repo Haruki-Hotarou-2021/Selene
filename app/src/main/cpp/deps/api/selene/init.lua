@@ -83,25 +83,6 @@ for i = 1, #modules do
 end
 
 -----------------------------------------------------------------------
--- 2b) Hot reload
------------------------------------------------------------------------
-
---[[
-  O hot reload substitui WindowShouldClose()/CloseWindow() para que
-  uma mudança em qualquer .lua carregado encerre o loop do jogo sem
-  fechar a janela.  O main() em C recria o estado Lua e executa o
-  bootstrap novamente.
-]]
-local hot_reload = try_require("selene.hot_reload")
-
-if hot_reload ~= nil then
-    hot_reload.install(raylib)
-    hot_reload.install(selene)
-
-    rawset(selene, "hot_reload", hot_reload)
-end
-
------------------------------------------------------------------------
 -- 2c) Read-only configurável de `selene`, `sel` e `rl`
 -----------------------------------------------------------------------
 
