@@ -93,9 +93,9 @@ static int svfs_make_dirs_physical(const char *path)
 static int svfs_write_target(const char *path,int *storage,char *relative,size_t n)
 {
     int s; const char *r;
-    if (svfs_parse(path,&s,&r)) { if(!svfs_valid_storage(s)||s==3||!svfs_safe(r)) return 0; }
-    else { s=s_default_storage; r=svfs_strip(path); if(s==3) s=0; if(!svfs_safe(r)) return 0; }
-    if (!svfs_valid_storage(s)||s==3||!s_storage_paths[s][0]) return 0;
+    if (svfs_parse(path,&s,&r)) { if(!svfs_valid_storage(s)||!svfs_safe(r)) return 0; }
+    else { s=s_default_storage; r=svfs_strip(path); if(!svfs_safe(r)) return 0; }
+    if (!svfs_valid_storage(s)||!s_storage_paths[s][0]) return 0;
     if (strlen(r)>=n) return 0;
     snprintf(relative,n,"%s",r); *storage=s; return 1;
 }
@@ -125,7 +125,7 @@ static int svfs_resolve(const char *path,char *out,size_t n,int *storage)
 }
 static int svfs_set_write(int s)
 {
-    return svfs_valid_storage(s) && s<3 && s_storage_paths[s][0] &&
+    return svfs_valid_storage(s) && s_storage_paths[s][0] &&
            PHYSFS_setWriteDir(s_storage_paths[s]) ? 1:0;
 }
 static int svfs_mkdir_recursive(const char *rel)
@@ -216,7 +216,7 @@ const char *SelenePlatformVFSGetStorageName(int s){return svfs_storage_name(s);}
 void SelenePlatformVFSSetDefaultIOStorage(int s)
 {
     if(!svfs_valid_storage(s))return;if(s_default_storage_locked)return;
-    if(s==3)s=0;if(s==2&&!s_storage_paths[2][0])return;
+    if(s==2&&!s_storage_paths[2][0])return;
     s_default_storage=s;s_default_storage_locked=1;
 }
 int SelenePlatformVFSGetDefaultIOStorage(void){return s_default_storage;}
@@ -285,8 +285,8 @@ int SelenePlatformVFSMakeDirectory(const char *p)
 int SelenePlatformVFSDeleteFile(const char *p)
 {
     int s;char rel[SVFS_PATH_MAX],virt[SVFS_PATH_MAX];
-    const char *r=NULL;if(svfs_parse(p,&s,&r)){if(s==3||!svfs_safe(r)||!svfs_set_write(s))return 0;snprintf(rel,sizeof(rel),"%s",r);}
-    else {s=s_default_storage;r=svfs_strip(p);if(s==3||!svfs_safe(r)||!svfs_set_write(s))return 0;snprintf(rel,sizeof(rel),"%s",r);}
+    const char *r=NULL;if(svfs_parse(p,&s,&r)){if(!svfs_safe(r)||!svfs_set_write(s))return 0;snprintf(rel,sizeof(rel),"%s",r);}
+    else {s=s_default_storage;r=svfs_strip(p);if(!svfs_safe(r)||!svfs_set_write(s))return 0;snprintf(rel,sizeof(rel),"%s",r);}
     if(!svfs_virtual(s,rel,virt,sizeof(virt))||!PHYSFS_exists(virt))return 0;
     return PHYSFS_delete(rel);
 }
