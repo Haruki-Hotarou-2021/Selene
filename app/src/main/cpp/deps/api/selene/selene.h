@@ -1886,7 +1886,7 @@ static const char selene_init_source[] =
 "-- feitas pelo jogo são virtualizadas pelo Launcher e não recriam a janela.\n"
 "local launcher = require(\"selene.launcher\")\n"
 "launcher.set_main(\"main.lua\")\n"
-"launcher.init(0, 0, \"Selene\")\n"
+"InitWindow(0, 0, \"Selene\")\n"
 "rawset(selene, \"launcher\", launcher)\n"
 "-- A mesma função fica disponível por todos os aliases públicos:\n"
 "-- selene.run(), rl.run(), sel.run() e run().\n"
