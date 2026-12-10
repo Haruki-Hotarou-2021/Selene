@@ -59,7 +59,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Selene-development-universal-debug
-          path: app/build/outputs/apk/universal/debug/*.apk
+          path: app/build/outputs/apk/debug/app-universal-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -67,7 +67,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Selene-development-armeabi-v7a-debug
-          path: app/build/outputs/apk/armeabi-v7a/debug/*.apk
+          path: app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -75,7 +75,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Selene-development-arm64-v8a-debug
-          path: app/build/outputs/apk/arm64-v8a/debug/*.apk
+          path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -83,7 +83,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Selene-development-x86-debug
-          path: app/build/outputs/apk/x86/debug/*.apk
+          path: app/build/outputs/apk/debug/app-x86-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -91,6 +91,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Selene-development-x86_64-debug
-          path: app/build/outputs/apk/x86_64/debug/*.apk
+          path: app/build/outputs/apk/debug/app-x86_64-debug.apk
           if-no-files-found: error
           retention-days: 14
