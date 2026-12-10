@@ -4105,7 +4105,7 @@ static const char selene_launcher_source[] =
 "end\n"
 "\n"
 "launcher.install() -- instala as proteções assim que a biblioteca é carregada\n"
-"return launcher\n";
+"return launcher";
 
 static const size_t selene_launcher_source_size = sizeof(selene_launcher_source) - 1;
 
