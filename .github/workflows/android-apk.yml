@@ -55,10 +55,42 @@ jobs:
           chmod +x ./gradlew
           python3 build.py --variant debug
 
-      - name: Upload APKs
+      - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: Selene-development-debug-apks
-          path: app/build/outputs/apk/**/*.apk
+          name: Selene-development-universal-debug
+          path: app/build/outputs/apk/universal/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload armeabi-v7a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-development-armeabi-v7a-debug
+          path: app/build/outputs/apk/armeabi-v7a/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload arm64-v8a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-development-arm64-v8a-debug
+          path: app/build/outputs/apk/arm64-v8a/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload x86 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-development-x86-debug
+          path: app/build/outputs/apk/x86/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-development-x86_64-debug
+          path: app/build/outputs/apk/x86_64/debug/*.apk
           if-no-files-found: error
           retention-days: 14

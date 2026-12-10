@@ -242,7 +242,7 @@ void *ReadFromAppStorage(
 
 bool WriteToAppStorage(
     const char *filepath,
-    void *data,
+    const void *data,
     unsigned int size
 );
 
@@ -621,7 +621,7 @@ unsigned char *RaymobVFSLoadFileData(
  */
 bool RaymobVFSSaveFileData(
     const char *fileName,
-    void *data,
+    const void *data,
     int dataSize
 );
 
@@ -800,7 +800,7 @@ bool RaymobSafFileExists(const char *alias, const char *relativePath);
 
 unsigned char *RaymobSafLoadFileData(const char *alias, const char *relativePath, int *dataSize);
 
-bool RaymobSafSaveFileData(const char *alias, const char *relativePath, const void *data, int dataSize);
+bool RaymobSafSaveFileData(const char *alias, const char *relativePath, const const void *data, int dataSize);
 
 char **RaymobSafListDirectory(const char *alias, const char *relativePath, int *count);
 
