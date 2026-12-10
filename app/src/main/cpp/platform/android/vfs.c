@@ -93,8 +93,20 @@ int SelenePlatformVFSFileFlush(void*v){SeleneAndroidVFSFile*f=v;if(!f)return 0;r
 int SelenePlatformVFSFileClose(void*v){SeleneAndroidVFSFile*f=v;if(!f)return 1;int ok;if(!f->saf)ok=RaymobVFSFileClose(f->native);else{ok=saf_flush(f);free(f->data);}free(f);return ok;}
 int SelenePlatformVFSInitialize(void) { return RaymobInitVFS() ? 1 : 0; }
 void SelenePlatformVFSShutdown(void) { RaymobShutdownVFS(); }
-int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s) { RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL; int ok=RaymobResolveVFSPathEx(p,o,n,&x)?1:0; if(ok&&s)*s=(int)x; return ok; }
-int SelenePlatformVFSResolveStoragePath(int s,const char *r,char *o,size_t n) { char p[4096]; const char *name=RaymobGetVFSStorageName((RaymobVFSStorage)s); if(!name||!r)return 0; int k=snprintf(p,sizeof(p),"%s:%s",name,r); if(k<0||(size_t)k>=sizeof(p))return 0; RaymobVFSStorage x; return RaymobResolveVFSPathEx(p,o,n,&x)?1:0; }
+int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s) {
+ char alias[256];const char *rel=NULL;
+ if(saf_path(p,alias,sizeof(alias),&rel)){
+   if(!rel||strstr(rel,"../")||!strcmp(rel,"..")||rel[0]=='/')return 0;
+   int k=snprintf(o,n,"%s:/%s",alias,rel);if(k<0||(size_t)k>=n)return 0;if(s)*s=2;return 1;
+ }
+ RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL;int ok=RaymobResolveVFSPathEx(p,o,n,&x)?1:0;if(ok&&s)*s=(int)x;return ok;
+}
+int SelenePlatformVFSResolveStoragePath(int s,const char *r,char *o,size_t n) {
+ if(!r||!o||!n)return 0;
+ if(s==2&&s_default_saf_alias[0]){int k=snprintf(o,n,"%s:/%s",s_default_saf_alias,r);return k>=0&&(size_t)k<n;}
+ char p[4096];const char *name=RaymobGetVFSStorageName((RaymobVFSStorage)s);if(!name)return 0;
+ int k=snprintf(p,sizeof(p),"%s:%s",name,r);if(k<0||(size_t)k>=sizeof(p))return 0;RaymobVFSStorage x;return RaymobResolveVFSPathEx(p,o,n,&x)?1:0;
+}
 const char *SelenePlatformVFSGetStorageName(int s) { return RaymobGetVFSStorageName((RaymobVFSStorage)s); }
 void SelenePlatformVFSSetDefaultIOStorage(int s) { RaymobSetDefaultIOStorage((RaymobVFSStorage)s); }
 int SelenePlatformVFSGetDefaultIOStorage(void) { return (int)RaymobGetDefaultIOStorage(); }
