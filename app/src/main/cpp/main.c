@@ -1,5 +1,4 @@
 #include "physfs.h"
-#include "raymob.h"
 
 #include "lua.h"
 #include "lauxlib.h"
@@ -655,7 +654,7 @@ static int SeleneResolveReadPath(
         char alias[64];
         const char *relative = NULL;
 
-        if (RaymobSafParsePath(
+        if (SeleneVFSSafParsePath(
                 filename,
                 alias,
                 sizeof(alias),
@@ -723,7 +722,7 @@ static int SeleneResolveReadPath(
                     filename,
                     relative,
                     sizeof(relative)) &&
-                RaymobSafFileExists(alias, relative))
+                SeleneVFSSafFileExists(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
                 {
@@ -734,7 +733,7 @@ static int SeleneResolveReadPath(
                 return 2;
             }
 
-            if (RaymobSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
                 {
@@ -775,11 +774,11 @@ static int SeleneResolveReadPath(
      * 5) SAF mounts: default alias first, then every other mount.
      */
     {
-        RaymobSafPump();
+        SeleneVFSPump();
 
         const char *defaultAlias = SeleneVFSGetDefaultSAFAlias();
         const char *rootDir = SeleneVFSGetGameRootDir();
-        int mountCount = RaymobGetSafMountCount();
+        int mountCount = SeleneVFSGetSafMountCount();
 
         for (int i = -1; i < mountCount; ++i)
         {
@@ -796,7 +795,7 @@ static int SeleneResolveReadPath(
             }
             else
             {
-                alias = RaymobGetSafMountAlias(i);
+                alias = SeleneVFSGetSafMountAlias(i);
 
                 if (alias == NULL || alias[0] == '\0')
                 {
@@ -818,7 +817,7 @@ static int SeleneResolveReadPath(
                     filename,
                     relative,
                     sizeof(relative)) &&
-                RaymobSafFileExists(alias, relative))
+                SeleneVFSSafFileExists(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
                 {
@@ -829,7 +828,7 @@ static int SeleneResolveReadPath(
                 return 2;
             }
 
-            if (RaymobSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
                 {
@@ -855,7 +854,7 @@ static int SeleneLoadSafLuaFile(
 {
     int dataSize = 0;
 
-    unsigned char *data = RaymobSafLoadFileData(
+    unsigned char *data = SeleneVFSSafLoadFileData(
         alias,
         relative,
         &dataSize
@@ -1098,9 +1097,9 @@ static int SeleneVFSLuaSearcher(lua_State *L)
     {
         char saf_list[512];
         saf_list[0] = '\0';
-        int n = RaymobGetSafMountCount();
+        int n = SeleneVFSGetSafMountCount();
         for (int i = 0; i < n; ++i) {
-            const char *a = RaymobGetSafMountAlias(i);
+            const char *a = SeleneVFSGetSafMountAlias(i);
             if (!a) continue;
             size_t used = strlen(saf_list);
             if (used > 0 && used + 2 < sizeof(saf_list))
@@ -2260,7 +2259,7 @@ static int ProtectedRegisterCoreModules(lua_State *L)
  *
  * PhysicsFS handles stream directly.  SAF handles are buffered in
  * memory because the SAF bridge is document based; writes are flushed
- * back through RaymobSafSaveFileData() on flush()/close().
+ * back through SeleneVFSSafSaveFileData() on flush()/close().
  */
 typedef enum SeleneVFSBackend
 {
@@ -2373,7 +2372,7 @@ static int SeleneResolveIOPath(
         char alias[64];
         const char *relative = NULL;
 
-        if (RaymobSafParsePath(filename, alias, sizeof(alias), &relative)) {
+        if (SeleneVFSSafParsePath(filename, alias, sizeof(alias), &relative)) {
             if (!allow_api &&
                 SelenePathIsProtectedApi(
                     relative != NULL ? relative : ""))
@@ -2643,7 +2642,7 @@ static int SeleneFileBackendFlush(SeleneVFSFile *handle)
     const void *data =
         handle->buffer != NULL ? (const void *)handle->buffer : (const void *)"";
 
-    if (!RaymobSafSaveFileData(
+    if (!SeleneVFSSafSaveFileData(
             handle->saf_alias,
             handle->saf_path != NULL ? handle->saf_path : "",
             data,
@@ -3899,7 +3898,7 @@ static int SeleneIOOpen(
         unsigned char *data = NULL;
 
         if (needExisting)
-            data = RaymobSafLoadFileData(safAlias, safPath, &dataSize);
+            data = SeleneVFSSafLoadFileData(safAlias, safPath, &dataSize);
 
         if (mode[0] == 'r' && data == NULL)
         {
@@ -4079,7 +4078,7 @@ static int SeleneIOLines(
     {
         int dataSize = 0;
         unsigned char *data =
-            RaymobSafLoadFileData(safAlias, safPath, &dataSize);
+            SeleneVFSSafLoadFileData(safAlias, safPath, &dataSize);
 
         if (data == NULL)
         {
@@ -4222,7 +4221,7 @@ static int SeleneOSRemove(
     }
 
     if (
-        RaymobVFSDeleteFile(
+        SeleneVFSDeleteFile(
             filename
         )
     )
@@ -4258,7 +4257,7 @@ static int SeleneOSRemove(
 /* ============================================================
  * os.rename()
  *
- * RaymobVFSRenameFile() handles both same-storage renames and
+ * SeleneVFSRenameFile() handles both same-storage renames and
  * cross-storage moves.  The latter are implemented internally as
  * copy + verification + delete because PhysicsFS 3.2.0 does not
  * expose a generic PHYSFS_rename() API.
@@ -4303,7 +4302,7 @@ static int SeleneOSRename(
     }
 
     if (
-        RaymobVFSRenameFile(
+        SeleneVFSRenameFile(
             source,
             destination
         )
@@ -4691,8 +4690,8 @@ int main(int argc, char *argv[])
     }
 
     /* Passo 3 */
-    CHECKPOINT("Passo 3: Executando RaymobRegisterRaylibVFS()");
-    RaymobRegisterRaylibVFS();
+    CHECKPOINT("Passo 3: Executando SeleneVFSRegisterRaylibCallbacks()");
+    SeleneVFSRegisterRaylibCallbacks();
 
     /* Lua runtime: one state per application execution. */
 

@@ -234,43 +234,76 @@ void SelenePlatformInitialize(lua_State *L)
     RaymobInstallLifecycleHooks();
 }
 
-/* Core VFS native stream backend: Android retains RayMob's SAF-aware IO. */
-void *SelenePlatformVFSOpenFile(const char *path, const char *mode) { return RaymobVFSOpenFile(path, mode); }
-int64_t SelenePlatformVFSFileRead(void *f, void *b, uint64_t n) { return RaymobVFSFileRead((PHYSFS_File *)f,b,n); }
-int64_t SelenePlatformVFSFileWrite(void *f, const void *b, uint64_t n) { return RaymobVFSFileWrite((PHYSFS_File *)f,b,n); }
-int64_t SelenePlatformVFSFileTell(void *f) { return RaymobVFSFileTell((PHYSFS_File *)f); }
-int64_t SelenePlatformVFSFileLength(void *f) { return RaymobVFSFileLength((PHYSFS_File *)f); }
-int SelenePlatformVFSFileSeek(void *f, uint64_t p) { return RaymobVFSFileSeek((PHYSFS_File *)f,p); }
-int SelenePlatformVFSFileEOF(void *f) { return RaymobVFSFileEOF((PHYSFS_File *)f); }
-int SelenePlatformVFSFileFlush(void *f) { return RaymobVFSFileFlush((PHYSFS_File *)f); }
-int SelenePlatformVFSFileClose(void *f) { return RaymobVFSFileClose((PHYSFS_File *)f); }
 
+int RaymobVFSFileTextFindIndex(const char *fileName, const char *search);
+int RaymobVFSFileTextReplace(const char *fileName, const char *search, const char *replacement);
 
-/* Core VFS control adapter. RayMob remains an untouched temporary backend. */
+/* Android VFS backend. RayMob remains the compatibility implementation
+ * until the Android-native backend is independently rewritten. */
+void *SelenePlatformVFSOpenFile(const char *p,const char *m) { return RaymobVFSOpenFile(p,m); }
+int64_t SelenePlatformVFSFileRead(void *f,void *b,uint64_t n) { return RaymobVFSFileRead((PHYSFS_File*)f,b,n); }
+int64_t SelenePlatformVFSFileWrite(void *f,const void *b,uint64_t n) { return RaymobVFSFileWrite((PHYSFS_File*)f,b,n); }
+int64_t SelenePlatformVFSFileTell(void *f) { return RaymobVFSFileTell((PHYSFS_File*)f); }
+int SelenePlatformVFSFileSetBuffer(void *f,uint64_t n) { return RaymobVFSFileSetBuffer((PHYSFS_File*)f,n)?1:0; }
+int64_t SelenePlatformVFSFileLength(void *f) { return RaymobVFSFileLength((PHYSFS_File*)f); }
+int SelenePlatformVFSFileSeek(void *f,uint64_t p) { return RaymobVFSFileSeek((PHYSFS_File*)f,p); }
+int SelenePlatformVFSFileEOF(void *f) { return RaymobVFSFileEOF((PHYSFS_File*)f); }
+int SelenePlatformVFSFileFlush(void *f) { return RaymobVFSFileFlush((PHYSFS_File*)f); }
+int SelenePlatformVFSFileClose(void *f) { return RaymobVFSFileClose((PHYSFS_File*)f); }
 int SelenePlatformVFSInitialize(void) { return RaymobInitVFS() ? 1 : 0; }
 void SelenePlatformVFSShutdown(void) { RaymobShutdownVFS(); }
-int SelenePlatformVFSResolvePathEx(const char *p, char *o, size_t n, int *s)
-{
-    RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
-    int found = RaymobResolveVFSPathEx(p, o, n, &storage) ? 1 : 0;
-    if (found && s) *s = (int)storage;
-    return found;
-}
+int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s) { RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL; int ok=RaymobResolveVFSPathEx(p,o,n,&x)?1:0; if(ok&&s)*s=(int)x; return ok; }
 const char *SelenePlatformVFSGetStorageName(int s) { return RaymobGetVFSStorageName((RaymobVFSStorage)s); }
 void SelenePlatformVFSSetDefaultIOStorage(int s) { RaymobSetDefaultIOStorage((RaymobVFSStorage)s); }
 int SelenePlatformVFSGetDefaultIOStorage(void) { return (int)RaymobGetDefaultIOStorage(); }
-void SelenePlatformVFSSetGameRoot(int s, const char *d) { RaymobSetGameRoot((RaymobVFSStorage)s, d); }
-void SelenePlatformVFSSetGameRootSAF(const char *a, const char *d) { RaymobSetGameRootSaf(a, d); }
+void SelenePlatformVFSSetGameRoot(int s,const char *d) { RaymobSetGameRoot((RaymobVFSStorage)s,d); }
+void SelenePlatformVFSSetGameRootSAF(const char *a,const char *d) { RaymobSetGameRootSaf(a,d); }
 void SelenePlatformVFSClearGameRoot(void) { RaymobClearGameRoot(); }
-int SelenePlatformVFSHasGameRoot(void) { return RaymobHasGameRoot() ? 1 : 0; }
-int SelenePlatformVFSGetGameRootStorage(int *s)
-{
-    RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
-    int found = RaymobGetGameRootStorage(&storage) ? 1 : 0;
-    if (found && s) *s = (int)storage;
-    return found;
-}
+int SelenePlatformVFSHasGameRoot(void) { return RaymobHasGameRoot()?1:0; }
+int SelenePlatformVFSGetGameRootStorage(int *s) { RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL; int ok=RaymobGetGameRootStorage(&x)?1:0; if(ok&&s)*s=(int)x; return ok; }
 const char *SelenePlatformVFSGetGameRootDir(void) { return RaymobGetGameRootDir(); }
 const char *SelenePlatformVFSGetGameRootSAFAlias(void) { return RaymobGetGameRootSafAlias(); }
 void SelenePlatformVFSSetDefaultSAFAlias(const char *a) { RaymobSetDefaultSafAlias(a); }
 const char *SelenePlatformVFSGetDefaultSAFAlias(void) { return RaymobGetDefaultSafAlias(); }
+int SelenePlatformVFSSetUserStoragePath(const char *p) { return RaymobSetUserStoragePath(p)?1:0; }
+const char *SelenePlatformVFSGetUserStoragePath(void) { return RaymobGetUserStoragePath(); }
+const char *SelenePlatformVFSGetDefaultIOStorageName(void) { return RaymobGetDefaultIOStorageName(); }
+unsigned char *SelenePlatformVFSLoadFileData(const char *p,int *n) { return RaymobVFSLoadFileData(p,n); }
+int SelenePlatformVFSSaveFileData(const char *p,const void *d,int n) { return RaymobVFSSaveFileData(p,d,n)?1:0; }
+int SelenePlatformVFSFileExists(const char *p) { return RaymobVFSFileExists(p)?1:0; }
+int SelenePlatformVFSIsDirectory(const char *p) { return RaymobVFSIsDirectory(p)?1:0; }
+int SelenePlatformVFSMakeDirectory(const char *p) { return RaymobVFSMakeDirectory(p)?1:0; }
+int SelenePlatformVFSDeleteFile(const char *p) { return RaymobVFSDeleteFile(p)?1:0; }
+const char *SelenePlatformVFSGetRealDir(const char *p) { return RaymobVFSGetRealDir(p); }
+int SelenePlatformVFSRenameFile(const char *a,const char *b) { return RaymobVFSRenameFile(a,b)?1:0; }
+int SelenePlatformVFSCopyFile(const char *a,const char *b) { return RaymobVFSCopyFile(a,b)?1:0; }
+int SelenePlatformVFSMoveFile(const char *a,const char *b) { return RaymobVFSMoveFile(a,b)?1:0; }
+int SelenePlatformVFSGetFileLength(const char *p) { return RaymobVFSGetFileLength(p); }
+long SelenePlatformVFSGetFileModTime(const char *p) { return RaymobVFSGetFileModTime(p); }
+int64_t SelenePlatformVFSGetFileSize(const char *p) { return (int64_t)RaymobVFSGetFileSize(p); }
+int SelenePlatformVFSFileTextFindIndex(const char *p,const char *s) { return RaymobVFSFileTextFindIndex(p,s); }
+int SelenePlatformVFSFileTextReplace(const char *p,const char *s,const char *r) { return RaymobVFSFileTextReplace(p,s,r); }
+char **SelenePlatformVFSListDirectoryEx(const char *p,const char *f,int recursive,int *n) { return RaymobVFSListDirectoryEx(p,f,recursive?true:false,n); }
+void SelenePlatformVFSFreeDirectoryList(char **p,int n) { RaymobVFSFreeDirectoryList(p,n); }
+int SelenePlatformVFSGetDirectoryFileCountEx(const char *p,const char *f,int recursive) { return RaymobVFSGetDirectoryFileCountEx(p,f,recursive?true:false); }
+char *SelenePlatformVFSLoadFileText(const char *p) { return RaymobVFSLoadFileText(p); }
+int SelenePlatformVFSSaveFileText(const char *p,const char *t) { return RaymobVFSSaveFileText(p,t)?1:0; }
+int SelenePlatformVFSOpenFolder(void) { return RaymobOpenFolder()?1:0; }
+int SelenePlatformVFSWaitOpenFolder(char *a,size_t n,int t) { return RaymobWaitOpenFolder(a,n,t)?1:0; }
+int SelenePlatformVFSIsOpenFolderPending(void) { return RaymobIsOpenFolderPending()?1:0; }
+int SelenePlatformVFSWasOpenFolderCancelled(void) { return RaymobWasOpenFolderCancelled()?1:0; }
+int SelenePlatformVFSPollOpenFolder(char *a,size_t n) { return RaymobPollOpenFolder(a,n)?1:0; }
+void SelenePlatformVFSPump(void) { RaymobSafPump(); }
+const char *SelenePlatformVFSGetLastOpenedFolder(void) { return RaymobGetLastOpenedFolder(); }
+int SelenePlatformVFSGetSafMountCount(void) { return RaymobGetSafMountCount(); }
+const char *SelenePlatformVFSGetSafMountAlias(int i) { return RaymobGetSafMountAlias(i); }
+const char *SelenePlatformVFSGetSafMountURI(const char *a) { return RaymobGetSafMountUri(a); }
+int SelenePlatformVFSIsSafAlias(const char *a) { return RaymobIsSafAlias(a)?1:0; }
+int SelenePlatformVFSSafParsePath(const char *p,char *a,size_t n,const char **r) { return RaymobSafParsePath(p,a,n,r)?1:0; }
+int SelenePlatformVFSUnmountSaf(const char *a) { return RaymobUnmountSaf(a)?1:0; }
+int SelenePlatformVFSSafFileExists(const char *a,const char *p) { return RaymobSafFileExists(a,p)?1:0; }
+unsigned char *SelenePlatformVFSSafLoadFileData(const char *a,const char *p,int *n) { return RaymobSafLoadFileData(a,p,n); }
+int SelenePlatformVFSSafSaveFileData(const char *a,const char *p,const void *d,int n) { return RaymobSafSaveFileData(a,p,d,n)?1:0; }
+char **SelenePlatformVFSSafListDirectory(const char *a,const char *p,int *n) { return RaymobSafListDirectory(a,p,n); }
+int SelenePlatformVFSSafMakeDirectory(const char *a,const char *p) { return RaymobSafMakeDirectory(a,p)?1:0; }
+int SelenePlatformVFSSafDeleteFile(const char *a,const char *p) { return RaymobSafDeleteFile(a,p)?1:0; }
