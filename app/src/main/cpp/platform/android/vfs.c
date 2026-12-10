@@ -16,6 +16,8 @@ static char s_saf_game_root_dir[4096];
 static char s_default_saf_alias[256];
 static char s_last_opened_saf_alias[256];
 
+static int saf_path(const char *p,char *alias,size_t cap,const char **relative);
+
 
 /*
  * Android VFS adapter.
