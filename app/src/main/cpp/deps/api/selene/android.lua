@@ -21,8 +21,8 @@ M.ORIENTATION_USER_PORTRAIT = 14
 M.ORIENTATION_FULL_USER = 15
 
 local orientations = {
-    portrait=0, portrait_reversed=1, reverse_portrait=1,
-    landscape=2, landscape_reversed=3, reverse_landscape=3,
+    portrait=0, portrait_reversed=1, reverse_portrait=1, portrait_reverse=1,
+    landscape=2, landscape_reversed=3, reverse_landscape=3, landscape_reverse=3,
     sensor=4, full_sensor=5, user=6, locked=7,
     unspecified=8, behind=9, nosensor=10, no_sensor=10,
     sensor_landscape=11, sensor_portrait=12,
@@ -35,7 +35,8 @@ function M.setOrientation(value)
         if numeric ~= nil then
             value = numeric
         else
-            local name = value:lower():gsub("[%s%-]+", "_")
+            local name = value:gsub("(%l)(%u)", "%1_%2"):lower():gsub("[%s%-]+", "_")
+            name = name:gsub("^screen_orientation_", "")
             value = orientations[name]
         end
     end

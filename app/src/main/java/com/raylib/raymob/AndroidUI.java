@@ -57,12 +57,21 @@ public final class AndroidUI {
         return false;
     }
 
-    private Bitmap bitmap(String source) {
-        if (source == null || source.isEmpty()) return null;
+    private Bitmap bitmap(Object value) {
+        if (value == null) return null;
+        if (value instanceof Number)
+            return BitmapFactory.decodeResource(activity.getResources(), ((Number)value).intValue());
+        String source=String.valueOf(value);
+        if (source.isEmpty()) return null;
         try {
             if (source.startsWith("content://") || source.startsWith("file://"))
                 return BitmapFactory.decodeStream(activity.getContentResolver().openInputStream(Uri.parse(source)));
-            return BitmapFactory.decodeFile(new File(source).getAbsolutePath());
+            Bitmap file=BitmapFactory.decodeFile(new File(source).getAbsolutePath());
+            if(file!=null) return file;
+            String resource=source.replaceFirst("^(drawable|mipmap)/","");
+            int id=activity.getResources().getIdentifier(resource, "drawable", activity.getPackageName());
+            if(id==0) id=activity.getResources().getIdentifier(resource, "mipmap", activity.getPackageName());
+            return id==0?null:BitmapFactory.decodeResource(activity.getResources(),id);
         } catch (Exception e) {
             android.util.Log.w("SeleneAndroid", "Cannot decode notification image: " + source, e);
             return null;
@@ -129,11 +138,9 @@ public final class AndroidUI {
                 if (o.has("content_intent") || o.optBoolean("open_app", true))
                     b.setContentIntent(activityIntent(id * 1000, o.optString("content_action", null)));
 
-                String largeIcon = o.optString("large_icon", null);
-                Bitmap large = bitmap(largeIcon);
+                Bitmap large = bitmap(o.opt("large_icon"));
                 if (large != null) b.setLargeIcon(large);
-                String image = o.optString("image", o.optString("big_picture", null));
-                Bitmap picture = bitmap(image);
+                Bitmap picture = bitmap(o.has("image") ? o.opt("image") : o.opt("big_picture"));
                 int style=o.optInt("style", 0);
                 if (style == 1) b.setStyle(new Notification.BigTextStyle().bigText(o.optString("big_text", text)));
                 else if (style == 2) {
@@ -182,6 +189,10 @@ public final class AndroidUI {
                 if(o.has("group")) b.setGroup(o.optString("group"));
                 if(o.has("group_summary")) b.setGroupSummary(o.optBoolean("group_summary"));
                 if(o.has("sort_key")) b.setSortKey(o.optString("sort_key"));
+                if(o.has("timeout_after") && Build.VERSION.SDK_INT>=26) b.setTimeoutAfter(Math.max(0,o.optLong("timeout_after")));
+                if(o.has("badge_icon_type") && Build.VERSION.SDK_INT>=26) b.setBadgeIconType(o.optInt("badge_icon_type"));
+                if(o.has("allow_system_generated_contextual_actions") && Build.VERSION.SDK_INT>=29)
+                    b.setAllowSystemGeneratedContextualActions(o.optBoolean("allow_system_generated_contextual_actions"));
                 manager.notify(id,b.build());
             } catch (SecurityException e) {
                 android.util.Log.w("SeleneAndroid","Notification permission missing",e);
