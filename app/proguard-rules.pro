@@ -24,3 +24,14 @@
 -keep class com.raylib.raymob.NativeLoader {
     public <methods>;
 }
+
+# SAF is accessed from native code through JNI/reflection. Keep its class,
+# methods and native callback names unchanged in minified release builds.
+-keep class **.SafFolder { *; }
+
+-keep class **.AndroidUI { *; }
+
+# JNI looks up NativeLoader fields by their exact field names.
+-keepclassmembers class **.NativeLoader {
+    public <fields>;
+}

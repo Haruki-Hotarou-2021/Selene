@@ -35,6 +35,7 @@ public class NativeLoader extends NativeActivity {
     public DisplayManager displayManager;
     public SoftKeyboard softKeyboard;
     public SafFolder safFolder;
+    public AndroidUI androidUI;
     public boolean initCallback = false;
 
     // Loading method of your native application
@@ -46,6 +47,7 @@ public class NativeLoader extends NativeActivity {
          * safFolder bridge must exist before that happens.
          */
         safFolder = new SafFolder(this);
+        androidUI = new AndroidUI(this);
 
         super.onCreate(savedInstanceState);
         displayManager = new DisplayManager(this);

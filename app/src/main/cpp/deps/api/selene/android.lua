@@ -1,0 +1,179 @@
+-- Android platform API exposed directly through selene/sel/rl and globals.
+local M = {}
+local rm = require("raymob")
+local ffi = require("ffi")
+
+M.ORIENTATION_PORTRAIT = 0
+M.ORIENTATION_PORTRAIT_REVERSED = 1
+M.ORIENTATION_LANDSCAPE = 2
+M.ORIENTATION_LANDSCAPE_REVERSED = 3
+M.ORIENTATION_SENSOR = 4
+M.ORIENTATION_FULL_SENSOR = 5
+M.ORIENTATION_USER = 6
+M.ORIENTATION_LOCKED = 7
+M.ORIENTATION_UNSPECIFIED = 8
+M.ORIENTATION_BEHIND = 9
+M.ORIENTATION_NOSENSOR = 10
+M.ORIENTATION_SENSOR_LANDSCAPE = 11
+M.ORIENTATION_SENSOR_PORTRAIT = 12
+M.ORIENTATION_USER_LANDSCAPE = 13
+M.ORIENTATION_USER_PORTRAIT = 14
+M.ORIENTATION_FULL_USER = 15
+
+local orientations = {
+    portrait=0, portrait_reversed=1, reverse_portrait=1, portrait_reverse=1,
+    landscape=2, landscape_reversed=3, reverse_landscape=3, landscape_reverse=3,
+    sensor=4, full_sensor=5, user=6, locked=7,
+    unspecified=8, behind=9, nosensor=10, no_sensor=10,
+    sensor_landscape=11, sensor_portrait=12,
+    user_landscape=13, user_portrait=14, full_user=15
+}
+function M.setOrientation(value)
+    local kind = type(value)
+    if kind == "string" then
+        local numeric = tonumber(value)
+        if numeric ~= nil then
+            value = numeric
+        else
+            local name = value:gsub("(%l)(%u)", "%1_%2"):lower():gsub("[%s%-]+", "_")
+            name = name:gsub("^screen_orientation_", "")
+            value = orientations[name]
+        end
+    end
+    assert(type(value) == "number" and value == math.floor(value)
+        and value >= 0 and value <= 15, "invalid Android orientation: " .. tostring(value))
+    rm.RaymobSetScreenOrientation(value)
+end
+M.set_orientation = M.setOrientation
+function M.getOrientation() return tonumber(rm.GetScreenOrientation()) end
+M.get_orientation = M.getOrientation
+function M.unlockOrientation() rm.RaymobUnlockOrientation() end
+M.unlock_orientation = M.unlockOrientation
+function M.portrait() M.setOrientation("portrait") end
+function M.portraitReversed() M.setOrientation("portrait_reversed") end
+function M.landscape() M.setOrientation("landscape") end
+function M.landscapeReversed() M.setOrientation("landscape_reversed") end
+function M.sensorOrientation() M.setOrientation("sensor") end
+function M.fullSensor() M.setOrientation("full_sensor") end
+function M.userOrientation() M.setOrientation("user") end
+function M.fullUser() M.setOrientation("full_user") end
+function M.lockOrientation() M.setOrientation("locked") end
+
+-- Keyboard helpers are flat functions; no keyboard subtable is exported.
+function M.showSoftKeyboard() rm.ShowSoftKeyboard() end
+function M.hideSoftKeyboard() rm.HideSoftKeyboard() end
+function M.getLastSoftKeyCode() return tonumber(rm.GetLastSoftKeyCode()) end
+function M.getLastSoftKeyLabel() return tonumber(rm.GetLastSoftKeyLabel()) end
+function M.getLastSoftKeyUnicode() return tonumber(rm.GetLastSoftKeyUnicode()) end
+function M.getLastSoftKeyChar() return rm.GetLastSoftKeyChar() end
+function M.clearLastSoftKey() rm.ClearLastSoftKey() end
+
+M.TOAST_SHORT, M.TOAST_LONG = 0, 1
+M.TOAST_BOTTOM, M.TOAST_CENTER, M.TOAST_TOP = 0, 1, 2
+M.NOTIFICATION_DEFAULT, M.NOTIFICATION_BIG_TEXT = 0, 1
+M.NOTIFICATION_PROGRESS, M.NOTIFICATION_INBOX = 2, 3
+M.NOTIFICATION_BIG_PICTURE, M.NOTIFICATION_MESSAGING = 4, 5
+M.NOTIFICATION_PRIORITY_MIN, M.NOTIFICATION_PRIORITY_LOW = -2, -1
+M.NOTIFICATION_PRIORITY_DEFAULT, M.NOTIFICATION_PRIORITY_HIGH, M.NOTIFICATION_PRIORITY_MAX = 0, 1, 2
+M.NOTIFICATION_IMPORTANCE_NONE, M.NOTIFICATION_IMPORTANCE_MIN = 0, 1
+M.NOTIFICATION_IMPORTANCE_LOW, M.NOTIFICATION_IMPORTANCE_DEFAULT = 2, 3
+M.NOTIFICATION_IMPORTANCE_HIGH, M.NOTIFICATION_IMPORTANCE_MAX = 4, 5
+
+ffi.cdef[[
+    void RaymobShowToast(const char*, int, int, int, int);
+    void RaymobShowNotificationJson(const char*);
+    void RaymobCancelNotification(int);
+    void RaymobCancelAllNotifications(void);
+    bool RaymobRequestNotificationPermission(void);
+    bool RaymobHasNotificationPermission(void);
+    const char *RaymobGetNotificationAction(void);
+    const char *RaymobGetNotificationReply(void);
+]]
+
+local function json_string(s)
+    return '"' .. tostring(s):gsub('[%z\1-\31\\"]', function(c)
+        local map = {['"']='\\"', ['\\']='\\\\', ['\b']='\\b',
+            ['\f']='\\f', ['\n']='\\n', ['\r']='\\r', ['\t']='\\t'}
+        return map[c] or string.format("\\u%04x", c:byte())
+    end) .. '"'
+end
+local function encode(v, seen)
+    local t = type(v)
+    if v == nil then return "null"
+    elseif t == "string" then return json_string(v)
+    elseif t == "boolean" then return v and "true" or "false"
+    elseif t == "number" then
+        assert(v == v and v ~= math.huge and v ~= -math.huge, "JSON cannot encode NaN/Infinity")
+        return tostring(v)
+    elseif t == "table" then
+        assert(not seen[v], "cyclic notification options")
+        seen[v] = true
+        local array, count, max = true, 0, 0
+        for k in pairs(v) do
+            if type(k) ~= "number" or k < 1 or k ~= math.floor(k) then array = false
+            else count = count + 1; if k > max then max = k end end
+        end
+        if array and count == max then
+            local out = {}; for i=1,max do out[i] = encode(v[i], seen) end
+            seen[v] = nil; return "[" .. table.concat(out, ",") .. "]"
+        end
+        local out = {}
+        for k,val in pairs(v) do
+            assert(type(k) == "string", "JSON object keys must be strings")
+            out[#out+1] = json_string(k) .. ":" .. encode(val, seen)
+        end
+        seen[v] = nil
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+    error("unsupported JSON value: " .. t)
+end
+
+function M.toast(text, options)
+    options = options or {}
+    assert(type(text) == "string", "toast text must be a string")
+    ffi.C.RaymobShowToast(text, options.duration or M.TOAST_SHORT,
+        options.gravity or M.TOAST_BOTTOM, options.background_color or 0xDD222222,
+        options.text_color or 0xFFFFFFFF)
+    return true
+end
+function M.notify(options)
+    assert(type(options) == "table", "notify expects an options table")
+    ffi.C.RaymobShowNotificationJson(encode(options, {}))
+    return true
+end
+function M.notifyBigText(options) options=options or {}; options.style=M.NOTIFICATION_BIG_TEXT; return M.notify(options) end
+function M.notifyBigPicture(options) options=options or {}; options.style=M.NOTIFICATION_BIG_PICTURE; return M.notify(options) end
+function M.notifyInbox(options) options=options or {}; options.style=M.NOTIFICATION_INBOX; return M.notify(options) end
+function M.notifyProgress(options) options=options or {}; options.style=M.NOTIFICATION_PROGRESS; return M.notify(options) end
+function M.cancelNotification(id) ffi.C.RaymobCancelNotification(id or 1); return true end
+function M.cancelAllNotifications() ffi.C.RaymobCancelAllNotifications(); return true end
+function M.requestNotificationPermission() return ffi.C.RaymobRequestNotificationPermission() end
+function M.hasNotificationPermission() return ffi.C.RaymobHasNotificationPermission() end
+function M.getNotificationReply()
+    local p = ffi.C.RaymobGetNotificationReply()
+    return p ~= nil and ffi.string(p) or nil
+end
+function M.getNotificationAction()
+    local p = ffi.C.RaymobGetNotificationAction()
+    return p ~= nil and ffi.string(p) or nil
+end
+
+-- snake_case aliases remain available, without nested namespaces.
+M.notify_big_text=M.notifyBigText
+M.notify_big_picture=M.notifyBigPicture
+M.notify_inbox=M.notifyInbox
+M.notify_progress=M.notifyProgress
+M.cancel_notification=M.cancelNotification
+M.cancel_all_notifications=M.cancelAllNotifications
+M.request_notification_permission=M.requestNotificationPermission
+M.has_notification_permission=M.hasNotificationPermission
+M.get_notification_action=M.getNotificationAction
+M.get_notification_reply=M.getNotificationReply\nM.get_notification_reply=M.getNotificationReply
+M.show_soft_keyboard=M.showSoftKeyboard
+M.hide_soft_keyboard=M.hideSoftKeyboard
+M.get_last_soft_key_code=M.getLastSoftKeyCode
+M.get_last_soft_key_label=M.getLastSoftKeyLabel
+M.get_last_soft_key_unicode=M.getLastSoftKeyUnicode
+M.get_last_soft_key_char=M.getLastSoftKeyChar
+M.clear_last_soft_key=M.clearLastSoftKey
+return M
