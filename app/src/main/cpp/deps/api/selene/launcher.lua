@@ -295,7 +295,8 @@ end
 function guards.CloseWindow()
   local c = state.cur
   if depth() == 0 then
-    call("CloseWindow")
+    -- CloseWindow também só pode encerrar uma janela real existente.
+    if state.window or call("IsWindowReady") then call("CloseWindow") end
     state.window, c.window = false, false
   else
     c.window = false
