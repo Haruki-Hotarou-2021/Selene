@@ -276,9 +276,12 @@ package.loaded["rl"] = rl
 -- com dimensões automáticas (0, 0 = resolução do monitor/tela) antes de
 -- executar main.lua ou a tela NoGame. Chamadas posteriores a InitWindow()
 -- feitas pelo jogo são virtualizadas pelo Launcher e não recriam a janela.
+-- A Raylib inicializa a janela diretamente; o Launcher só é carregado
+-- depois que a janela principal já existe.
+InitWindow(0, 0, "Selene")
+
 local launcher = require("selene.launcher")
 launcher.set_main("main.lua")
-InitWindow(0, 0, "Selene")
 rawset(selene, "launcher", launcher)
 -- A mesma função fica disponível por todos os aliases públicos:
 -- selene.run(), rl.run(), sel.run() e run().
