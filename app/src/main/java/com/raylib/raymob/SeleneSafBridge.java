@@ -176,4 +176,46 @@ public final class SeleneSafBridge {
     }
   }
 
+  /** Keep the Android window awake without using RayMob's DisplayManager. */
+  public void keepScreenOn(boolean enabled){
+    activity.runOnUiThread(()->{
+      if(enabled)activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      else activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    });
+  }
+
+  /** Returns Android display rotation (0..3), or -1 when unavailable. */
+  public int getScreenOrientation(){
+    try{return activity.getWindowManager().getDefaultDisplay().getRotation();}
+    catch(Exception e){return -1;}
+  }
+
+  /** Applies Android's SCREEN_ORIENTATION constants through the Activity. */
+  public void setScreenOrientation(int orientation){
+    final int requested;
+    switch(orientation){
+      case 0: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;break;
+      case 1: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;break;
+      case 2: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;break;
+      case 3: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;break;
+      case 4: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR;break;
+      case 5: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR;break;
+      case 6: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER;break;
+      case 7: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED;break;
+      case 8: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;break;
+      case 9: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_BEHIND;break;
+      case 10: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR;break;
+      case 11: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;break;
+      case 12: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;break;
+      case 13: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;break;
+      case 14: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT;break;
+      case 15: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER;break;
+      default: throw new IllegalArgumentException("Unknown orientation: "+orientation);
+    }
+    activity.runOnUiThread(()->{
+      try{activity.setRequestedOrientation(requested);}
+      catch(Exception e){android.util.Log.e("SeleneDisplay","setOrientation failed",e);}
+    });
+  }
+
 }
