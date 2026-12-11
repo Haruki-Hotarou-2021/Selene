@@ -469,7 +469,6 @@ target_include_directories(
         "${LUAJIT_SRC_DIR}"
         "${CMAKE_SOURCE_DIR}/deps/physfs/src"
         "${CMAKE_SOURCE_DIR}/deps/api/raylib"
-        "${CMAKE_SOURCE_DIR}/deps/api/raymob"
         "${CMAKE_SOURCE_DIR}/deps/api/selene"
 )
 
