@@ -132,14 +132,8 @@ message(STATUS "  Static target: PhysFS::PhysFS-static")
 message(STATUS "  ZIP support: ${PHYSFS_ARCHIVE_ZIP}")
 
 
-# -----------------------------------------------------------------------------
-# RayMob (depends on raylib + PhysicsFS)
-# -----------------------------------------------------------------------------
-
-add_subdirectory(
-    ${CMAKE_SOURCE_DIR}/deps/raymob
-)
-
+# RayMob sources are no longer part of the native build. The Android VFS,
+# SAF and platform services are implemented in platform/android/.
 
 # -----------------------------------------------------------------------------
 # LuaJIT
@@ -473,11 +467,9 @@ target_include_directories(
     PRIVATE
         "${CMAKE_SOURCE_DIR}/deps/raylib"
         "${CMAKE_SOURCE_DIR}/deps/raylib/src"
-        "${CMAKE_SOURCE_DIR}/deps/raymob"
         "${LUAJIT_SRC_DIR}"
         "${CMAKE_SOURCE_DIR}/deps/physfs/src"
         "${CMAKE_SOURCE_DIR}/deps/api/raylib"
-        "${CMAKE_SOURCE_DIR}/deps/api/raymob"
         "${CMAKE_SOURCE_DIR}/deps/api/selene"
 )
 
@@ -500,10 +492,9 @@ set_target_properties(
 target_link_libraries(
     ${APP_LIB_NAME}
 
-    # Raylib & RayMob (Força inclusão de TODOS os símbolos C no .so)
+    # Raylib (force inclusion of symbols required by LuaJIT FFI).
     "-Wl,--whole-archive"
     raylib
-    "$<TARGET_FILE:raymoblib>"
     "-Wl,--no-whole-archive"
 
     # LuaJIT
