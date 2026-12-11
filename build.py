@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
-BINDINGS_GENERATOR = ROOT / "app/src/main/cpp/generate_lua_bindings.py"
+BINDINGS_GENERATOR = ROOT / "app/src/main/cpp/tools/generate_lua_bindings.py"
 
 # Directories removed by a normal clean. app/.cxx holds the CMake cache and is
 # only removed when --clean-native is passed, because wiping it forces LuaJIT,
