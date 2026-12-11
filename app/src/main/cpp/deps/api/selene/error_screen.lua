@@ -32,7 +32,6 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
-local rm = try_require("raymob")
 local ui = try_require("selene.ui")
 
 --- Log tolerante a falhas (a tela de erro roda quando algo já quebrou).
@@ -326,20 +325,7 @@ local function copy_error()
 end
 
 local function restart_app()
-    -- 1) Caminho nativo: SafFolder.restartApp() (Java + AlarmManager).
-    if rm ~= nil then
-        local fn = rm.RaymobRestartApp
-
-        if type(fn) == "function" then
-            local ok, result = pcall(fn)
-
-            if ok and result then
-                return true
-            end
-        end
-    end
-
-    -- 2) Fallback: encerra o processo; o Android reabre o app.
+    -- No native restart bridge is required by the error screen.
     pcall(rl.CloseWindow)
     os.exit(0)
 end
