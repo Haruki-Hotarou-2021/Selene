@@ -1,6 +1,5 @@
 #include "vfs.h"
-#include "../platform/platform.h"
-#include "raylib.h"
+#include "../platform/vfs_backend.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
