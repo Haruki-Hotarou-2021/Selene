@@ -5110,6 +5110,11 @@ def generate_core_lua_binding(parser: Path) -> None:
         lambda match: "SELENE_API " + re.sub(r"\s+", " ", match.group(1) + match.group(2) + ");").strip(),
         expanded,
     )
+    # rlparser counts newline characters to size its line table. Always
+    # terminate the flattened input exactly like the public headers it parsed
+    # successfully before Core was added; otherwise the final line would be
+    # parsed into an unallocated slot.
+    expanded = expanded.rstrip("\\r\\n") + "\\n"
     write_text(CORE_FLAT_HEADER, expanded)
 
     # Give rlparser an explicit API marker. The marker exists only in the
