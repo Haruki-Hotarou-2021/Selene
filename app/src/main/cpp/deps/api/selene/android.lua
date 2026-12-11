@@ -196,7 +196,7 @@ M.cancel_all_notifications=M.cancelAllNotifications
 M.request_notification_permission=M.requestNotificationPermission
 M.has_notification_permission=M.hasNotificationPermission
 M.get_notification_action=M.getNotificationAction
-M.get_notification_reply=M.getNotificationReply\nM.get_notification_reply=M.getNotificationReply
+M.get_notification_reply=M.getNotificationReply
 M.show_soft_keyboard=M.showSoftKeyboard
 M.hide_soft_keyboard=M.hideSoftKeyboard
 M.get_last_soft_key_code=M.getLastSoftKeyCode
