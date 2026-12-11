@@ -94,7 +94,7 @@ public class DisplayManager {
             try {
                 activity.setRequestedOrientation(requested);
             } catch (Exception e) {
-                android.util.Log.e("RaymobDisplay", "setOrientation failed", e);
+                android.util.Log.e("SeleneDisplay", "setOrientation failed", e);
             }
         });
     }
