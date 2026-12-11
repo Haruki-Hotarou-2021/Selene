@@ -51,11 +51,27 @@ public class NativeLoader extends NativeActivity {
         seleneSafBridge = new SeleneSafBridge(this);
         androidUI = new AndroidUI(this);
 
+        /*
+         * Load the native library and publish the Selene SAF bridge BEFORE
+         * NativeActivity starts its native thread in super.onCreate().
+         * Otherwise Lua can become interactive while the native SAF bridge
+         * is still unset, making OpenFolder() fail immediately.
+         */
+        System.loadLibrary("raymob");
+        SeleneSafBridge.nativeSetBridge(seleneSafBridge);
+
         super.onCreate(savedInstanceState);
         displayManager = new DisplayManager(this);
         softKeyboard = new SoftKeyboard(this);
-        System.loadLibrary("raymob");
-        SeleneSafBridge.nativeSetBridge(seleneSafBridge);   // Load your game library (don't change raymob, see gradle.properties)
+    }
+
+    // Re-publish the bridge whenever Android recreates/resumes the activity.
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (seleneSafBridge != null) {
+            SeleneSafBridge.nativeSetBridge(seleneSafBridge);
+        }
     }
 
     // Handling loss and regain of application focus
