@@ -5140,7 +5140,7 @@ def generate_core_lua_binding(parser: Path) -> None:
     )
     expanded = re.sub(
         r"(?ms)^[ \t]*((?:const[ \t]+)?[A-Za-z_][A-Za-z0-9_]*"
-        r"(?:[ \t]+[A-Za-z_][A-Za-z0-9_]*)*[ \t]+\*+[ \t]*"
+        r"(?:[ \t]+[A-Za-z_][A-Za-z0-9_]*)*[ \t]+\*{0,}[ \t]*"
         r"Selene[A-Za-z0-9_]*[ \t]*\()(.*?)\)\s*;",
         lambda match: "SELENE_API " + re.sub(r"\s+", " ", match.group(1) + match.group(2) + ");").strip(),
         expanded,
