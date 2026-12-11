@@ -132,7 +132,7 @@ message(STATUS "  Static target: PhysFS::PhysFS-static")
 message(STATUS "  ZIP support: ${PHYSFS_ARCHIVE_ZIP}")
 
 
-# RayMob sources are no longer part of the native build. The Android VFS,
+# Android VFS,
 # SAF and platform services are implemented in platform/android/.
 
 # -----------------------------------------------------------------------------
