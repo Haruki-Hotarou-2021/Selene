@@ -11,7 +11,9 @@
 #include "platform/platform.h"
 #include "core.h"
 
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -5016,8 +5018,12 @@ int main(int argc, char *argv[])
         }
 
         /* Passo 5 */
+#ifndef _WIN32
         CHECKPOINT("Passo 5: Executando dlopen(NULL)");
-        dlopen(NULL, RTLD_NOW | RTLD_GLOBAL);
+        (void)dlopen(NULL, RTLD_NOW | RTLD_GLOBAL);
+#else
+        CHECKPOINT("Passo 5: Preparando símbolos nativos do Windows");
+#endif
 
         /* Passo 6 */
         CHECKPOINT("Passo 6: Executando luaL_openlibs()");
