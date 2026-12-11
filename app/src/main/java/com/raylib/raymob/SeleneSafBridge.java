@@ -253,4 +253,54 @@ public final class SeleneSafBridge {
   public static native void nativeOnAppPause();
   public static native void nativeOnAppStop();
 
+
+    /*
+     * Native Android UI bridge. The implementation lives in the app's
+     * AndroidUI service; native platform code only talks to this bridge.
+     */
+    private AndroidUI getAndroidUI() {
+        if (!(activity instanceof NativeLoader)) return null;
+        return ((NativeLoader) activity).androidUI;
+    }
+
+    public void showToast(String text, int duration, int gravity, int background, int foreground) {
+        AndroidUI ui = getAndroidUI();
+        if (ui != null) ui.showToast(text, duration, gravity, background, foreground);
+    }
+
+    public void showNotificationJson(String json) {
+        AndroidUI ui = getAndroidUI();
+        if (ui != null) ui.showNotificationJson(json);
+    }
+
+    public void cancelNotification(int id) {
+        AndroidUI ui = getAndroidUI();
+        if (ui != null) ui.cancelNotification(id);
+    }
+
+    public void cancelAllNotifications() {
+        AndroidUI ui = getAndroidUI();
+        if (ui != null) ui.cancelAllNotifications();
+    }
+
+    public boolean requestNotificationPermission() {
+        AndroidUI ui = getAndroidUI();
+        return ui != null && ui.requestNotificationPermission();
+    }
+
+    public boolean hasNotificationPermission() {
+        AndroidUI ui = getAndroidUI();
+        return ui != null && ui.hasNotificationPermission();
+    }
+
+    public String consumeNotificationAction() {
+        AndroidUI ui = getAndroidUI();
+        return ui != null ? ui.consumeNotificationAction() : "";
+    }
+
+    public String consumeNotificationReply() {
+        AndroidUI ui = getAndroidUI();
+        return ui != null ? ui.consumeNotificationReply() : "";
+    }
+
 }
