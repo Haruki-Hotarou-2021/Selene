@@ -20,10 +20,10 @@ typedef enum {
 } RaymobVFSStorage;
 
 /* Compatibility ABI for the embedded Lua module. Implementations are Selene-owned. */
-SELENE_COMPAT_EXPORT struct android_app *GetAndroidApp(void) { return NULL; }
-SELENE_COMPAT_EXPORT JNIEnv *AttachCurrentThread(void) { return NULL; }
+SELENE_COMPAT_EXPORT void *GetAndroidApp(void) { return NULL; }
+SELENE_COMPAT_EXPORT void *AttachCurrentThread(void) { return NULL; }
 SELENE_COMPAT_EXPORT void DetachCurrentThread(void) {}
-SELENE_COMPAT_EXPORT jobject GetNativeLoaderInstance(void) { return NULL; }
+SELENE_COMPAT_EXPORT void *GetNativeLoaderInstance(void) { return NULL; }
 
 SELENE_COMPAT_EXPORT bool RaymobInitVFS(void) { return SeleneVFSInitialize() != 0; }
 SELENE_COMPAT_EXPORT void RaymobShutdownVFS(void) { SeleneVFSShutdown(); }
