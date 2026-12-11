@@ -12,7 +12,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.4.2"
+GENERATOR_VERSION = "1.4.3"
 
 
 # ============================================================
@@ -5070,6 +5070,16 @@ def _expand_core_header(header: Path, visited: set[Path] | None = None) -> str:
         header.relative_to(CPP_DIR.resolve())
     except ValueError:
         fail(f"Core header escapes cpp source tree: {header}")
+
+    # The Core public API must never pull platform adapters or third-party
+    # implementation headers into its generated FFI surface.
+    for forbidden in (CPP_DIR / "platform", CPP_DIR / "deps"):
+        try:
+            header.relative_to(forbidden.resolve())
+        except ValueError:
+            continue
+        fail(f"Core public headers cannot include adapter/dependency files: {header}")
+
     visited.add(header)
     output = []
     include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"')
