@@ -13,14 +13,6 @@ if (keystorePropertiesFile.exists()) {
     hasReleaseSigning = true
 }
 
-// Updates a file during compilation
-// Used to replace instances of 'com.raylib.raymob'
-def updateFile(filePath, toReplace, replacement) {
-    def file = file(filePath)
-    def modifiedContent = file.text.replaceAll(toReplace, replacement)
-    file.write(modifiedContent)
-}
-
 // Checks if one or more values in a set
 // of properties in gradle.properties are true
 def isAtLeastOnePropertyTrueForPrefix(String prefix) {
@@ -49,7 +41,7 @@ android {
     // NDK r28+ emits 16 KB-aligned ELF LOAD segments by default.
     ndkVersion "28.2.13676358"
 
-    namespace project.properties['app.application_id']
+    namespace 'com.selene.framework'
     compileSdk 34
 
     signingConfigs {
@@ -82,7 +74,7 @@ android {
         // Substitution variables for the manifest
         manifestPlaceholders = [
             'GL_VERSION_CODE': getGLVersionCode(project.properties['gl.version']) ?: "0x00020000",
-            'APP_LIB_NAME': project.properties['app.native_library_name'] ?: "raymob",
+            'APP_LIB_NAME': project.properties['app.native_library_name'] ?: "selene",
             'APP_ORIENTATION': project.properties['app.orientation'] ?: "landscape",
             'APP_CATEGORY': project.properties['app.category'] ?: "DEFAULT",
             'REQUIRE_INTERNET': project.properties['requirements.internet'] ?: "false",
@@ -94,7 +86,7 @@ android {
         // Give to CMake the name of the library
         externalNativeBuild {
             cmake {
-                def nativeLibName = project.findProperty('app.native_library_name') ?: 'raymob'
+                def nativeLibName = project.findProperty('app.native_library_name') ?: 'selene'
                 def glVersion = project.findProperty('gl.version') ?: 'ES20'
 
                 arguments "-DPLATFORM=Android",
@@ -107,50 +99,8 @@ android {
         applicationVariants.all { variant ->
             // Change output names to the correct ones
             variant.outputs.all {
-                outputFileName = outputFileName.replace("com.raylib.raymob", project.properties['app.application_id'])
-                outputFileName = outputFileName.replace("raymob", project.properties['app.native_library_name'])
             }
         }
-
-    }
-
-    // Execute the preBuild task before the compilation
-    preBuild.doLast {
-
-        // Modify the package name and library name in NativeLoader.java
-        updateFile("src/main/java/com/raylib/raymob/NativeLoader.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
-        updateFile("src/main/java/com/raylib/raymob/NativeLoader.java", "System.loadLibrary\\(\"raymob\"\\);", "System.loadLibrary\\(\"" + project.properties['app.native_library_name'] + "\"\\);")
-
-        // Modify the package name and library name in other java classes
-        updateFile("src/main/java/com/raylib/raymob/DisplayManager.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
-        updateFile("src/main/java/com/raylib/raymob/AndroidUI.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
-        updateFile("src/main/java/com/raylib/raymob/SeleneSafBridge.java", "package com.raylib.raymob;", "package " + project.properties['app.application_id'] + ";")
-        updateFile("src/main/cpp/platform/android/saf.c", "Java_com_raylib_raymob_SeleneSafBridge", "Java_" + project.properties['app.application_id'].replace(".", "_") + "_SeleneSafBridge")
-
-        // Modify the package name in proguard-rules.pro
-        updateFile("proguard-rules.pro", "com.raylib.raymob", project.properties['app.application_id'])
-
-        // Modify the library name in raymob C source
-
-    }
-
-    // Execute the postBuild task after the compilation
-    gradle.buildFinished {
-
-        // Restore the package name and library name in NativeLoader.java
-        updateFile("src/main/java/com/raylib/raymob/NativeLoader.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
-        updateFile("src/main/java/com/raylib/raymob/NativeLoader.java", "System.loadLibrary\\(\"" + project.properties['app.native_library_name'] + "\"\\);", "System.loadLibrary\\(\"raymob\"\\);")
-
-        // Restore the package name and library name in other java classes
-        updateFile("src/main/java/com/raylib/raymob/DisplayManager.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
-        updateFile("src/main/java/com/raylib/raymob/AndroidUI.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
-        updateFile("src/main/java/com/raylib/raymob/SeleneSafBridge.java", "package " + project.properties['app.application_id'] + ";", "package com.raylib.raymob;")
-        updateFile("src/main/cpp/platform/android/saf.c", "Java_" + project.properties['app.application_id'].replace(".", "_") + "_SeleneSafBridge", "Java_com_raylib_raymob_SeleneSafBridge")
-
-        // Restore the package name in proguard-rules.pro
-        updateFile("proguard-rules.pro", project.properties['app.application_id'], "com.raylib.raymob")
-
-        // Restore the library name in raymob C source
 
     }
 
