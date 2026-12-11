@@ -8,23 +8,23 @@
 #include <jni.h>
 #include <stdbool.h>
 
-typedef void (*RaymobLife0Fn)(void);
-typedef void (*RaymobLife1iFn)(int);
-typedef void (*RaymobLife2iFn)(int, int);
+typedef void (*SeleneAndroidLife0Fn)(void);
+typedef void (*SeleneAndroidLife1iFn)(int);
+typedef void (*SeleneAndroidLife2iFn)(int, int);
 
-static RaymobLife0Fn g_pause;
-static RaymobLife0Fn g_resume;
-static RaymobLife2iFn g_resize;
-static RaymobLife1iFn g_focus;
+static SeleneAndroidLife0Fn g_pause;
+static SeleneAndroidLife0Fn g_resume;
+static SeleneAndroidLife2iFn g_resize;
+static SeleneAndroidLife1iFn g_focus;
 static bool g_installed;
 static int g_has_focus = 1;
 static int g_width;
 static int g_height;
 
-void RaymobLifecycleSetHandlers(RaymobLife0Fn pause_fn,
-                                RaymobLife0Fn resume_fn,
-                                RaymobLife2iFn resize_fn,
-                                RaymobLife1iFn focus_fn)
+void SeleneAndroidLifecycleSetHandlers(SeleneAndroidLife0Fn pause_fn,
+                                SeleneAndroidLife0Fn resume_fn,
+                                SeleneAndroidLife2iFn resize_fn,
+                                SeleneAndroidLife1iFn focus_fn)
 {
     g_pause = pause_fn;
     g_resume = resume_fn;
@@ -32,7 +32,7 @@ void RaymobLifecycleSetHandlers(RaymobLife0Fn pause_fn,
     g_focus = focus_fn;
 }
 
-void RaymobInstallLifecycleHooks(void)
+void SeleneAndroidInstallLifecycleHooks(void)
 {
     g_installed = true;
 }
