@@ -364,6 +364,7 @@ int SelenePlatformVFSGetSafMountCount(void){return 0;}
 const char *SelenePlatformVFSGetSafMountAlias(int i){(void)i;return NULL;}
 const char *SelenePlatformVFSGetSafMountURI(const char *a){(void)a;return NULL;}
 int SelenePlatformVFSIsSafAlias(const char *a){(void)a;return 0;}
+int SelenePlatformVFSSafParsePath(const char *p,char *a,size_t n,const char **r){(void)p;(void)a;(void)n;(void)r;return 0;}
 int SelenePlatformVFSUnmountSaf(const char *a){(void)a;return 0;}
 int SelenePlatformVFSSafFileExists(const char *a,const char *p){(void)a;(void)p;return 0;}
 unsigned char *SelenePlatformVFSSafLoadFileData(const char *a,const char *p,int *n){(void)a;(void)p;if(n)*n=0;return NULL;}
