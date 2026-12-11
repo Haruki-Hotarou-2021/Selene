@@ -44,7 +44,6 @@ jobs:
         run: |
           mkdir -p dist/windows
           cp build/windows/selene.exe dist/windows/
-          if [ -d assets ]; then cp -a assets dist/windows/; fi
           if [ -d app/src/main/assets ]; then cp -a app/src/main/assets dist/windows/assets; fi
 
       - name: Upload Windows build
