@@ -25,10 +25,8 @@ static int saf_resolve_document_target(const char *path,char *alias,size_t alias
 /*
  * Android VFS adapter.
  *
- * This file isolates the compatibility bridge from the Android lifecycle
- * adapter. The RayMob calls are temporary: they will be replaced here by
- * Selene-owned Android storage and SAF implementations without modifying
- * the RayMob submodule.
+ * This adapter connects the shared Core VFS to Selene-owned
+ * Android storage and SAF implementations.
  */
 int SeleneAndroidVFSFileTextFindIndex(const char *fileName, const char *search);
 int SeleneAndroidVFSFileTextReplace(const char *fileName, const char *search, const char *replacement);
@@ -279,7 +277,7 @@ int SelenePlatformVFSFileTextReplace(const char *p,const char *needle,const char
     free(out);free(t);free(d);return ok?(int)count:0;
 }
 /* SAF listing uses the Selene-owned JNI bridge. Entries are returned as
- * document display names, matching the legacy RayMob SAF listing contract. */
+ * document display names, matching the Selene SAF listing contract. */
 static char **saf_list_path(const char *path, int *count)
 {
     char alias[256]; const char *relative = NULL;
@@ -319,7 +317,7 @@ char **SelenePlatformVFSListDirectoryEx(const char *p,const char *f,int recursiv
 void SelenePlatformVFSFreeDirectoryList(char **p,int n) {
     if (!p) return;
     /* Both the JNI bridge and PhysicsFS adapter allocate list entries with
-     * malloc-compatible ownership; avoid calling RayMob for SAF lists. */
+     * malloc-compatible ownership; avoid cross-allocator calls for SAF lists. */
     for (int i=0;i<n;i++) free(p[i]);
     free(p);
 }
