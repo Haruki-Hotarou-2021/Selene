@@ -303,4 +303,40 @@ public final class SeleneSafBridge {
         return ui != null ? ui.consumeNotificationReply() : "";
     }
 
+
+    /** Returns the app-private cache directory used by Selene. */
+    public String getCacheDirPath() {
+        try {
+            java.io.File dir = activity.getCacheDir();
+            return dir != null ? dir.getAbsolutePath() : "";
+        } catch (Exception e) {
+            android.util.Log.e("SeleneAndroid", "Cannot resolve cache directory", e);
+            return "";
+        }
+    }
+
+    /** Returns the app-specific external files directory, with internal fallback. */
+    public String getAppStoragePath() {
+        try {
+            java.io.File dir = activity.getExternalFilesDir(null);
+            if (dir == null) dir = activity.getFilesDir();
+            return dir != null ? dir.getAbsolutePath() : "";
+        } catch (Exception e) {
+            android.util.Log.e("SeleneAndroid", "Cannot resolve app storage directory", e);
+            return "";
+        }
+    }
+
+    /** Resolves an Android string resource by its resource name. */
+    public String getLocalizedString(String name) {
+        if (name == null || name.isEmpty()) return null;
+        try {
+            int id = activity.getResources().getIdentifier(name, "string", activity.getPackageName());
+            return id != 0 ? activity.getString(id) : null;
+        } catch (Exception e) {
+            android.util.Log.w("SeleneAndroid", "Cannot resolve localized string: " + name, e);
+            return null;
+        }
+    }
+
 }
