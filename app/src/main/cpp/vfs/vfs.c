@@ -32,7 +32,7 @@ static int SeleneVFSParseStoragePath(const char *p, SeleneVFSStorage *s, const c
 }
 static int SeleneVFSPathIsSafe(const char *p)
 {
-    if (!p || p[0]=='/' || strchr(p, '\\\\') != NULL) return 0;
+    if (!p || p[0]=='/' || strchr(p, '\\') != NULL) return 0;
     const char *q=p;
     while (*q) {
         const char *b=q; while (*q && *q!='/') ++q;
