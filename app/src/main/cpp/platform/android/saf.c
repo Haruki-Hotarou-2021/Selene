@@ -116,7 +116,7 @@ static int SeleneAndroidCallDisplay(const char *name, const char *signature,
     }
 
     jmethodID call = method(env, name, signature);
-    jint result = -1;
+    jint result = 0;
     if (call != NULL) {
         if (returns_int) result = (*env)->CallIntMethod(env, g_bridge, call);
         else if (has_value) (*env)->CallVoidMethod(env, g_bridge, call, (jint)value);
@@ -155,5 +155,5 @@ int SeleneAndroidGetScreenOrientation(void)
 int SeleneAndroidSetScreenOrientation(int orientation)
 {
     return SeleneAndroidCallDisplay("setScreenOrientation", "(I)V",
-                                    orientation, 1, 0) == -1 ? 0 : 1;
+                                    orientation, 1, 0) == 0 ? 1 : 0;
 }
