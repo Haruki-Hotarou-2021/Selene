@@ -30,7 +30,8 @@ void SoftKeyboardEditText(char *text, unsigned int size)
     char value = GetLastSoftKeyChar();
     if (value == '\0') return;
 
-    size_t length = strnlen(text, size);
+    size_t length = 0;
+    while (length < size && text[length] != '\\0') length++;
     if (length >= size) {
         text[size - 1] = '\0';
         length = size - 1;
