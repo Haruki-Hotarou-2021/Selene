@@ -52,7 +52,7 @@ void SeleneAndroidLifecycleOnResume(void)
 }
 
 JNIEXPORT void JNICALL
-Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppFocus(
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppFocus(
     JNIEnv *env, jclass type, jboolean focused)
 {
     (void)env;
@@ -64,7 +64,7 @@ Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppFocus(
 }
 
 JNIEXPORT void JNICALL
-Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppResize(
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppResize(
     JNIEnv *env, jclass type, jint width, jint height)
 {
     (void)env;
