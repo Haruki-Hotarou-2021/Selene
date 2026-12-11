@@ -406,7 +406,12 @@ local function is_missing_main(err)
     return name == "main.lua"
 end
 
-local function load_main()
+local function load_main(alias)
+    -- When a folder was explicitly selected, bypass global storage
+    -- discovery and address its root entry point through its SAF alias.
+    if type(alias) == "string" and alias ~= "" then
+        return pcall(dofile, alias .. ":main.lua")
+    end
     return pcall(dofile, "main.lua")
 end
 

@@ -1926,14 +1926,19 @@ static int SeleneDofile(
     int allow_api =
         old_internal;
 
+    /*
+     * The No Game picker can load the entry point through an explicit
+     * SAF alias ("Folder:main.lua"). It is still the root game entry
+     * and must establish the game root exactly like bare "main.lua".
+     */
+    const char *entry_name = strrchr(filename, ':');
+    entry_name = entry_name != NULL ? entry_name + 1 : filename;
+    entry_name = strrchr(entry_name, '/')
+        ? strrchr(entry_name, '/') + 1
+        : entry_name;
     bool is_root_main =
-        SeleneIsRootLoading(
-            L
-        ) &&
-        strcmp(
-            filename,
-            "main.lua"
-        ) == 0;
+        SeleneIsRootLoading(L) &&
+        strcmp(entry_name, "main.lua") == 0;
 
     SeleneVFSStorage found_storage =
         SELENE_VFS_STORAGE_INTERNAL;
