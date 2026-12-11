@@ -123,13 +123,7 @@ static void SeleneInstallSignalHandlers(void)
  * Embedded Lua module structure
  * ============================================================ */
 
-typedef struct EmbeddedLuaModule
-{
-    const char *name;
-    const char *source;
-    size_t size;
-    const char *chunk_name;
-} EmbeddedLuaModule;
+
 
 
 /* ============================================================
@@ -2201,51 +2195,8 @@ static void CaptureLuaError(lua_State *L, char *buffer, size_t buffer_size)
  * Embedded Core Modules Registration
  * ============================================================ */
 
-static int LoadEmbeddedLuaModule(lua_State *L)
-{
-    const EmbeddedLuaModule *module = (const EmbeddedLuaModule *)lua_touserdata(L, lua_upvalueindex(1));
-    if (module == NULL || module->source == NULL || module->size == 0)
-    {
-        return luaL_error(L, "invalid embedded Lua module");
-    }
+/* Selene VFS entry points are registered below. */
 
-    if (luaL_loadbufferx(L, module->source, module->size, module->chunk_name != NULL ? module->chunk_name : module->name, NULL) != LUA_OK)
-    {
-        return lua_error(L);
-    }
-
-    if (lua_pcall(L, 0, 1, 0) != LUA_OK)
-    {
-        return lua_error(L);
-    }
-
-    return 1;
-}
-
-static int RegisterEmbeddedModule(lua_State *L, const EmbeddedLuaModule *module)
-{
-    if (L == NULL || module == NULL || module->name == NULL) return 0;
-
-    lua_getglobal(L, "package");
-    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }
-
-    lua_getfield(L, -1, "preload");
-    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 0; }
-
-    lua_pushlightuserdata(L, (void *)module);
-    lua_pushcclosure(L, LoadEmbeddedLuaModule, 1);
-    lua_setfield(L, -2, module->name);
-
-    lua_pop(L, 2);
-    return 1;
-}
-
-
-
-/*
- * Register all per-header Raylib family modules embedded in raylib-lua.h
- * (raylib, raymath, rlgl, rcamera).
- */
 static int SeleneLuaVFSOpenFolder(lua_State *L)
 {
     lua_pushboolean(L, SeleneVFSOpenFolder());
