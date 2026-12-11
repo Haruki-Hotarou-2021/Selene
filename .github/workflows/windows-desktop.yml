@@ -32,24 +32,14 @@ jobs:
             git
             python
 
-      - name: Configure and build
+      - name: Build Windows x86_64
         shell: msys2 {0}
-        run: |
-          cmake -S app/src/main/cpp -B build/windows -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DAPP_LIB_NAME=selene
-          cmake --build build/windows --parallel
-
-      - name: Stage runtime
-        shell: msys2 {0}
-        run: |
-          mkdir -p dist/windows
-          cp build/windows/selene.exe dist/windows/
-          if [ -d app/src/main/assets ]; then cp -a app/src/main/assets dist/windows/assets; fi
+        run: python build.py --platform windows --arch x86_64 --build-type Release
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: Selene-windows-x86_64
-          path: dist/windows/
+          path: dist/windows-x86_64/
           if-no-files-found: error
           retention-days: 14
