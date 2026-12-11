@@ -49,6 +49,7 @@ local rlgl = try_require("rlgl")
 local rcamera = try_require("rcamera")
 local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
+local core = try_require("selene.core") or {}
 
 ------------------------------------------------------------------------
 -- 2) Tabela unificada `selene`
@@ -68,6 +69,7 @@ local selene = {
     rcamera = rcamera,
     android = android,
     vfs = vfs,
+    core = core,
 }
 
 -- Ordem de precedência: o primeiro nome encontrado vence.
