@@ -3309,8 +3309,8 @@ static int SeleneFileRead(
 
     if (top <= 1)
     {
-        lua_pushnil(L);
-        return 1;
+        lua_pushliteral(L, "*l");
+        top = 2;
     }
 
     int results = 0;
@@ -4522,10 +4522,7 @@ static int SeleneIOClose(lua_State *L)
     if (explicit_file)
         lua_pushvalue(L, 1);
     else
-    {
-        lua_pushlightuserdata(L, &selene_io_output_key);
-        lua_rawget(L, LUA_REGISTRYINDEX);
-    }
+        lua_pushlightuserdata(L, &selene_io_output_key), lua_rawget(L, LUA_REGISTRYINDEX);
 
     SeleneVFSFile *file = SeleneTestFile(L, -1);
     if (file == NULL)
@@ -4538,15 +4535,33 @@ static int SeleneIOClose(lua_State *L)
 
     if (was_open)
     {
-        lua_pushlightuserdata(L, &selene_io_output_key);
-        lua_rawget(L, LUA_REGISTRYINDEX);
-        int is_default_output = lua_rawequal(L, -1, 1);
-        lua_pop(L, 1);
+        int is_default_output = !explicit_file;
+        if (explicit_file)
+        {
+            lua_pushlightuserdata(L, &selene_io_output_key);
+            lua_rawget(L, LUA_REGISTRYINDEX);
+            is_default_output = lua_rawequal(L, -1, 1);
+            lua_pop(L, 1);
+        }
         if (is_default_output)
         {
             lua_pushlightuserdata(L, &selene_io_output_key);
             lua_pushnil(L);
             lua_rawset(L, LUA_REGISTRYINDEX);
+        }
+
+        if (explicit_file)
+        {
+            lua_pushlightuserdata(L, &selene_io_input_key);
+            lua_rawget(L, LUA_REGISTRYINDEX);
+            int is_default_input = lua_rawequal(L, -1, 1);
+            lua_pop(L, 1);
+            if (is_default_input)
+            {
+                lua_pushlightuserdata(L, &selene_io_input_key);
+                lua_pushnil(L);
+                lua_rawset(L, LUA_REGISTRYINDEX);
+            }
         }
     }
 
