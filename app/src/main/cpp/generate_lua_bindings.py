@@ -215,7 +215,7 @@ def lua_string(
         .replace("\\", "\\\\")
         .replace('"', '\\"')
         .replace("\r", "\\r")
-        .replace("\n", "\\n")
+        .replace("\n", "\n")
     )
 
     return f'"{value}"'
@@ -3951,7 +3951,7 @@ def c_escape(
             continue
 
         escaped.append(
-            f'"{line}\\n"'
+            f'"{line}\n"'
         )
 
     return "\n".join(
@@ -5152,21 +5152,21 @@ def generate_core_lua_binding(parser: Path) -> None:
         fail("rlparser did not find any public declarations in core.h.")
 
     lua = (
-        "-- AUTO-GENERATED FILE. Do not edit manually.\\n"
-        "-- Parsed by rlparser from core.h and its quoted includes.\\n"
-        'local ffi = require("ffi")\\n\\n'
-        "ffi.cdef[[\\n" + declarations.strip() + "\\n]]\\n\\n"
-        "local C = ffi.C\\n"
-        "local M = {}\\n"
-        "setmetatable(M, {\\n"
-        "    __index = function(_, name)\\n"
-        "        local ok, value = pcall(function() return C[name] end)\\n"
-        "        if ok then return value end\\n"
-        "        return nil\\n"
-        "    end,\\n"
-        "    __newindex = function() error('selene.core is read-only', 2) end,\\n"
-        "})\\n"
-        "return M\\n"
+        "-- AUTO-GENERATED FILE. Do not edit manually.\n"
+        "-- Parsed by rlparser from core.h and its quoted includes.\n"
+        'local ffi = require("ffi")\n\n'
+        "ffi.cdef[[\n" + declarations.strip() + "\n]]\n\n"
+        "local C = ffi.C\n"
+        "local M = {}\n"
+        "setmetatable(M, {\n"
+        "    __index = function(_, name)\n"
+        "        local ok, value = pcall(function() return C[name] end)\n"
+        "        if ok then return value end\n"
+        "        return nil\n"
+        "    end,\n"
+        "    __newindex = function() error('selene.core is read-only', 2) end,\n"
+        "})\n"
+        "return M\n"
     )
     write_text(CORE_LUA, lua)
     print(
@@ -6382,7 +6382,7 @@ def generate_selene_header(
     )
 
     output.append(
-        "        \"\\n\\tno embedded Selene module '%s'\","
+        "        \"\n\\tno embedded Selene module '%s'\","
     )
 
     output.append(
