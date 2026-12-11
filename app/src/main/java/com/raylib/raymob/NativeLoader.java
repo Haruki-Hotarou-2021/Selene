@@ -66,6 +66,12 @@ public class NativeLoader extends NativeActivity {
         displayManager = new DisplayManager(this);
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        SeleneSafBridge.nativeOnAppStart();
+    }
+
     // Re-publish the bridge whenever Android recreates/resumes the activity.
     @Override
     protected void onResume() {
@@ -73,6 +79,19 @@ public class NativeLoader extends NativeActivity {
         if (seleneSafBridge != null) {
             SeleneSafBridge.nativeSetBridge(seleneSafBridge);
         }
+        SeleneSafBridge.nativeOnAppResume();
+    }
+
+    @Override
+    protected void onPause() {
+        SeleneSafBridge.nativeOnAppPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        SeleneSafBridge.nativeOnAppStop();
+        super.onStop();
     }
 
     // Handling loss and regain of application focus
