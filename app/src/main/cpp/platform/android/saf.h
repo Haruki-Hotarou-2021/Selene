@@ -50,4 +50,10 @@ const char *SeleneAndroidGetCacheDir(void);
 const char *SeleneAndroidGetAppStoragePath(void);
 const char *SeleneAndroidGetLocalizedString(const char *name);
 
+
+/* Android application paths used by the PhysicsFS adapter. */
+const char *SeleneAndroidGetInternalDataPath(void);
+const char *SeleneAndroidGetExternalDataPath(void);
+const char *SeleneAndroidGetPackageCodePath(void);
+
 #endif
