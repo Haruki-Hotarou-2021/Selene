@@ -98,13 +98,21 @@ android {
 
     }
 
-    // One APK per ABI plus a universal APK containing all ABIs.
+    // build.py passes the requested ABI set through -PseleneAbis.
+    // Without the property, preserve the complete multi-ABI APK build.
+    def requestedAbis = (project.findProperty('seleneAbis') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64')
+            .toString().split(',').collect { it.trim() }.findAll { it }
+    def supportedAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
+    def invalidAbis = requestedAbis - supportedAbis
+    if (!invalidAbis.isEmpty()) {
+        throw new GradleException("Unsupported Selene ABI(s): ${invalidAbis}")
+    }
     splits {
         abi {
             enable true
             reset()
-            include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-            universalApk true
+            include(*requestedAbis)
+            universalApk requestedAbis.size() == supportedAbis.size()
         }
     }
 
