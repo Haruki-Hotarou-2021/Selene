@@ -193,7 +193,7 @@ const char *SeleneVFSGetUserStoragePath(void) { return SelenePlatformVFSGetUserS
 const char *SeleneVFSGetDefaultIOStorageName(void) { return SelenePlatformVFSGetDefaultIOStorageName(); }
 unsigned char *SeleneVFSLoadFileData(const char *p, int *n) { return SelenePlatformVFSLoadFileData(p,n); }
 int SeleneVFSSaveFileData(const char *p,const void *d,int n) { return SelenePlatformVFSSaveFileData(p,d,n); }
-int SeleneVFSFileExists(const char *p) { char resolved[4096]; return SeleneVFSResolvePath(p,resolved,sizeof(resolved)) || SelenePlatformVFSFileExists(p); }
+int SeleneVFSFileExists(const char *p) { return p != NULL && SelenePlatformVFSFileExists(p); }
 int SeleneVFSIsDirectory(const char *p) { return SelenePlatformVFSIsDirectory(p); }
 int SeleneVFSMakeDirectory(const char *p) { return SelenePlatformVFSMakeDirectory(p); }
 int SeleneVFSDeleteFile(const char *p) { return SelenePlatformVFSDeleteFile(p); }
