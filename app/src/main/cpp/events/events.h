@@ -8,12 +8,7 @@ extern "C" {
 #endif
 
 typedef unsigned long long SeleneEventListenerId;
-typedef void (*SeleneEventCallback)(
-    const char *event_name,
-    const void *payload,
-    size_t payload_size,
-    void *user_data
-);
+typedef void (*SeleneEventCallback)(const char *event_name, const void *payload, size_t payload_size, void *user_data);
 
 /* Event dispatch is synchronous and must be called from the Core thread. */
 int SeleneEventsInitialize(void);
