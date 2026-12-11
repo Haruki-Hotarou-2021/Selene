@@ -5,6 +5,13 @@ local ffi = require("ffi")
 ffi.cdef[[
     int SeleneAndroidSetScreenOrientation(int);
     int SeleneSafMountCount(void);
+    void SeleneAndroidSensorsInitialize(void);
+    void SeleneAndroidSensorEnable(int sensor);
+    void SeleneAndroidSensorDisable(int sensor);
+    bool SeleneAndroidSensorIsAvailable(int sensor);
+    Vector3 SeleneAndroidGetAccelerometerAxis(void);
+    Vector3 SeleneAndroidGetGyroscopeAxis(void);
+
     int SeleneAndroidGetScreenOrientation(void);
     int SeleneAndroidShowSoftKeyboard(void);
     int SeleneAndroidHideSoftKeyboard(void);
@@ -40,6 +47,9 @@ M.ORIENTATION_USER_LANDSCAPE = 13
 M.ORIENTATION_USER_PORTRAIT = 14
 M.ORIENTATION_FULL_USER = 15
 
+M.SENSOR_ACCELEROMETER = 0
+M.SENSOR_GYROSCOPE = 1
+
 function M.isAvailable()
     local ok = pcall(function() return ffi.C.SeleneAndroidGetScreenOrientation() end)
     return ok
@@ -49,6 +59,22 @@ function M.getSafMountCount()
     local ok, count = pcall(function() return ffi.C.SeleneSafMountCount() end)
     return ok and tonumber(count) or 0
 end
+
+function M.initializeSensors() ffi.C.SeleneAndroidSensorsInitialize() end
+function M.enableSensor(sensor) ffi.C.SeleneAndroidSensorEnable(sensor) end
+function M.disableSensor(sensor) ffi.C.SeleneAndroidSensorDisable(sensor) end
+function M.isSensorAvailable(sensor) return ffi.C.SeleneAndroidSensorIsAvailable(sensor) end
+local function vector3(value)
+    return { x = tonumber(value.x), y = tonumber(value.y), z = tonumber(value.z) }
+end
+function M.getAccelerometer() return vector3(ffi.C.SeleneAndroidGetAccelerometerAxis()) end
+function M.getGyroscope() return vector3(ffi.C.SeleneAndroidGetGyroscopeAxis()) end
+M.initialize_sensors = M.initializeSensors
+M.enable_sensor = M.enableSensor
+M.disable_sensor = M.disableSensor
+M.is_sensor_available = M.isSensorAvailable
+M.get_accelerometer = M.getAccelerometer
+M.get_gyroscope = M.getGyroscope
 
 local orientations = {
     portrait=0, portrait_reversed=1, reverse_portrait=1, portrait_reverse=1,
