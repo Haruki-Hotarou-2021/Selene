@@ -4400,18 +4400,27 @@ static int SeleneOSRename(
  * Lua standard IO stream selection and convenience functions
  * ============================================================ */
 
+static SeleneVFSFile *SeleneTestFile(lua_State *L, int index)
+{
+    if (!lua_isuserdata(L, index) || !lua_getmetatable(L, index))
+        return NULL;
+    luaL_getmetatable(L, SELENE_VFS_FILE_METATABLE);
+    int matches = lua_rawequal(L, -1, -2);
+    lua_pop(L, 2);
+    return matches ? (SeleneVFSFile *)lua_touserdata(L, index) : NULL;
+}
+
 static SeleneVFSFile *SeleneGetDefaultIOFile(lua_State *L, void *key)
 {
     lua_pushlightuserdata(L, key);
     lua_rawget(L, LUA_REGISTRYINDEX);
-    SeleneVFSFile *file = (SeleneVFSFile *)luaL_testudata(
-        L, -1, SELENE_VFS_FILE_METATABLE);
+    SeleneVFSFile *file = SeleneTestFile(L, -1);
     if (file == NULL || !file->open)
     {
         lua_pop(L, 1);
         return NULL;
     }
-    return file;
+    return file; /* The selected userdata remains on the Lua stack. */
 }
 
 static int SeleneIOSelect(lua_State *L, void *key, const char *mode)
@@ -4420,32 +4429,30 @@ static int SeleneIOSelect(lua_State *L, void *key, const char *mode)
     {
         lua_pushlightuserdata(L, key);
         lua_rawget(L, LUA_REGISTRYINDEX);
-        if (lua_isnil(L, -1))
+        SeleneVFSFile *current = SeleneTestFile(L, -1);
+        if (current == NULL || !current->open)
             return luaL_error(L, "no default IO file selected; call io.input(filename) or io.output(filename) first");
-        SeleneVFSFile *file = (SeleneVFSFile *)luaL_checkudata(
-            L, -1, SELENE_VFS_FILE_METATABLE);
-        if (!file->open)
-            return luaL_error(L, "default IO file is closed");
         return 1;
     }
 
-    if (lua_isstring(L, 1))
+    if (lua_type(L, 1) == LUA_TSTRING)
     {
         lua_pushcfunction(L, SeleneIOOpen);
         lua_pushvalue(L, 1);
         lua_pushstring(L, mode);
-        lua_call(L, 2, 1);
-        if (lua_isnil(L, -1))
+        lua_call(L, 2, LUA_MULTRET);
+        if (lua_isnil(L, -2))
         {
-            lua_insert(L, -2);
+            lua_remove(L, 1);
             return 2;
         }
         lua_replace(L, 1);
         lua_settop(L, 1);
     }
 
-    SeleneVFSFile *file = (SeleneVFSFile *)luaL_checkudata(
-        L, 1, SELENE_VFS_FILE_METATABLE);
+    SeleneVFSFile *file = SeleneTestFile(L, 1);
+    if (file == NULL)
+        return luaL_argerror(L, 1, "expected a Selene VFS file or filename");
     if (!file->open)
         return luaL_error(L, "attempt to select a closed Selene VFS file");
 
@@ -4468,30 +4475,30 @@ static int SeleneIOOutput(lua_State *L)
 
 static int SeleneIORead(lua_State *L)
 {
-    SeleneVFSFile *file = SeleneGetDefaultIOFile(L, &selene_io_input_key);
-    if (file == NULL)
+    int nargs = lua_gettop(L);
+    if (SeleneGetDefaultIOFile(L, &selene_io_input_key) == NULL)
         return luaL_error(L, "no default input file; call io.input(filename) first");
+
     lua_pushcfunction(L, SeleneFileRead);
-    lua_pushvalue(L, -2);
-    lua_remove(L, -3);
-    for (int i = 1; i <= lua_gettop(L) - 1; ++i) { /* arguments are appended below */ }
-    /* Preserve the original read formats while injecting the selected handle. */
-    int nargs = lua_gettop(L) - 1;
+    lua_pushlightuserdata(L, &selene_io_input_key);
+    lua_rawget(L, LUA_REGISTRYINDEX);
     for (int i = 1; i <= nargs; ++i) lua_pushvalue(L, i);
+    for (int i = 0; i < nargs + 1; ++i) lua_remove(L, 1);
     lua_call(L, nargs + 1, LUA_MULTRET);
     return lua_gettop(L);
 }
 
 static int SeleneIOWrite(lua_State *L)
 {
-    SeleneVFSFile *file = SeleneGetDefaultIOFile(L, &selene_io_output_key);
-    if (file == NULL)
-        return luaL_error(L, "no default output file; call io.output(filename) first");
     int nargs = lua_gettop(L);
+    if (SeleneGetDefaultIOFile(L, &selene_io_output_key) == NULL)
+        return luaL_error(L, "no default output file; call io.output(filename) first");
+
     lua_pushcfunction(L, SeleneFileWrite);
     lua_pushlightuserdata(L, &selene_io_output_key);
     lua_rawget(L, LUA_REGISTRYINDEX);
     for (int i = 1; i <= nargs; ++i) lua_pushvalue(L, i);
+    for (int i = 0; i < nargs + 1; ++i) lua_remove(L, 1);
     lua_call(L, nargs + 1, 1);
     return 1;
 }
@@ -4500,7 +4507,8 @@ static int SeleneIOFlush(lua_State *L)
 {
     lua_pushlightuserdata(L, &selene_io_output_key);
     lua_rawget(L, LUA_REGISTRYINDEX);
-    if (lua_isnil(L, -1))
+    SeleneVFSFile *file = SeleneTestFile(L, -1);
+    if (file == NULL || !file->open)
         return luaL_error(L, "no default output file; call io.output(filename) first");
     lua_pushcfunction(L, SeleneFileFlush);
     lua_insert(L, -2);
@@ -4510,53 +4518,49 @@ static int SeleneIOFlush(lua_State *L)
 
 static int SeleneIOClose(lua_State *L)
 {
-    if (lua_gettop(L) == 0)
+    int explicit_file = lua_gettop(L) > 0;
+    if (explicit_file)
+        lua_pushvalue(L, 1);
+    else
     {
         lua_pushlightuserdata(L, &selene_io_output_key);
         lua_rawget(L, LUA_REGISTRYINDEX);
-        if (lua_isnil(L, -1))
-            return luaL_error(L, "no default output file to close");
     }
-    else
-        lua_pushvalue(L, 1);
 
-    SeleneVFSFile *file = (SeleneVFSFile *)luaL_checkudata(
-        L, -1, SELENE_VFS_FILE_METATABLE);
-    int is_default_output = 0;
-    lua_pushlightuserdata(L, &selene_io_output_key);
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    is_default_output = lua_rawequal(L, -1, -2);
-    lua_pop(L, 1);
+    SeleneVFSFile *file = SeleneTestFile(L, -1);
+    if (file == NULL)
+        return luaL_error(L, "io.close expects a Selene VFS file");
+    int was_open = file->open;
 
     lua_pushcfunction(L, SeleneFileClose);
     lua_insert(L, -2);
     lua_call(L, 1, LUA_MULTRET);
 
-    if (is_default_output)
+    if (was_open)
     {
         lua_pushlightuserdata(L, &selene_io_output_key);
-        lua_pushnil(L);
-        lua_rawset(L, LUA_REGISTRYINDEX);
+        lua_rawget(L, LUA_REGISTRYINDEX);
+        int is_default_output = lua_rawequal(L, -1, 1);
+        lua_pop(L, 1);
+        if (is_default_output)
+        {
+            lua_pushlightuserdata(L, &selene_io_output_key);
+            lua_pushnil(L);
+            lua_rawset(L, LUA_REGISTRYINDEX);
+        }
     }
-    (void)file;
+
+    if (explicit_file) lua_remove(L, 1);
     return lua_gettop(L);
 }
 
 static int SeleneIOType(lua_State *L)
 {
-    if (!lua_isuserdata(L, 1))
-    {
-        lua_pushnil(L);
-        return 1;
-    }
-    SeleneVFSFile *file = (SeleneVFSFile *)luaL_testudata(
-        L, 1, SELENE_VFS_FILE_METATABLE);
+    SeleneVFSFile *file = SeleneTestFile(L, 1);
     if (file == NULL)
-    {
         lua_pushnil(L);
-        return 1;
-    }
-    lua_pushstring(L, file->open ? "file" : "closed file");
+    else
+        lua_pushstring(L, file->open ? "file" : "closed file");
     return 1;
 }
 
