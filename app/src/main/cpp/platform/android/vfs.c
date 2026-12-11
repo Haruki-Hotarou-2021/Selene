@@ -18,6 +18,7 @@ static char s_last_opened_saf_alias[256];
 
 static int saf_path(const char *p,char *alias,size_t cap,const char **relative);
 static int saf_resolve_document_path(const char *path,char *alias,size_t alias_cap,char *relative,size_t relative_cap);
+static int saf_resolve_document_target(const char *path,char *alias,size_t alias_cap,char *relative,size_t relative_cap);
 
 
 /*
@@ -74,8 +75,9 @@ static int saf_flush(SeleneAndroidVFSFile *f)
 void *SelenePlatformVFSOpenFile(const char *p,const char *m)
 {
     if(!p||!m||!m[0])return NULL;
-    char alias[256];const char *rel=NULL;
-    if(!saf_path(p,alias,sizeof(alias),&rel)){ PHYSFS_File *native=RaymobVFSOpenFile(p,m); if(!native)return NULL; SeleneAndroidVFSFile *wrapped=calloc(1,sizeof(*wrapped)); if(!wrapped){RaymobVFSFileClose(native);return NULL;} wrapped->native=native; return wrapped; }
+    char alias[256], resolved[4096];
+    if(!saf_resolve_document_target(p,alias,sizeof(alias),resolved,sizeof(resolved))){ PHYSFS_File *native=RaymobVFSOpenFile(p,m); if(!native)return NULL; SeleneAndroidVFSFile *wrapped=calloc(1,sizeof(*wrapped)); if(!wrapped){RaymobVFSFileClose(native);return NULL;} wrapped->native=native; return wrapped; }
+    const char *rel=resolved;
     if(!*rel||strchr(m,'+'))return NULL;
     SeleneAndroidVFSFile *f=calloc(1,sizeof(*f));if(!f)return NULL;
     f->saf=1;snprintf(f->alias,sizeof(f->alias),"%s",alias);
@@ -142,12 +144,12 @@ const char *SelenePlatformVFSGetDefaultSAFAlias(void) { return s_default_saf_ali
 int SelenePlatformVFSSetUserStoragePath(const char *p) { return RaymobSetUserStoragePath(p)?1:0; }
 const char *SelenePlatformVFSGetUserStoragePath(void) { return RaymobGetUserStoragePath(); }
 const char *SelenePlatformVFSGetDefaultIOStorageName(void) { return RaymobGetDefaultIOStorageName(); }
-unsigned char *SelenePlatformVFSLoadFileData(const char *p,int *n) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafLoadFileData(a,r,n):RaymobVFSLoadFileData(p,n); }
-int SelenePlatformVFSSaveFileData(const char *p,const void *d,int n) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafSaveFileData(a,r,d,n):(RaymobVFSSaveFileData(p,d,n)?1:0); }
-int SelenePlatformVFSFileExists(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafFileExists(a,r):(RaymobVFSFileExists(p)?1:0); }
-int SelenePlatformVFSIsDirectory(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafIsDirectory(a,r):(RaymobVFSIsDirectory(p)?1:0); }
-int SelenePlatformVFSMakeDirectory(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafMakeDirectory(a,r):(RaymobVFSMakeDirectory(p)?1:0); }
-int SelenePlatformVFSDeleteFile(const char *p) { char a[256];const char*r=NULL;return saf_path(p,a,sizeof(a),&r)?SeleneSafDeleteFile(a,r):(RaymobVFSDeleteFile(p)?1:0); }
+unsigned char *SelenePlatformVFSLoadFileData(const char *p,int *n) { char a[256],r[4096];return saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r))?SeleneSafLoadFileData(a,r,n):RaymobVFSLoadFileData(p,n); }
+int SelenePlatformVFSSaveFileData(const char *p,const void *d,int n) { char a[256],r[4096];return saf_resolve_document_target(p,a,sizeof(a),r,sizeof(r))?SeleneSafSaveFileData(a,r,d,n):(RaymobVFSSaveFileData(p,d,n)?1:0); }
+int SelenePlatformVFSFileExists(const char *p) { char a[256],r[4096];return saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r))?SeleneSafFileExists(a,r):(RaymobVFSFileExists(p)?1:0); }
+int SelenePlatformVFSIsDirectory(const char *p) { char a[256],r[4096];return saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r))?SeleneSafIsDirectory(a,r):(RaymobVFSIsDirectory(p)?1:0); }
+int SelenePlatformVFSMakeDirectory(const char *p) { char a[256],r[4096];return saf_resolve_document_target(p,a,sizeof(a),r,sizeof(r))?SeleneSafMakeDirectory(a,r):(RaymobVFSMakeDirectory(p)?1:0); }
+int SelenePlatformVFSDeleteFile(const char *p) { char a[256],r[4096];return saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r))?SeleneSafDeleteFile(a,r):(RaymobVFSDeleteFile(p)?1:0); }
 const char *SelenePlatformVFSGetRealDir(const char *p) { return RaymobVFSGetRealDir(p); }
 int SelenePlatformVFSRenameFile(const char *a,const char *b) {
  char aa[256],ba[256];const char *ar=NULL,*br=NULL;
@@ -165,8 +167,8 @@ int SelenePlatformVFSMoveFile(const char *a,const char *b) {
  if(!saf_copy_between(a,b))return 0; return saf_delete_path(a);
 }
 int SelenePlatformVFSGetFileLength(const char *p) {
- char a[256];const char*r=NULL;
- if(saf_path(p,a,sizeof(a),&r)){int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);int ok=d!=NULL;free(d);return ok&&n>=0?n:-1;}
+ char a[256],r[4096];
+ if(saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r))){int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);int ok=d!=NULL;free(d);return ok&&n>=0?n:-1;}
  return RaymobVFSGetFileLength(p);
 }
 long SelenePlatformVFSGetFileModTime(const char *p) {
@@ -175,8 +177,8 @@ long SelenePlatformVFSGetFileModTime(const char *p) {
  return RaymobVFSGetFileModTime(p);
 }
 int64_t SelenePlatformVFSGetFileSize(const char *p) {
- char a[256];const char*r=NULL;
- if(saf_path(p,a,sizeof(a),&r)){int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);int ok=d!=NULL;free(d);return ok&&n>=0?(int64_t)n:-1;}
+ char a[256],r[4096];
+ if(saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r))){int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);int ok=d!=NULL;free(d);return ok&&n>=0?(int64_t)n:-1;}
  return (int64_t)RaymobVFSGetFileSize(p);
 }
 static int saf_resolve_document_path(const char *path,char *alias,size_t alias_cap,char *relative,size_t relative_cap)
@@ -199,6 +201,26 @@ static int saf_resolve_document_path(const char *path,char *alias,size_t alias_c
     int k=snprintf(relative,relative_cap,"%s",clean);
     if(k<0||(size_t)k>=relative_cap||!SeleneSafFileExists(s_default_saf_alias,relative))return 0;
     snprintf(alias,alias_cap,"%s",s_default_saf_alias);return 1;
+}
+static int saf_resolve_document_target(const char *path,char *alias,size_t alias_cap,char *relative,size_t relative_cap)
+{
+    const char *rel=NULL;
+    if(saf_path(path,alias,alias_cap,&rel)) {
+        int k=snprintf(relative,relative_cap,"%s",rel?rel:"");
+        return k>0&&(size_t)k<relative_cap;
+    }
+    if(!path||!s_default_saf_alias[0]||
+       !strncmp(path,"internal:",9)||!strncmp(path,"external:",9)||
+       !strncmp(path,"user:",5)||!strncmp(path,"assets:",7))return 0;
+    const char *clean=path;while(*clean=='/')++clean;
+    int k;
+    if(s_saf_game_root_dir[0])
+        k=snprintf(relative,relative_cap,"%s/%s",s_saf_game_root_dir,clean);
+    else
+        k=snprintf(relative,relative_cap,"%s",clean);
+    if(k<0||(size_t)k>=relative_cap)return 0;
+    snprintf(alias,alias_cap,"%s",s_default_saf_alias);
+    return 1;
 }
 int SelenePlatformVFSFileTextFindIndex(const char *p,const char *needle) {
     char a[256],r[4096];
