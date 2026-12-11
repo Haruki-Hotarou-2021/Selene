@@ -168,7 +168,11 @@ int SelenePlatformVFSGetFileLength(const char *p) {
  if(saf_path(p,a,sizeof(a),&r)){int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);int ok=d!=NULL;free(d);return ok&&n>=0?n:-1;}
  return RaymobVFSGetFileLength(p);
 }
-long SelenePlatformVFSGetFileModTime(const char *p) { return RaymobVFSGetFileModTime(p); }
+long SelenePlatformVFSGetFileModTime(const char *p) {
+ char a[256],r[4096];
+ if(saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r)))return SeleneSafGetFileModTime(a,r);
+ return RaymobVFSGetFileModTime(p);
+}
 int64_t SelenePlatformVFSGetFileSize(const char *p) {
  char a[256];const char*r=NULL;
  if(saf_path(p,a,sizeof(a),&r)){int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);int ok=d!=NULL;free(d);return ok&&n>=0?(int64_t)n:-1;}

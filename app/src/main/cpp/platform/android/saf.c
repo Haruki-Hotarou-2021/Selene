@@ -33,6 +33,14 @@ const char *SeleneSafMountAlias(int i){static char out[256];int a;JNIEnv*e=env_g
 const char *SeleneSafMountURI(const char*alias){static char out[4096];int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return NULL;jmethodID m=method(e,"mountUri","(Ljava/lang/String;)Ljava/lang/String;");jstring x=js(e,alias),s=m?(jstring)(*e)->CallObjectMethod(e,g_bridge,m,x):NULL;const char*t=s?(*e)->GetStringUTFChars(e,s,NULL):NULL;if(t){snprintf(out,sizeof(out),"%s",t);(*e)->ReleaseStringUTFChars(e,s,t);}else out[0]=0;if(x)(*e)->DeleteLocalRef(e,x);if(s)(*e)->DeleteLocalRef(e,s);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);env_end(a);return out[0]?out:NULL;}
 int SeleneSafIsAlias(const char*a){return call_bool("isAlias","(Ljava/lang/String;)Z",a,NULL);}
 int SeleneSafIsDirectory(const char*a,const char*p){return call_bool("isDirectory","(Ljava/lang/String;Ljava/lang/String;)Z",a,p);}
+long SeleneSafGetFileModTime(const char*a,const char*p){
+ int at;JNIEnv*e=env_get(&at);if(!e||!g_bridge)return -1;
+ jmethodID m=method(e,"lastModified","(Ljava/lang/String;Ljava/lang/String;)J");
+ jstring x=js(e,a),y=js(e,p);jlong v=m?(*e)->CallLongMethod(e,g_bridge,m,x,y):-1;
+ if(x)(*e)->DeleteLocalRef(e,x);if(y)(*e)->DeleteLocalRef(e,y);
+ if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);v=-1;}
+ env_end(at);return (long)v;
+}
 int SeleneSafUnmount(const char*a){return call_bool("unmount","(Ljava/lang/String;)Z",a,NULL);}
 int SeleneSafFileExists(const char*a,const char*p){return call_bool("fileExists","(Ljava/lang/String;Ljava/lang/String;)Z",a,p);}
 int SeleneSafMakeDirectory(const char*a,const char*p){return call_bool("makeDirectory","(Ljava/lang/String;Ljava/lang/String;)Z",a,p);}
