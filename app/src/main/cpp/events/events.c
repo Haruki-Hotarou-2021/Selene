@@ -39,7 +39,6 @@ int SeleneEventsInitialize(void)
 {
     if (s_initialized) return 1;
     s_listeners = NULL;
-    s_next_listener_id = 1;
     s_initialized = 1;
     return 1;
 }
@@ -55,7 +54,6 @@ void SeleneEventsShutdown(void)
         listener = next;
     }
     s_listeners = NULL;
-    s_next_listener_id = 1;
     s_initialized = 0;
 }
 
