@@ -103,3 +103,57 @@ int SeleneAndroidVibrate(unsigned long long milliseconds, float intensity, int u
     env_end(attached);
     return result == JNI_TRUE;
 }
+
+/* Display operations are routed through the Selene-owned Java bridge. */
+static int SeleneAndroidCallDisplay(const char *name, const char *signature,
+                                    int value, int has_value, int returns_int)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return -1;
+    }
+
+    jmethodID call = method(env, name, signature);
+    jint result = -1;
+    if (call != NULL) {
+        if (returns_int) result = (*env)->CallIntMethod(env, g_bridge, call);
+        else if (has_value) (*env)->CallVoidMethod(env, g_bridge, call, (jint)value);
+        else (*env)->CallVoidMethod(env, g_bridge, call);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        result = -1;
+    }
+    env_end(attached);
+    return result;
+}
+
+int SeleneAndroidKeepScreenOn(int enabled)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+    jmethodID call = method(env, "keepScreenOn", "(Z)V");
+    if (call != NULL) (*env)->CallVoidMethod(env, g_bridge, call,
+        enabled ? JNI_TRUE : JNI_FALSE);
+    int ok = call != NULL && !(*env)->ExceptionCheck(env);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    env_end(attached);
+    return ok;
+}
+
+int SeleneAndroidGetScreenOrientation(void)
+{
+    return SeleneAndroidCallDisplay("getScreenOrientation", "()I", 0, 0, 1);
+}
+
+int SeleneAndroidSetScreenOrientation(int orientation)
+{
+    return SeleneAndroidCallDisplay("setScreenOrientation", "(I)V",
+                                    orientation, 1, 0) == -1 ? 0 : 1;
+}
