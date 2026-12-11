@@ -4821,7 +4821,7 @@ int main(int argc, char *argv[])
 
     /* Passo 13 */
     CHECKPOINT("Passo 13: Encerrando execução");
-    SeleneVFSShutdown();
+    SeleneCoreShutdown();
 
     return exit_code;
 }
