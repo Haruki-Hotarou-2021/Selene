@@ -2,7 +2,6 @@
 add_library(raymoblib STATIC
     vfs.c
     saf.c
-    lifecycle.c
 )
 
 # Include headers directory for android_native_app_glue.c
