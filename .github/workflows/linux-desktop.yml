@@ -39,7 +39,6 @@ jobs:
         run: |
           mkdir -p dist/linux
           cp build/linux/selene dist/linux/
-          if [ -d assets ]; then cp -a assets dist/linux/; fi
           if [ -d app/src/main/assets ]; then cp -a app/src/main/assets dist/linux/assets; fi
 
       - name: Upload Linux build
