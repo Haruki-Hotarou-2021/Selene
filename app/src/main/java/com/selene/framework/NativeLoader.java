@@ -1,5 +1,5 @@
 /*
- *  raymob License (MIT)
+ *  Selene Framework License (MIT)
  *
  *  Copyright (c) 2023-2024 Le Juez Victor
  *
@@ -50,7 +50,7 @@ public class NativeLoader extends NativeActivity {
          * Otherwise Lua can become interactive while the native SAF bridge
          * is still unset, making OpenFolder() fail immediately.
          */
-        System.loadLibrary("raymob");
+        System.loadLibrary("selene");
         SeleneSafBridge.nativeSetBridge(seleneSafBridge);
 
         super.onCreate(savedInstanceState);
