@@ -116,16 +116,26 @@ int SelenePlatformVFSFileClose(void*v){SeleneAndroidVFSFile*f=v;if(!f)return 1;i
 int SelenePlatformVFSInitialize(void) { return RaymobInitVFS() ? 1 : 0; }
 void SelenePlatformVFSShutdown(void) { RaymobShutdownVFS(); }
 int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s) {
- char alias[256];const char *rel=NULL;
+ char alias[256],relative[4096];const char *rel=NULL;
  if(saf_path(p,alias,sizeof(alias),&rel)){
    if(!rel||strstr(rel,"../")||!strcmp(rel,"..")||rel[0]=='/')return 0;
    int k=snprintf(o,n,"%s:/%s",alias,rel);if(k<0||(size_t)k>=n)return 0;if(s)*s=2;return 1;
+ }
+ if(saf_resolve_document_path(p,alias,sizeof(alias),relative,sizeof(relative))){
+   int k=snprintf(o,n,"%s:/%s",alias,relative);if(k<0||(size_t)k>=n)return 0;
+   if(s)*s=(int)SELENE_VFS_STORAGE_USER;return 1;
  }
  RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL;int ok=RaymobResolveVFSPathEx(p,o,n,&x)?1:0;if(ok&&s)*s=(int)x;return ok;
 }
 int SelenePlatformVFSResolveStoragePath(int s,const char *r,char *o,size_t n) {
  if(!r||!o||!n)return 0;
- if(s==2&&s_default_saf_alias[0]){int k=snprintf(o,n,"%s:/%s",s_default_saf_alias,r);return k>=0&&(size_t)k<n;}
+ if(s==2&&s_default_saf_alias[0]){
+   char rooted[4096];int k;
+   if(s_saf_game_root_dir[0])k=snprintf(rooted,sizeof(rooted),"%s/%s",s_saf_game_root_dir,r);
+   else k=snprintf(rooted,sizeof(rooted),"%s",r);
+   if(k<0||(size_t)k>=sizeof(rooted))return 0;
+   k=snprintf(o,n,"%s:/%s",s_default_saf_alias,rooted);return k>=0&&(size_t)k<n;
+ }
  char p[4096];const char *name=RaymobGetVFSStorageName((RaymobVFSStorage)s);if(!name)return 0;
  int k=snprintf(p,sizeof(p),"%s:%s",name,r);if(k<0||(size_t)k>=sizeof(p))return 0;RaymobVFSStorage x;return RaymobResolveVFSPathEx(p,o,n,&x)?1:0;
 }
