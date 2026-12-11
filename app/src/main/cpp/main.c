@@ -648,6 +648,29 @@ static int SeleneResolveReadPath(
     }
 
     /*
+     * The No Game picker passes the mount alias itself to the native loader.
+     * Treat that token as the selected folder's entry point (main.lua), not
+     * as a child path named after the folder. Without this case the resolver
+     * searched for "<mount>/<alias>" and reported a false not-found.
+     */
+    {
+        int mounts = SeleneVFSGetSafMountCount();
+        for (int i = 0; i < mounts; ++i)
+        {
+            const char *mounted = SeleneVFSGetSafMountAlias(i);
+            if (mounted != NULL && strcmp(filename, mounted) == 0)
+            {
+                if (SeleneVFSSafFileExists(mounted, "main.lua"))
+                {
+                    SeleneSetSafReadPath(out, mounted, "main.lua");
+                    return 2;
+                }
+                break;
+            }
+        }
+    }
+
+    /*
      * 1) Explicit SAF alias: Alias:path or Alias/path
      */
     {
