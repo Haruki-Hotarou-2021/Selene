@@ -7172,13 +7172,6 @@ def main() -> None:
             f"  {RAYLIB_HEADER}"
         )
 
-    if not RAYMOB_HEADER.exists():
-
-        fail(
-            "RayMob header not found:\n"
-            f"  {RAYMOB_HEADER}"
-        )
-
     if not RLPARSER_SOURCE.exists():
 
         fail(
@@ -7255,17 +7248,25 @@ def main() -> None:
     print()
 
     # ========================================================
-    # RayMob
-    # ========================================================
-
-    generate_raymob(
-        parser,
-        raylib_version
-    )
+    # Legacy RayMob API (optional during migration).
+    # The checked-in Lua/FFI bridge remains available until its public API
+    # is migrated, but the native deps/raymob implementation is no longer
+    # required to generate or compile Selene.
+    if RAYMOB_HEADER.exists():
+        generate_raymob(
+            parser,
+            raylib_version
+        )
+    else:
+        if not RAYMOB_LUA.exists() or not RAYMOB_H.exists():
+            fail(
+                "Legacy RayMob Lua bindings are missing. "
+                "Migrate the Lua API before removing deps/api/raymob."
+            )
+        print("Skipping legacy RayMob generation (native source removed).")
 
     print()
 
-    # ========================================================
     # Selene
     # ========================================================
 
@@ -7285,10 +7286,6 @@ def main() -> None:
 
     print(
         f"  Raylib:    {RAYLIB_JSON}"
-    )
-
-    print(
-        f"  RayMob:    {RAYMOB_JSON}"
     )
 
     print()
