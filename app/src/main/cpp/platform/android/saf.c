@@ -450,3 +450,21 @@ const char *SeleneAndroidGetLocalizedString(const char *name)
     return SeleneAndroidGetBridgeString("getLocalizedString",
         "(Ljava/lang/String;)Ljava/lang/String;", name);
 }
+
+
+/* Paths needed by the Android PhysicsFS adapter, obtained through Selene's
+ * bridge instead of android_app/NativeActivity internals. */
+const char *SeleneAndroidGetInternalDataPath(void)
+{
+    return SeleneAndroidGetBridgeString("getInternalDataPath", "()Ljava/lang/String;", NULL);
+}
+
+const char *SeleneAndroidGetExternalDataPath(void)
+{
+    return SeleneAndroidGetBridgeString("getExternalDataPath", "()Ljava/lang/String;", NULL);
+}
+
+const char *SeleneAndroidGetPackageCodePath(void)
+{
+    return SeleneAndroidGetBridgeString("getPackageCodePath", "()Ljava/lang/String;", NULL);
+}
