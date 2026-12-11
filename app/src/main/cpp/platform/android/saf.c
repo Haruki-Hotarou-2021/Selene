@@ -157,3 +157,73 @@ int SeleneAndroidSetScreenOrientation(int orientation)
     return SeleneAndroidCallDisplay("setScreenOrientation", "(I)V",
                                     orientation, 1, 0) == 0 ? 1 : 0;
 }
+
+/* Soft keyboard services exposed by the Selene-owned Android bridge. */
+static int SeleneAndroidSoftKeyInt(const char *name, const char *signature,
+                                   int return_char)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+    jmethodID call = method(env, name, signature);
+    jint value = 0;
+    if (call != NULL) {
+        value = return_char
+            ? (jint)(*env)->CallCharMethod(env, g_bridge, call)
+            : (*env)->CallIntMethod(env, g_bridge, call);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        value = 0;
+    }
+    env_end(attached);
+    return (int)value;
+}
+
+static int SeleneAndroidSoftKeyVoid(const char *name, const char *signature,
+                                    jobject argument)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+    jmethodID call = method(env, name, signature);
+    if (call != NULL) {
+        if (argument != NULL) (*env)->CallVoidMethod(env, g_bridge, call, argument);
+        else (*env)->CallVoidMethod(env, g_bridge, call);
+    }
+    int ok = call != NULL && !(*env)->ExceptionCheck(env);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    env_end(attached);
+    return ok;
+}
+
+int SeleneAndroidShowSoftKeyboard(void)
+{
+    return SeleneAndroidSoftKeyVoid("showSoftKeyboard", "()V", NULL);
+}
+int SeleneAndroidHideSoftKeyboard(void)
+{
+    return SeleneAndroidSoftKeyVoid("hideSoftKeyboard", "()V", NULL);
+}
+int SeleneAndroidGetLastSoftKeyCode(void)
+{
+    return SeleneAndroidSoftKeyInt("getLastSoftKeyCode", "()I", 0);
+}
+int SeleneAndroidGetLastSoftKeyLabel(void)
+{
+    return SeleneAndroidSoftKeyInt("getLastSoftKeyLabel", "()C", 1);
+}
+int SeleneAndroidGetLastSoftKeyUnicode(void)
+{
+    return SeleneAndroidSoftKeyInt("getLastSoftKeyUnicode", "()I", 0);
+}
+int SeleneAndroidClearLastSoftKey(void)
+{
+    return SeleneAndroidSoftKeyVoid("clearLastSoftKey", "()V", NULL);
+}
