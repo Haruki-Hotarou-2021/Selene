@@ -341,4 +341,34 @@ public final class SeleneSafBridge {
         }
     }
 
+    
+    /** Native VFS bootstrap paths, exposed without NativeActivity/RayMob access. */
+    public String getInternalDataPath() {
+        try {
+            java.io.File dir = activity.getFilesDir();
+            return dir != null ? dir.getAbsolutePath() : "";
+        } catch (Exception e) {
+            android.util.Log.e("SeleneAndroid", "Cannot resolve internal data path", e);
+            return "";
+        }
+    }
+
+    public String getExternalDataPath() {
+        try {
+            java.io.File dir = activity.getExternalFilesDir(null);
+            return dir != null ? dir.getAbsolutePath() : "";
+        } catch (Exception e) {
+            android.util.Log.w("SeleneAndroid", "Cannot resolve external data path", e);
+            return "";
+        }
+    }
+
+    public String getPackageCodePath() {
+        try {
+            return activity.getPackageCodePath();
+        } catch (Exception e) {
+            android.util.Log.e("SeleneAndroid", "Cannot resolve APK path", e);
+            return "";
+        }
+    }
 }
