@@ -1,7 +1,7 @@
 --[[
   selene/init.lua — bootstrap (sem FFI nos jogos)
 
-  1) Carrega os bindings (raylib, raymath, rlgl, rcamera, raymob)
+  1) Carrega os bindings (raylib, raymath, rlgl, rcamera)
   2) Unifica todas as funções/constantes em `selene`
   3) Cria os aliases `sel` e `rl`
   4) Expõe tudo globalmente (sem sobrescrever globais existentes)
@@ -9,7 +9,7 @@
   6) Se main.lua realmente não existir, mostra a tela "No Game"
 
   As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`,
-  `raymob`) são sempre read-only.  As tabelas `selene`, `sel` e `rl`
+  são sempre read-only.  As tabelas `selene`, `sel` e `rl`
   são graváveis por padrão e podem ser protegidas em runtime com
   `selene.set_readonly(...)`.
 ]]
@@ -47,7 +47,6 @@ local raylib = try_require("raylib") or {}
 local raymath = try_require("raymath")
 local rlgl = try_require("rlgl")
 local rcamera = try_require("rcamera")
-local raymob = try_require("raymob") or {}
 local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 
@@ -59,7 +58,6 @@ local modules = { raylib }
 if raymath then modules[#modules + 1] = raymath end
 if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
-modules[#modules + 1] = raymob
 modules[#modules + 1] = android
 modules[#modules + 1] = vfs
 
@@ -68,7 +66,7 @@ local selene = {
     raymath = raymath,
     rlgl = rlgl,
     rcamera = rcamera,
-    raymob = raymob,
+    android = android,
     vfs = vfs,
 }
 
@@ -179,7 +177,7 @@ rawset(selene, "poll_events", poll_events)
 -----------------------------------------------------------------------
 
 --[[
-  `raylib`, `raymath`, `rlgl`, `rcamera` e `raymob` continuam sempre
+  `raylib`, `raymath`, `rlgl` e `rcamera` continuam sempre
   read-only (metatables geradas pelos bindings).
 
   Já `selene`, `sel` e `rl` são graváveis por padrão.  O jogo pode
