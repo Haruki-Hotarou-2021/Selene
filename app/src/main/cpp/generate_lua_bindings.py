@@ -5134,10 +5134,10 @@ def generate_core_lua_binding(parser: Path) -> None:
     )
     write_text(CORE_FLAT_HEADER, expanded)
 
-    # An empty specifier tells rlparser to collect every function declaration;
-    # the Core API deliberately does not depend on Raylib's RLAPI macro.
+    # Give rlparser an explicit API marker. The marker exists only in the
+    # temporary flattened header and does not leak into public headers.
     data = sanitize_api_data(
-        run_rlparser(parser, CORE_FLAT_HEADER, CORE_JSON, "")
+        run_rlparser(parser, CORE_FLAT_HEADER, CORE_JSON, "SELENE_API")
     )
     (
         declarations,
