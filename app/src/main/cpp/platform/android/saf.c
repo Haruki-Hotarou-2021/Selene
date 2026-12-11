@@ -395,3 +395,58 @@ const char *SeleneAndroidConsumeNotificationReply(void)
 {
     return SeleneAndroidCallString("consumeNotificationReply");
 }
+
+
+/* App paths and localization used by the Selene Android helper adapter. */
+static const char *SeleneAndroidGetBridgeString(const char *name,
+                                               const char *signature,
+                                               const char *argument)
+{
+    static char result[4096];
+    result[0] = '\0';
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return result;
+    }
+
+    jmethodID call = method(env, name, signature);
+    jstring arg = argument != NULL ? js(env, argument) : NULL;
+    jstring value = NULL;
+    if (call != NULL) {
+        value = (jstring)(argument != NULL
+            ? (*env)->CallObjectMethod(env, g_bridge, call, arg)
+            : (*env)->CallObjectMethod(env, g_bridge, call));
+    }
+
+    const char *utf = value != NULL ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    if (utf != NULL) {
+        snprintf(result, sizeof(result), "%s", utf);
+        (*env)->ReleaseStringUTFChars(env, value, utf);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        result[0] = '\0';
+    }
+    if (arg != NULL) (*env)->DeleteLocalRef(env, arg);
+    if (value != NULL) (*env)->DeleteLocalRef(env, value);
+    env_end(attached);
+    return result;
+}
+
+const char *SeleneAndroidGetCacheDir(void)
+{
+    return SeleneAndroidGetBridgeString("getCacheDirPath", "()Ljava/lang/String;", NULL);
+}
+
+const char *SeleneAndroidGetAppStoragePath(void)
+{
+    return SeleneAndroidGetBridgeString("getAppStoragePath", "()Ljava/lang/String;", NULL);
+}
+
+const char *SeleneAndroidGetLocalizedString(const char *name)
+{
+    return SeleneAndroidGetBridgeString("getLocalizedString",
+        "(Ljava/lang/String;)Ljava/lang/String;", name);
+}
