@@ -2,7 +2,7 @@
  * Selene Android sensor adapter.
  *
  * This implementation uses the Android NDK sensor APIs directly and does
- * not depend on RayMob's native-app or JNI helpers.
+ * not depend on legacy native-app or JNI helpers.
  */
 
 #include <android/looper.h>
@@ -79,10 +79,10 @@ static int SeleneSensorEventCallback(int fd, int events, void *data)
 }
 
 /*
- * Legacy RayMob-compatible public API.
+ * Selene Android sensor API.
  * The Sensor enum values are kept stable: accelerometer=0, gyroscope=1.
  */
-void InitSensorManager(void)
+void SeleneAndroidSensorsInitialize(void)
 {
     if (g_sensors.initialized) return;
 
@@ -153,7 +153,7 @@ void InitSensorManager(void)
     g_sensors.initialized = true;
 }
 
-void EnableSensor(int sensor)
+void SeleneAndroidSensorEnable(int sensor)
 {
     if (!SeleneSensorIndex(sensor) || !g_sensors.initialized ||
         g_sensors.queue == NULL) {
@@ -186,7 +186,7 @@ void EnableSensor(int sensor)
     }
 }
 
-void DisableSensor(int sensor)
+void SeleneAndroidSensorDisable(int sensor)
 {
     if (!SeleneSensorIndex(sensor) || !g_sensors.initialized ||
         g_sensors.queue == NULL) {
@@ -208,18 +208,18 @@ void DisableSensor(int sensor)
     }
 }
 
-bool IsSensorAvailable(int sensor)
+bool SeleneAndroidSensorIsAvailable(int sensor)
 {
     return SeleneSensorIndex(sensor) && g_sensors.initialized &&
         g_sensors.sensors[sensor] != NULL;
 }
 
-Vector3 GetAccelerotmerAxis(void)
+Vector3 SeleneAndroidGetAccelerometerAxis(void)
 {
     return g_sensors.inputs.accelerometer;
 }
 
-Vector3 GetGyroscopeAxis(void)
+Vector3 SeleneAndroidGetGyroscopeAxis(void)
 {
     return g_sensors.inputs.gyroscope;
 }
