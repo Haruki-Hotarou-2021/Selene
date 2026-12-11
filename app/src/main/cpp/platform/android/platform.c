@@ -1,12 +1,15 @@
 #include "../platform.h"
 
-#include "raymob.h"
 #include "physfs.h"
 #include "raylib.h"
 
 #include <android/log.h>
 #include <stdio.h>
 #include <stdarg.h>
+
+/* Lifecycle hooks are implemented by the Selene Android adapter. */
+extern void RaymobLifecycleSetHandlers(void (*pause_fn)(void), void (*resume_fn)(void), void (*resize_fn)(int, int), void (*focus_fn)(int));
+extern void RaymobInstallLifecycleHooks(void);
 
 /* -------------------------------------------------------------------------
  * Platform logging
