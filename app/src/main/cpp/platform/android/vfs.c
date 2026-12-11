@@ -130,12 +130,12 @@ int SelenePlatformVFSResolveStoragePath(int s,const char *r,char *o,size_t n) {
 const char *SelenePlatformVFSGetStorageName(int s) { return RaymobGetVFSStorageName((RaymobVFSStorage)s); }
 void SelenePlatformVFSSetDefaultIOStorage(int s) { RaymobSetDefaultIOStorage((RaymobVFSStorage)s); }
 int SelenePlatformVFSGetDefaultIOStorage(void) { return (int)RaymobGetDefaultIOStorage(); }
-void SelenePlatformVFSSetGameRoot(int s,const char *d) { RaymobSetGameRoot((RaymobVFSStorage)s,d); }
-void SelenePlatformVFSSetGameRootSAF(const char *a,const char *d) { snprintf(s_saf_game_root_alias,sizeof(s_saf_game_root_alias),"%s",a?a:""); snprintf(s_saf_game_root_dir,sizeof(s_saf_game_root_dir),"%s",d?d:""); }
-void SelenePlatformVFSClearGameRoot(void) { RaymobClearGameRoot(); }
-int SelenePlatformVFSHasGameRoot(void) { return RaymobHasGameRoot()?1:0; }
-int SelenePlatformVFSGetGameRootStorage(int *s) { RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL; int ok=RaymobGetGameRootStorage(&x)?1:0; if(ok&&s)*s=(int)x; return ok; }
-const char *SelenePlatformVFSGetGameRootDir(void) { return RaymobGetGameRootDir(); }
+void SelenePlatformVFSSetGameRoot(int s,const char *d) { s_saf_game_root_alias[0]=0; s_saf_game_root_dir[0]=0; RaymobSetGameRoot((RaymobVFSStorage)s,d); }
+void SelenePlatformVFSSetGameRootSAF(const char *a,const char *d) { RaymobClearGameRoot(); snprintf(s_saf_game_root_alias,sizeof(s_saf_game_root_alias),"%s",a?a:""); snprintf(s_saf_game_root_dir,sizeof(s_saf_game_root_dir),"%s",d?d:""); }
+void SelenePlatformVFSClearGameRoot(void) { s_saf_game_root_alias[0]=0; s_saf_game_root_dir[0]=0; RaymobClearGameRoot(); }
+int SelenePlatformVFSHasGameRoot(void) { return s_saf_game_root_alias[0]?1:(RaymobHasGameRoot()?1:0); }
+int SelenePlatformVFSGetGameRootStorage(int *s) { if(s_saf_game_root_alias[0]){if(s)*s=(int)SELENE_VFS_STORAGE_USER;return 1;} RaymobVFSStorage x=RAYMOB_VFS_STORAGE_INTERNAL; int ok=RaymobGetGameRootStorage(&x)?1:0; if(ok&&s)*s=(int)x; return ok; }
+const char *SelenePlatformVFSGetGameRootDir(void) { return s_saf_game_root_alias[0]?s_saf_game_root_dir:RaymobGetGameRootDir(); }
 const char *SelenePlatformVFSGetGameRootSAFAlias(void) { return s_saf_game_root_alias; }
 void SelenePlatformVFSSetDefaultSAFAlias(const char *a) { snprintf(s_default_saf_alias,sizeof(s_default_saf_alias),"%s",a?a:""); }
 const char *SelenePlatformVFSGetDefaultSAFAlias(void) { return s_default_saf_alias[0]?s_default_saf_alias:NULL; }
