@@ -78,7 +78,7 @@ int SeleneVFSResolvePathEx(const char *p,char *o,size_t n,SeleneVFSStorage *stor
     if(s_core_game_root_valid&&s_core_game_root_saf[0]) {
         char rooted[4096],qualified[4352]; int k;
         if(SeleneVFSJoinPath(s_core_game_root_dir,p,rooted,sizeof(rooted))) {
-            k=snprintf(qualified,sizeof(qualified),"%s:%s",s_core_game_root_saf,rooted);
+            k=snprintf(qualified,sizeof(qualified),"%s:/%s",s_core_game_root_saf,rooted);
             int found_storage=SELENE_VFS_STORAGE_USER;
             if(k>=0&&(size_t)k<sizeof(qualified)&&SelenePlatformVFSResolvePathEx(qualified,o,n,&found_storage)) {
                 if(storage)*storage=(SeleneVFSStorage)found_storage;

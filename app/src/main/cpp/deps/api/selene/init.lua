@@ -407,10 +407,13 @@ local function is_missing_main(err)
 end
 
 local function load_main(alias)
-    -- When a folder was explicitly selected, bypass global storage
-    -- discovery and address its root entry point through its SAF alias.
+    -- The native dofile resolver accepts a mounted SAF alias as a
+    -- folder-selection token and maps it to that mount's main.lua.
+    -- Do not append ":main.lua": aliases are not URI schemes, and that
+    -- form is parsed as a malformed virtual path (for example
+    -- "Launcher:main.lua").
     if type(alias) == "string" and alias ~= "" then
-        return pcall(dofile, alias .. ":main.lua")
+        return pcall(dofile, alias)
     end
     return pcall(dofile, "main.lua")
 end
