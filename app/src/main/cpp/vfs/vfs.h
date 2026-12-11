@@ -9,7 +9,7 @@ extern "C" {
  * Core-owned VFS API. Storage identifiers and paths are platform-neutral;
  * native handles and storage implementations remain behind platform/.
  */
-typedef enum SeleneVFSStorage {
+typedef enum {
     SELENE_VFS_STORAGE_INTERNAL = 0,
     SELENE_VFS_STORAGE_EXTERNAL = 1,
     SELENE_VFS_STORAGE_USER = 2,
