@@ -9,7 +9,7 @@
 #include "raylib-lua.h"
 #include "selene.h"
 #include "platform/platform.h"
-#include "vfs/vfs.h"
+#include "core.h"
 
 #include <dlfcn.h>
 
@@ -790,7 +790,7 @@ static int SeleneResolveReadPath(
      * 5) SAF mounts: default alias first, then every other mount.
      */
     {
-        SeleneVFSPump();
+        SeleneCorePump();
 
         const char *defaultAlias = SeleneVFSGetDefaultSAFAlias();
         const char *rootDir = SeleneVFSGetGameRootDir();
@@ -4721,13 +4721,13 @@ int main(int argc, char *argv[])
         SeleneLogError("CRASH NATIVO (C/C++)");
         SeleneLogError(g_crash_error_buffer);
         if (L != NULL) lua_close(L);
-        SeleneVFSShutdown();
+        SeleneCoreShutdown();
         return 1;
     }
 
     /* Passo 2 */
-    CHECKPOINT("Passo 2: Executando SeleneVFSInitialize()");
-    if (!SeleneVFSInitialize())
+    CHECKPOINT("Passo 2: Executando SeleneCoreInitialize()");
+    if (!SeleneCoreInitialize())
     {
         SeleneLogError("VFS initialization failed.");
         return 1;
