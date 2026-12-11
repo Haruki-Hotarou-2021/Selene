@@ -6398,7 +6398,7 @@ def generate_selene_header(
     )
 
     output.append(
-        "        \"\n\\tno embedded Selene module '%s'\","
+        "        \"\\n\\tno embedded Selene module '%s'\","
     )
 
     output.append(
