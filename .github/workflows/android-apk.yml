@@ -78,7 +78,7 @@ jobs:
       - name: Build release APKs
         run: |
           chmod +x ./gradlew
-          python3 build.py --variant release
+          python3 build.py --platform android --arch all --variant release
 
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
