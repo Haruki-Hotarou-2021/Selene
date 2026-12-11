@@ -65,9 +65,9 @@ static int SeleneSensorEventCallback(int fd, int events, void *data)
                 break;
 
             case ASENSOR_TYPE_GYROSCOPE:
-                g_sensors.inputs.gyroscope.x = event.vector.x;
-                g_sensors.inputs.gyroscope.y = event.vector.y;
-                g_sensors.inputs.gyroscope.z = event.vector.z;
+                g_sensors.inputs.gyroscope.x = event.gyro.x;
+                g_sensors.inputs.gyroscope.y = event.gyro.y;
+                g_sensors.inputs.gyroscope.z = event.gyro.z;
                 break;
 
             default:
