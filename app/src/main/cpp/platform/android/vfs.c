@@ -174,8 +174,56 @@ int64_t SelenePlatformVFSGetFileSize(const char *p) {
  if(saf_path(p,a,sizeof(a),&r)){int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);int ok=d!=NULL;free(d);return ok&&n>=0?(int64_t)n:-1;}
  return (int64_t)RaymobVFSGetFileSize(p);
 }
-int SelenePlatformVFSFileTextFindIndex(const char *p,const char *s) { return RaymobVFSFileTextFindIndex(p,s); }
-int SelenePlatformVFSFileTextReplace(const char *p,const char *s,const char *r) { return RaymobVFSFileTextReplace(p,s,r); }
+static int saf_resolve_document_path(const char *path,char *alias,size_t alias_cap,char *relative,size_t relative_cap)
+{
+    const char *rel=NULL;
+    if (saf_path(path,alias,alias_cap,&rel)) {
+        int k=snprintf(relative,relative_cap,"%s",rel?rel:"");
+        return k>=0&&(size_t)k<relative_cap;
+    }
+    if (!path || !s_default_saf_alias[0] ||
+        !strncmp(path,"internal:",9) || !strncmp(path,"external:",9) ||
+        !strncmp(path,"user:",5) || !strncmp(path,"assets:",7)) return 0;
+    const char *clean=path;while(*clean=='/')++clean;
+    if(s_saf_game_root_dir[0]) {
+        int k=snprintf(relative,relative_cap,"%s/%s",s_saf_game_root_dir,clean);
+        if(k>=0&&(size_t)k<relative_cap&&SeleneSafFileExists(s_default_saf_alias,relative)) {
+            snprintf(alias,alias_cap,"%s",s_default_saf_alias);return 1;
+        }
+    }
+    int k=snprintf(relative,relative_cap,"%s",clean);
+    if(k<0||(size_t)k>=relative_cap||!SeleneSafFileExists(s_default_saf_alias,relative))return 0;
+    snprintf(alias,alias_cap,"%s",s_default_saf_alias);return 1;
+}
+int SelenePlatformVFSFileTextFindIndex(const char *p,const char *needle) {
+    char a[256],r[4096];
+    if(!saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r)))return RaymobVFSFileTextFindIndex(p,needle);
+    if(!needle)return -1;
+    int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);if(!d||n<0){free(d);return -1;}
+    char*t=malloc((size_t)n+1);if(!t){free(d);return -1;}
+    if(n)memcpy(t,d,(size_t)n);t[n]=0;char*f=strstr(t,needle);int index=f?(int)(f-t):-1;
+    free(t);free(d);return index;
+}
+int SelenePlatformVFSFileTextReplace(const char *p,const char *needle,const char *replacement) {
+    char a[256],r[4096];
+    if(!saf_resolve_document_path(p,a,sizeof(a),r,sizeof(r)))return RaymobVFSFileTextReplace(p,needle,replacement);
+    if(!needle||!replacement||!needle[0])return 0;
+    int n=0;unsigned char*d=SeleneSafLoadFileData(a,r,&n);if(!d||n<0){free(d);return 0;}
+    char*t=malloc((size_t)n+1);if(!t){free(d);return 0;}if(n)memcpy(t,d,(size_t)n);t[n]=0;
+    size_t sl=strlen(needle),rl=strlen(replacement),count=0;
+    for(const char*q=t;(q=strstr(q,needle))!=NULL;q+=sl)count++;
+    if(!count){free(t);free(d);return 0;}
+    size_t new_size=(size_t)n;
+    if(rl>sl){size_t delta=rl-sl;if(count>(SIZE_MAX-new_size)/delta){free(t);free(d);return 0;}new_size+=count*delta;}
+    else new_size-=count*(sl-rl);
+    if(new_size>INT32_MAX){free(t);free(d);return 0;}
+    char*out=malloc(new_size+1);if(!out){free(t);free(d);return 0;}
+    const char*src=t;char*dst=out;
+    while(*src){const char*match=strstr(src,needle);if(!match){size_t left=strlen(src);memcpy(dst,src,left);dst+=left;break;}
+        size_t before=(size_t)(match-src);memcpy(dst,src,before);dst+=before;memcpy(dst,replacement,rl);dst+=rl;src=match+sl;}
+    *dst=0;int ok=SeleneSafSaveFileData(a,r,out,(int)new_size);
+    free(out);free(t);free(d);return ok?(int)count:0;
+}
 /* SAF listing uses the Selene-owned JNI bridge. Entries are returned as
  * document display names, matching the legacy RayMob SAF listing contract. */
 static char **saf_list_path(const char *path, int *count)
