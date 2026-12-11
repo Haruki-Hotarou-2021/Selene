@@ -1250,10 +1250,12 @@ static char **LoadTextLines(const char *buffer, int length, int *lineCount)
 
     printf("Number of text lines in buffer: %i\n", count);
 
-    // Allocate as many pointers as lines
-    char **lines = (char **)malloc(count*sizeof(char **));
+    // A final line without a trailing newline adds one more entry.
+    // Allocate the extra slot unconditionally so both forms are safe.
+    char **lines = (char **)calloc((size_t)count + 1, sizeof(char *));
 
     char *bufferPtr = (char *)buffer;
+    int actualLineCount = 0;
 
     for (int i = 0; (i < count) || (bufferPtr[0] != '\0'); i++)
     {
@@ -1267,14 +1269,22 @@ static char **LoadTextLines(const char *buffer, int length, int *lineCount)
         int j = 0;
         while (bufferPtr[index + j] != '\n' && bufferPtr[index + j] != '\0')
         {
+            if (j >= MAX_LINE_LENGTH - 1)
+            {
+                fprintf(stderr, "rlparser: input line exceeds MAX_LINE_LENGTH (%d).\\n", MAX_LINE_LENGTH);
+                for (int k = 0; k <= i; k++) free(lines[k]);
+                free(lines);
+                return NULL;
+            }
             lines[i][j] = bufferPtr[index + j];
             j++;
         }
 
         bufferPtr += (index + j + 1);
+        actualLineCount++;
     }
 
-    *lineCount = count;
+    *lineCount = actualLineCount;
     return lines;
 }
 
