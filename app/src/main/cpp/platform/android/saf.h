@@ -34,8 +34,6 @@ int SeleneAndroidGetLastSoftKeyLabel(void);
 int SeleneAndroidGetLastSoftKeyUnicode(void);
 int SeleneAndroidClearLastSoftKey(void);
 
-#endif
-
 /* Android notification services exposed by the shared Java bridge. */
 int SeleneAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground);
 int SeleneAndroidShowNotificationJson(const char *json);
@@ -45,3 +43,5 @@ int SeleneAndroidRequestNotificationPermission(void);
 int SeleneAndroidHasNotificationPermission(void);
 const char *SeleneAndroidConsumeNotificationAction(void);
 const char *SeleneAndroidConsumeNotificationReply(void);
+
+#endif
