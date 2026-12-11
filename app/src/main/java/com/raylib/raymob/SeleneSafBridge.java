@@ -247,4 +247,10 @@ public final class SeleneSafBridge {
   public int getLastSoftKeyUnicode(){return lastSoftKeyEvent==null?0:lastSoftKeyEvent.getUnicodeChar();}
   public void clearLastSoftKey(){lastSoftKeyEvent=null;}
 
+  /* Native lifecycle notifications consumed by Selene's platform adapter. */
+  public static native void nativeOnAppStart();
+  public static native void nativeOnAppResume();
+  public static native void nativeOnAppPause();
+  public static native void nativeOnAppStop();
+
 }
