@@ -5162,8 +5162,26 @@ def generate_core_lua_binding(parser: Path) -> None:
         functions,
     ) = build_ffi_declarations(data, "selene.core")
 
-    if not functions and not structs and not enums and not aliases and not callbacks:
-        fail("rlparser did not find any public declarations in core.h.")
+    parsed_functions = {item.get("name") for item in functions}
+    required_functions = {
+        "SeleneCoreInitialize",
+        "SeleneCoreShutdown",
+        "SeleneCorePump",
+        "SeleneEventsEmit",
+        "SeleneVFSInitialize",
+        "SeleneVFSOpenFile",
+    }
+    missing_functions = sorted(required_functions - parsed_functions)
+    if missing_functions:
+        fail(
+            "rlparser returned an incomplete Selene Core API; missing functions:\\n"
+            + "\\n".join(f"  - {name}" for name in missing_functions)
+        )
+
+    if not any(item.get("name") == "SeleneVFSStorage" for item in enums):
+        fail("rlparser did not return the SeleneVFSStorage enum.")
+    if not any(item.get("name") == "SeleneEventCallback" for item in callbacks):
+        fail("rlparser did not return the SeleneEventCallback type.")
 
     lua = (
         "-- AUTO-GENERATED FILE. Do not edit manually.\n"
