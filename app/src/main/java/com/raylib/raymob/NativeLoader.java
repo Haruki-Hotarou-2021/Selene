@@ -28,6 +28,8 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.view.KeyEvent;
 import android.os.Bundle;
+import android.content.res.Configuration;
+import android.view.View;
 import com.raylib.raymob.SafFolder;
 
 public class NativeLoader extends NativeActivity {
@@ -98,9 +100,28 @@ public class NativeLoader extends NativeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        SeleneSafBridge.nativeOnAppFocus(hasFocus);
+        dispatchNativeResize();
         if (BuildConfig.FEATURE_DISPLAY_IMMERSIVE && hasFocus) {
             displayManager.setImmersiveMode(); // If the app has focus, re-enable immersive mode
         }
+    }
+
+    private void dispatchNativeResize() {
+        if (getWindow() == null) return;
+        View decor = getWindow().getDecorView();
+        if (decor == null) return;
+        int width = decor.getWidth();
+        int height = decor.getHeight();
+        if (width > 0 && height > 0) {
+            SeleneSafBridge.nativeOnAppResize(width, height);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        dispatchNativeResize();
     }
 
     // Callback methods for managing the Android software keyboard
