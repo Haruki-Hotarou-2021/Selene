@@ -8,8 +8,8 @@
 #include <stdarg.h>
 
 /* Lifecycle hooks are implemented by the Selene Android adapter. */
-extern void RaymobLifecycleSetHandlers(void (*pause_fn)(void), void (*resume_fn)(void), void (*resize_fn)(int, int), void (*focus_fn)(int));
-extern void RaymobInstallLifecycleHooks(void);
+extern void SeleneAndroidLifecycleSetHandlers(void (*pause_fn)(void), void (*resume_fn)(void), void (*resize_fn)(int, int), void (*focus_fn)(int));
+extern void SeleneAndroidInstallLifecycleHooks(void);
 
 /* -------------------------------------------------------------------------
  * Platform logging
@@ -227,12 +227,12 @@ void SelenePlatformInitialize(lua_State *L)
         lua_setglobal(L, "__selene_platform");
     }
 
-    RaymobLifecycleSetHandlers(
+    SeleneAndroidLifecycleSetHandlers(
         SeleneLifePause,
         SeleneLifeResume,
         SeleneLifeResize,
         SeleneLifeFocus
     );
 
-    RaymobInstallLifecycleHooks();
+    SeleneAndroidInstallLifecycleHooks();
 }
