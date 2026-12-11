@@ -61,6 +61,7 @@ if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
 modules[#modules + 1] = android
 modules[#modules + 1] = vfs
+modules[#modules + 1] = core
 
 local selene = {
     raylib = raylib,
@@ -69,7 +70,6 @@ local selene = {
     rcamera = rcamera,
     android = android,
     vfs = vfs,
-    core = core,
 }
 
 -- Ordem de precedência: o primeiro nome encontrado vence.
