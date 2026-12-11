@@ -12,7 +12,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.4.1"
+GENERATOR_VERSION = "1.4.2"
 
 
 # ============================================================
@@ -4060,28 +4060,981 @@ def generate_module_header(
     )
 
 
-# ============================================================
-# Shared generator type registry
-# ============================================================
-
-KNOWN_STRUCTS: set[str] = set()
+KNOWN_STRUCTS: dict[str, list[dict]] = {}
+KNOWN_ALIASES: dict[str, str] = {}
 KNOWN_CALLBACKS: set[str] = set()
+
+
+def _norm_type(value: str | None) -> str:
+    return re.sub(r"\s+", " ", (value or "").strip())
+
+
+def _lua_ident(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_]", "_", value)
 
 
 def _register_structs(
     structs: list[dict] | None,
     aliases: list[dict] | None,
 ) -> None:
-    """Refresh the type registry used by generated wrapper helpers."""
-    KNOWN_STRUCTS.clear()
     for struct in structs or []:
         name = struct.get("name")
         if name:
-            KNOWN_STRUCTS.add(str(name))
+            KNOWN_STRUCTS[name] = struct.get("fields") or []
+
     for alias in aliases or []:
         name = alias.get("name")
-        if name:
-            KNOWN_STRUCTS.add(str(name))
+        base = alias.get("type")
+        if name and base:
+            KNOWN_ALIASES[name] = base
+
+    # Resolve aliases to the struct fields of their base type.
+    for name, base in list(KNOWN_ALIASES.items()):
+        if name in KNOWN_STRUCTS:
+            continue
+        seen = set()
+        resolved = base
+        while resolved in KNOWN_ALIASES and resolved not in seen:
+            seen.add(resolved)
+            resolved = KNOWN_ALIASES[resolved]
+        if resolved in KNOWN_STRUCTS:
+            KNOWN_STRUCTS[name] = KNOWN_STRUCTS[resolved]
+
+
+def _pointer_info(value: str) -> tuple[bool, str, int]:
+    """Return (is_const, base_type, pointer_depth)."""
+    text = _norm_type(value)
+    is_const = text.startswith("const ")
+    if is_const:
+        text = text[6:].strip()
+    depth = 0
+    while text.endswith("*"):
+        depth += 1
+        text = text[:-1].strip()
+    return is_const, text, depth
+
+
+def _struct_base(value: str) -> str | None:
+    is_const, base, depth = _pointer_info(value)
+    if depth == 0 and base in KNOWN_STRUCTS:
+        return base
+    return None
+
+
+def _collect_struct_closure(functions: list[dict]) -> set[str]:
+    needed: set[str] = set()
+
+    def add_type(value: str) -> None:
+        _, base, depth = _pointer_info(value)
+        if depth <= 1 and base in KNOWN_STRUCTS:
+            needed.add(base)
+
+    for fn in functions or []:
+        if not isinstance(fn, dict):
+            continue
+        add_type(fn.get("returnType") or "")
+        for param in fn.get("params") or []:
+            add_type(param.get("type") or "")
+
+    changed = True
+    while changed:
+        changed = False
+        for name in list(needed):
+            for field in KNOWN_STRUCTS.get(name, []):
+                field_type = _norm_type(field.get("type"))
+                array_match = re.match(
+                    r"^(.+?)\s*\[\s*(\d+)\s*\]$",
+                    field_type,
+                )
+                if array_match:
+                    element = _norm_type(array_match.group(1))
+                    if element in KNOWN_STRUCTS and element not in needed:
+                        needed.add(element)
+                        changed = True
+                    continue
+                _, base, depth = _pointer_info(field_type)
+                if depth <= 1 and base in KNOWN_STRUCTS and base not in needed:
+                    needed.add(base)
+                    changed = True
+
+    return needed
+
+
+# Primitive pointer types that get a dedicated int/float/... buffer
+# helper.  char/unsigned char/void are handled by specialized helpers.
+PRIMITIVE_POINTER_TYPES = {
+    "signed char": "signed char",
+    "short": "short",
+    "unsigned short": "unsigned short",
+    "int": "int",
+    "unsigned int": "unsigned int",
+    "long": "long",
+    "unsigned long": "unsigned long",
+    "long long": "long long",
+    "unsigned long long": "unsigned long long",
+    "float": "float",
+    "double": "double",
+    "size_t": "size_t",
+    "bool": "bool",
+    "int8_t": "int8_t",
+    "uint8_t": "uint8_t",
+    "int16_t": "int16_t",
+    "uint16_t": "uint16_t",
+    "int32_t": "int32_t",
+    "uint32_t": "uint32_t",
+    "int64_t": "int64_t",
+    "uint64_t": "uint64_t",
+    "PHYSFS_sint64": "long long",
+    "PHYSFS_uint64": "unsigned long long",
+}
+
+
+def _gen_struct_fill(fields: list[dict]) -> list[str]:
+    lines: list[str] = []
+    index = 0
+
+    for field in fields:
+        field_type = _norm_type(field.get("type"))
+        name = field.get("name")
+
+        if not name or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
+            continue
+
+        index += 1
+
+        if not field_type or "#" in field_type:
+            continue
+
+        array_match = re.match(
+            r"^(.+?)\s*\[\s*(\d+)\s*\]$",
+            field_type,
+        )
+
+        if array_match:
+            element = _norm_type(array_match.group(1))
+            size = int(array_match.group(2))
+
+            if element == "char":
+                lines.append(
+                    f"    if type(v.{name}) == 'string' then "
+                    f"ffi.copy(o.{name}, v.{name}, "
+                    f"math.min(#v.{name}, {size - 1})) end"
+                )
+            elif element in KNOWN_STRUCTS:
+                ident = _lua_ident(element)
+                lines.append(
+                    f"    do local a = v.{name}; "
+                    f"if type(a) == 'table' then "
+                    f"for i = 1, {size} do "
+                    f"if a[i] ~= nil then "
+                    f"o.{name}[i-1] = _sv_{ident}(a[i]) end "
+                    f"end end end"
+                )
+            else:
+                lines.append(
+                    f"    do local a = v.{name}; "
+                    f"if type(a) == 'table' then "
+                    f"for i = 1, {size} do "
+                    f"o.{name}[i-1] = a[i] or 0 end "
+                    f"end end"
+                )
+            continue
+
+        if "[" in field_type:
+            # Macro-sized array (e.g. RL_MAX_MATRIX_STACK_SIZE):
+            # cannot be filled generically.
+            continue
+
+        if field_type.endswith("*"):
+            lines.append(
+                f"    if _isc(v.{name}) then o.{name} = v.{name} end"
+            )
+            continue
+
+        base = _struct_base(field_type)
+
+        if base:
+            ident = _lua_ident(base)
+            lines.append(
+                f"    if v.{name} ~= nil then "
+                f"o.{name} = _sv_{ident}(v.{name}) end"
+            )
+            continue
+
+        default = "false" if field_type == "bool" else "0"
+        lines.append(
+            f"    o.{name} = _f(v, '{name}', {index}, {default})"
+        )
+
+    return lines
+
+
+def _gen_struct_copy(fields: list[dict]) -> list[str]:
+    lines: list[str] = []
+    index = 0
+
+    for field in fields:
+        field_type = _norm_type(field.get("type"))
+        name = field.get("name")
+
+        if not name or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
+            continue
+
+        index += 1
+
+        if not field_type or "#" in field_type:
+            continue
+
+        array_match = re.match(
+            r"^(.+?)\s*\[\s*(\d+)\s*\]$",
+            field_type,
+        )
+
+        if array_match:
+            element = _norm_type(array_match.group(1))
+            size = int(array_match.group(2))
+
+            if element == "char":
+                continue
+
+            if element in KNOWN_STRUCTS:
+                ident = _lua_ident(element)
+                lines.append(
+                    f"    if type(t.{name}) == 'table' then "
+                    f"for i = 1, {size} do "
+                    f"if t.{name}[i] ~= nil then "
+                    f"_cp_{ident}(q.{name}[i-1], t.{name}[i]) end "
+                    f"end end"
+                )
+            else:
+                lines.append(
+                    f"    if type(t.{name}) == 'table' then "
+                    f"for i = 1, {size} do "
+                    f"t.{name}[i] = q.{name}[i-1] end end"
+                )
+            continue
+
+        if "[" in field_type or field_type.endswith("*"):
+            continue
+
+        base = _struct_base(field_type)
+
+        if base:
+            ident = _lua_ident(base)
+            lines.append(
+                f"    if type(t.{name}) == 'table' then "
+                f"_cp_{ident}(q.{name}, t.{name}) end"
+            )
+            continue
+
+        lines.append(f"    t.{name} = q.{name}")
+        lines.append(
+            f"    if t[{index}] ~= nil then t[{index}] = q.{name} end"
+        )
+
+    return lines
+
+
+def _gen_struct_helpers(needed: set[str]) -> list[str]:
+    lines: list[str] = []
+    names = sorted(needed)
+
+    if not names:
+        return lines
+
+    lines.append(
+        "-- Struct conversion helpers "
+        "(table <-> cdata, by value and by pointer)"
+    )
+
+    for name in names:
+        ident = _lua_ident(name)
+        lines.append(
+            f"local _sv_{ident}, _sp_{ident}, "
+            f"_cp_{ident}, _sb_{ident}"
+        )
+
+    lines.append("")
+
+    for name in names:
+        ident = _lua_ident(name)
+        fields = KNOWN_STRUCTS.get(name, [])
+
+        lines.append(f"_sv_{ident} = function(v)")
+        lines.append("    if v == nil or _isc(v) then return v end")
+        lines.append("    if type(v) ~= 'table' then return v end")
+        lines.append(f"    local o = ffi.new('{name}')")
+        lines.extend(_gen_struct_fill(fields))
+        lines.append("    return o")
+        lines.append("end")
+        lines.append("")
+
+        lines.append(f"_sp_{ident} = function(v)")
+        lines.append("    if v == nil or _isc(v) then return v end")
+        lines.append("    if type(v) ~= 'table' then return v end")
+        lines.append("    if type(v[1]) == 'table' then")
+        lines.append("        local n = #v")
+        lines.append(f"        local o = ffi.new('{name}[?]', n)")
+        lines.append(
+            f"        for i = 1, n do o[i-1] = _sv_{ident}(v[i]) end"
+        )
+        lines.append("        return o")
+        lines.append("    end")
+        lines.append(f"    local o = ffi.new('{name}[1]')")
+        lines.append(f"    o[0] = _sv_{ident}(v)")
+        lines.append("    return o")
+        lines.append("end")
+        lines.append("")
+
+        lines.append(f"_cp_{ident} = function(q, t)")
+        lines.extend(_gen_struct_copy(fields))
+        lines.append("end")
+        lines.append("")
+
+        lines.append(f"_sb_{ident} = function(p, v)")
+        lines.append("    if p == nil or type(v) ~= 'table' then return end")
+        lines.append("    if type(v[1]) == 'table' then")
+        lines.append("        for i = 1, #v do")
+        lines.append(f"            _cp_{ident}(p[i-1], v[i])")
+        lines.append("        end")
+        lines.append("        return")
+        lines.append("    end")
+        lines.append(f"    _cp_{ident}(p[0], v)")
+        lines.append("end")
+        lines.append("")
+
+    return lines
+
+
+def _gen_primitive_helpers(types: set[str]) -> list[str]:
+    lines: list[str] = []
+
+    for ctype in sorted(types):
+        ident = _lua_ident(ctype)
+
+        lines.append(f"local function _p_{ident}(v, out)")
+        lines.append("    if v == nil then")
+        lines.append(f"        if out then return ffi.new('{ctype}[1]') end")
+        lines.append("        return nil")
+        lines.append("    end")
+        lines.append("    if _isc(v) then return v end")
+        lines.append("    if type(v) ~= 'table' then return v end")
+        lines.append("    local n = #v")
+        lines.append("    if n > 1 then")
+        lines.append(f"        local o = ffi.new('{ctype}[?]', n)")
+        lines.append("        for i = 1, n do o[i-1] = v[i] end")
+        lines.append("        return o")
+        lines.append("    end")
+        lines.append(f"    local o = ffi.new('{ctype}[1]')")
+        lines.append("    o[0] = v[1] or 0")
+        lines.append("    return o")
+        lines.append("end")
+        lines.append("")
+
+        lines.append(f"local function _b_{ident}(p, v)")
+        lines.append("    if p == nil or type(v) ~= 'table' then return end")
+        lines.append("    local n = #v")
+        lines.append("    if n > 1 then")
+        if ctype == "bool":
+            lines.append("        for i = 1, n do v[i] = p[i-1] end")
+        else:
+            lines.append(
+                "        for i = 1, n do v[i] = tonumber(p[i-1]) end"
+            )
+        lines.append("    else")
+        if ctype == "bool":
+            lines.append("        v[1] = p[0]")
+        else:
+            lines.append("        v[1] = tonumber(p[0])")
+        lines.append("    end")
+        lines.append("end")
+        lines.append("")
+
+    return lines
+
+
+def _gen_base_helpers() -> list[str]:
+    return [
+        "-- ========================================================",
+        "-- Automatic Lua <-> C conversion helpers",
+        "-- ========================================================",
+        "",
+        "local function _isc(v) return type(v) == 'cdata' end",
+        "",
+        "-- Keep Lua callback functions alive while C holds their",
+        "-- trampoline pointers.",
+        "local _cb_keep = {}",
+        "",
+        "local function _cb(ct, v)",
+        "    if type(v) == 'function' then",
+        "        local p = ffi.cast(ct, v)",
+        "        _cb_keep[#_cb_keep + 1] = v",
+        "        return p",
+        "    end",
+        "    return v",
+        "end",
+        "",
+        "local function _f(t, k, i, d)",
+        "    local v = t[k]",
+        "    if v == nil then v = t[i] end",
+        "    if v == nil then v = d end",
+        "    return v",
+        "end",
+        "",
+        "local function _cstr(p)",
+        "    if p == nil or p == ffi.NULL then return nil end",
+        "    if type(p) == 'string' then return p end",
+        "    return ffi.string(p)",
+        "end",
+        "",
+        "-- Writable char* buffer (string/number/cdata -> char[])",
+        "local function _pchar(v, hint)",
+        "    if _isc(v) then return v end",
+        "    local n = hint",
+        "    if type(n) ~= 'number' or n <= 0 then n = 256 end",
+        "    if type(v) == 'string' and #v + 1 > n then n = #v + 1 end",
+        "    if type(v) == 'number' and v > 0 then n = v end",
+        "    local o = ffi.new('char[?]', n)",
+        "    if type(v) == 'string' and #v > 0 then",
+        "        ffi.copy(o, v, #v)",
+        "    end",
+        "    return o",
+        "end",
+        "",
+        "-- char** input (Lua array of strings -> const char*[])",
+        "local function _pstrv(v)",
+        "    if v == nil or _isc(v) then return v end",
+        "    if type(v) ~= 'table' then return v end",
+        "    local n = #v",
+        "    local o = ffi.new('const char *[?]', n)",
+        "    for i = 1, n do o[i-1] = v[i] end",
+        "    return o",
+        "end",
+        "",
+        "-- unsigned char* / byte buffers (Lua string or number array)",
+        "local function _pbytes(v)",
+        "    if v == nil or _isc(v) then return v end",
+        "    if type(v) == 'string' then",
+        "        local o = ffi.new('unsigned char[?]', #v)",
+        "        if #v > 0 then ffi.copy(o, v, #v) end",
+        "        return o",
+        "    end",
+        "    if type(v) == 'table' then",
+        "        local n = #v",
+        "        local o = ffi.new('unsigned char[?]', n)",
+        "        for i = 1, n do o[i-1] = v[i] end",
+        "        return o",
+        "    end",
+        "    return v",
+        "end",
+        "",
+        "local function _bbytes(p, v)",
+        "    if p == nil or type(v) ~= 'table' then return end",
+        "    for i = 1, #v do v[i] = tonumber(p[i-1]) end",
+        "end",
+        "",
+        "-- void* input (Lua string or number array)",
+        "local function _pvoid(v)",
+        "    if v == nil or _isc(v) then return v end",
+        "    if type(v) == 'string' then",
+        "        local o = ffi.new('char[?]', #v + 1)",
+        "        if #v > 0 then ffi.copy(o, v, #v) end",
+        "        return o",
+        "    end",
+        "    if type(v) == 'table' then",
+        "        local n = #v",
+        "        local o = ffi.new('unsigned char[?]', n)",
+        "        for i = 1, n do o[i-1] = v[i] end",
+        "        return o",
+        "    end",
+        "    return v",
+        "end",
+        "",
+        "local function _bvoid(p, v)",
+        "    if p == nil or type(v) ~= 'table' then return end",
+        "    for i = 1, #v do v[i] = tonumber(p[i-1]) end",
+        "end",
+        "",
+        "-- Varargs: Lua numbers are passed as double by the FFI, but",
+        "-- printf-style formats such as %d expect int.  Parse the",
+        "-- format string and cast each argument to the right C type.",
+        "local function _varargs(fmt, ...)",
+        "    local n = select('#', ...)",
+        "    if n == 0 then return end",
+        "    if type(fmt) ~= 'string' then return ... end",
+        "    local args = {...}",
+        "    local out = {}",
+        "    local ai = 1",
+        "    local i = 1",
+        "    local len = #fmt",
+        "    while i <= len do",
+        "        if fmt:sub(i, i) == '%' then",
+        "            i = i + 1",
+        "            if fmt:sub(i, i) == '%' then",
+        "                i = i + 1",
+        "            else",
+        "                while i <= len do",
+        "                    local f = fmt:sub(i, i)",
+        "                    if f:match('[%-%+% #0-9%.%*]') then",
+        "                        i = i + 1",
+        "                    else",
+        "                        break",
+        "                    end",
+        "                end",
+        "                local lm = ''",
+        "                local lc = fmt:sub(i, i)",
+        "                if lc == 'h' or lc == 'l' then",
+        "                    lm = lc",
+        "                    i = i + 1",
+        "                    if fmt:sub(i, i) == lc then",
+        "                        lm = lm .. lc",
+        "                        i = i + 1",
+        "                    end",
+        "                elseif lc == 'z' or lc == 'j' or lc == 't'",
+        "                    or lc == 'L' then",
+        "                    lm = lc",
+        "                    i = i + 1",
+        "                end",
+        "                local spec = fmt:sub(i, i)",
+        "                i = i + 1",
+        "                local v = args[ai]",
+        "                ai = ai + 1",
+        "                if spec == 'd' or spec == 'i' or spec == 'o'",
+        "                    or spec == 'u' or spec == 'x'",
+        "                    or spec == 'X' or spec == 'c' then",
+        "                    if type(v) == 'number' then",
+        "                        if lm == 'll' then",
+        "                            v = ffi.new('long long', v)",
+        "                        elseif lm == 'l' then",
+        "                            v = ffi.new('long', v)",
+        "                        elseif lm == 'z' then",
+        "                            v = ffi.new('size_t', v)",
+        "                        elseif lm == 'h' then",
+        "                            v = ffi.new('short', v)",
+        "                        else",
+        "                            v = ffi.new('int', v)",
+        "                        end",
+        "                    end",
+        "                elseif spec == 'f' or spec == 'F'",
+        "                    or spec == 'e' or spec == 'E'",
+        "                    or spec == 'g' or spec == 'G'",
+        "                    or spec == 'a' or spec == 'A' then",
+        "                    if type(v) == 'number' then v = v + 0.0 end",
+        "                elseif spec == 's' then",
+        "                    if type(v) == 'number' then",
+        "                        v = tostring(v)",
+        "                    end",
+        "                end",
+        "                out[#out + 1] = v",
+        "            end",
+        "        else",
+        "            i = i + 1",
+        "        end",
+        "    end",
+        "    while ai <= n do",
+        "        out[#out + 1] = args[ai]",
+        "        ai = ai + 1",
+        "    end",
+        "    return unpack(out, 1, #out)",
+        "end",
+        "",
+    ]
+
+
+# Functions that must not use the generic wrapper.
+SPECIAL_WRAPPERS = {
+    "LoadFileText",
+    "LoadFileData",
+    "TextFormat",
+    "TraceLog",
+}
+
+# char* return values that are heap-allocated and can be freed
+# automatically after being converted to a Lua string.
+FREE_STRING_RETURNS = {
+    "EncodeDataBase64": "MemFree",
+    "LoadUTF8": "UnloadUTF8",
+    "GetTextBetween": "MemFree",
+    "TextReplace": "MemFree",
+    "TextReplaceBetween": "MemFree",
+    "TextInsert": "MemFree",
+    "TextJoin": "MemFree",
+    "TextToUpper": "MemFree",
+    "TextToLower": "MemFree",
+    "TextToPascal": "MemFree",
+    "TextToSnake": "MemFree",
+    "TextToCamel": "MemFree",
+}
+
+# 64-bit integer returns are boxed as cdata by LuaJIT; convert them to
+# plain Lua numbers so they behave like native Lua values.
+INT64_RETURN_TYPES = {
+    "long",
+    "unsigned long",
+    "long long",
+    "unsigned long long",
+    "int64_t",
+    "uint64_t",
+    "PHYSFS_sint64",
+    "PHYSFS_uint64",
+}
+
+# char** returns converted to a Lua array.  The value is the free
+# function (or None when the strings are static and must not be freed).
+STRING_LIST_RETURNS = {
+    "LoadTextLines": "UnloadTextLines",
+    "TextSplit": None,
+}
+
+
+def _size_hint(params: list[dict], index: int) -> str:
+    """Name of a following size/count parameter, or 'nil'."""
+    for j in range(index, len(params)):
+        param_type = _norm_type(params[j].get("type"))
+        if param_type in (
+            "size_t",
+            "int",
+            "unsigned int",
+            "long",
+            "unsigned long",
+        ):
+            return f"a{j + 1}"
+    return "nil"
+
+
+def _plan_param(
+    param_type: str,
+    arg_name: str,
+    index: int,
+    params: list[dict],
+) -> dict:
+    """Return pre/call/post fragments for one parameter."""
+    pre: list[str] = []
+    post: list[str] = []
+    is_const, base, depth = _pointer_info(param_type)
+
+    if depth == 0:
+        if base == "char":
+            pre.append(
+                f"    local _a{index} = "
+                f"(type({arg_name}) == 'string') and "
+                f"string.byte({arg_name}) or {arg_name}"
+            )
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+            }
+        if base in KNOWN_CALLBACKS:
+            pre.append(
+                f"    local _a{index} = _cb('{base}', {arg_name})"
+            )
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+            }
+        if base in KNOWN_STRUCTS:
+            ident = _lua_ident(base)
+            pre.append(
+                f"    local _a{index} = _sv_{ident}({arg_name})"
+            )
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+            }
+        return {"pre": pre, "call": None, "post": post}
+
+    if depth == 1:
+        if base == "char":
+            if is_const:
+                return {"pre": pre, "call": None, "post": post}
+            hint = _size_hint(params, index)
+            pre.append(
+                f"    local _a{index} = _pchar({arg_name}, {hint})"
+            )
+            pre.append(
+                f"    local _o{index} = "
+                f"(type({arg_name}) ~= 'cdata')"
+            )
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+                "char_out": f"_a{index}",
+                "char_flag": f"_o{index}",
+            }
+
+        if base == "void":
+            pre.append(
+                f"    local _a{index} = _pvoid({arg_name})"
+            )
+            if not is_const:
+                post.append(f"    _bvoid(_a{index}, {arg_name})")
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+            }
+
+        if base == "unsigned char":
+            pre.append(
+                f"    local _a{index} = _pbytes({arg_name})"
+            )
+            if not is_const:
+                post.append(f"    _bbytes(_a{index}, {arg_name})")
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+            }
+
+        if base in KNOWN_STRUCTS:
+            ident = _lua_ident(base)
+            pre.append(
+                f"    local _a{index} = _sp_{ident}({arg_name})"
+            )
+            if not is_const:
+                post.append(f"    _sb_{ident}(_a{index}, {arg_name})")
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+            }
+
+        if base in PRIMITIVE_POINTER_TYPES:
+            ctype = PRIMITIVE_POINTER_TYPES[base]
+            ident = _lua_ident(ctype)
+            out_flag = "" if is_const else ", true"
+            pre.append(
+                f"    local _a{index} = "
+                f"_p_{ident}({arg_name}{out_flag})"
+            )
+            if not is_const:
+                post.append(f"    _b_{ident}(_a{index}, {arg_name})")
+            return {
+                "pre": pre,
+                "call": f"_a{index}",
+                "post": post,
+            }
+
+        # Opaque pointer (PHYSFS_File*, JNIEnv*, struct android_app*, ...)
+        return {"pre": pre, "call": None, "post": post}
+
+    if depth == 2 and base == "char":
+        pre.append(
+            f"    local _a{index} = _pstrv({arg_name})"
+        )
+        return {"pre": pre, "call": f"_a{index}", "post": post}
+
+    # Pointer to pointer of structs (e.g. Rectangle **): pass through.
+    return {"pre": pre, "call": None, "post": post}
+
+
+def _find_count_buffer(params: list[dict], args: list[str]) -> str | None:
+    """Return the local buffer name used for the last int* count param."""
+    for index in range(len(params) - 1, -1, -1):
+        param = params[index]
+        param_type = _norm_type(param.get("type"))
+        is_const, base, depth = _pointer_info(param_type)
+        if depth != 1 or is_const:
+            continue
+        if base not in ("int", "unsigned int"):
+            continue
+        name = (param.get("name") or "").lower()
+        if "count" in name or "size" in name or "length" in name:
+            return f"_a{index + 1}"
+    return None
+
+
+def _gen_wrapper(module_name: str, fn: dict) -> list[str]:
+    name = fn.get("name")
+    if not name:
+        return []
+
+    params = fn.get("params") or []
+    return_type = _norm_type(fn.get("returnType"))
+
+    pre: list[str] = []
+    post: list[str] = []
+    call_args: list[str] = []
+    char_outs: list[tuple[str, str]] = []
+    has_varargs = False
+
+    for index, param in enumerate(params, 1):
+        param_type = _norm_type(param.get("type"))
+        arg_name = f"a{index}"
+
+        if param_type == "...":
+            has_varargs = True
+            continue
+
+        plan = _plan_param(param_type, arg_name, index, params)
+        pre.extend(plan["pre"])
+        post.extend(plan["post"])
+
+        if plan.get("char_out"):
+            char_outs.append(
+                (plan["char_out"], plan["char_flag"])
+            )
+
+        call_args.append(plan["call"] or arg_name)
+
+    if has_varargs:
+        call_args.append("...")
+
+    signature = ", ".join(
+        f"a{i}"
+        for i, param in enumerate(params, 1)
+        if _norm_type(param.get("type")) != "..."
+    )
+    if has_varargs:
+        signature = (signature + ", ...") if signature else "..."
+
+    call = f"ffi.C.{name}({', '.join(call_args)})"
+    lines: list[str] = []
+
+    lines.append(
+        f"rawset({module_name}, '{name}', function({signature})"
+    )
+    lines.extend(pre)
+
+    # char** return -> Lua array
+    if return_type == "char **" and name in STRING_LIST_RETURNS:
+        count_buffer = _find_count_buffer(params, call_args)
+        free_fn = STRING_LIST_RETURNS[name]
+
+        lines.append(f"    local _r = {call}")
+        lines.extend(post)
+        lines.append("    if _r == nil or _r == ffi.NULL then return nil end")
+        if count_buffer:
+            lines.append(
+                f"    local _n = tonumber({count_buffer}[0]) or 0"
+            )
+        else:
+            lines.append("    local _n = 0")
+        lines.append("    local _t = {}")
+        lines.append("    for i = 1, _n do")
+        lines.append("        local _s = _r[i-1]")
+        lines.append("        if _s ~= nil and _s ~= ffi.NULL then")
+        lines.append("            _t[i] = ffi.string(_s)")
+        lines.append("        end")
+        lines.append("    end")
+        if free_fn:
+            lines.append(f"    ffi.C.{free_fn}(_r, _n)")
+        lines.append("    return _t")
+        lines.append("end)")
+        lines.append("")
+        return lines
+
+    # String return
+    is_string_return = return_type in ("const char *", "char *")
+
+    if is_string_return:
+        if name in FREE_STRING_RETURNS:
+            free_fn = FREE_STRING_RETURNS[name]
+            lines.append(f"    local _p = {call}")
+            lines.extend(post)
+            lines.append(
+                "    if _p == nil or _p == ffi.NULL then return nil end"
+            )
+            lines.append("    local _s = ffi.string(_p)")
+            lines.append(f"    ffi.C.{free_fn}(_p)")
+            lines.append("    return _s")
+            lines.append("end)")
+            lines.append("")
+            return lines
+
+        expr = f"_cstr({call})"
+    elif return_type in INT64_RETURN_TYPES:
+        expr = f"tonumber({call})"
+    else:
+        expr = call
+
+    if return_type == "void":
+        lines.append(f"    {call}")
+        lines.extend(post)
+        if char_outs:
+            for value, flag in char_outs:
+                lines.append(
+                    f"    local _x_{value[1:]} = "
+                    f"{flag} and _cstr({value}) or nil"
+                )
+            returns = ", ".join(
+                f"_x_{value[1:]}" for value, _ in char_outs
+            )
+            lines.append(f"    return {returns}")
+        lines.append("end)")
+        lines.append("")
+        return lines
+
+    if char_outs:
+        lines.append(f"    local _r = {expr}")
+        lines.extend(post)
+        for value, flag in char_outs:
+            lines.append(
+                f"    local _x_{value[1:]} = "
+                f"{flag} and _cstr({value}) or nil"
+            )
+        returns = ", ".join(
+            ["_r"] + [f"_x_{value[1:]}" for value, _ in char_outs]
+        )
+        lines.append(f"    return {returns}")
+    else:
+        if post:
+            lines.append(f"    local _r = {expr}")
+            lines.extend(post)
+            lines.append("    return _r")
+        else:
+            lines.append(f"    return {expr}")
+
+    lines.append("end)")
+    lines.append("")
+    return lines
+
+
+def _gen_special_wrappers(module_name: str) -> list[str]:
+    if module_name != "raylib":
+        return []
+
+    return [
+        "-- LoadFileText: owned char* -> Lua string",
+        "rawset(raylib, 'LoadFileText', function(path)",
+        "    local p = ffi.C.LoadFileText(path)",
+        "    if p == nil or p == ffi.NULL then return nil end",
+        "    local s = ffi.string(p)",
+        "    ffi.C.UnloadFileText(p)",
+        "    return s",
+        "end)",
+        "",
+        "-- LoadFileData: owned buffer -> Lua string (+ size)",
+        "rawset(raylib, 'LoadFileData', function(path)",
+        "    local size = ffi.new('int[1]', 0)",
+        "    local p = ffi.C.LoadFileData(path, size)",
+        "    if p == nil or p == ffi.NULL then return nil, 0 end",
+        "    local n = tonumber(size[0]) or 0",
+        "    local s = (n > 0) and ffi.string(p, n) or ''",
+        "    ffi.C.UnloadFileData(p)",
+        "    return s, n",
+        "end)",
+        "",
+        "-- TextFormat: printf-style varargs with automatic casts",
+        "rawset(raylib, 'TextFormat', function(fmt, ...)",
+        "    return _cstr(ffi.C.TextFormat(fmt, _varargs(fmt, ...)))",
+        "end)",
+        "",
+        "-- TraceLog: printf-style varargs with automatic casts",
+        "rawset(raylib, 'TraceLog', function(level, fmt, ...)",
+        "    ffi.C.TraceLog(level, fmt, _varargs(fmt, ...))",
+        "end)",
+        "",
+    ]
+
+
+# ============================================================
+# Lua binding generation
+# ============================================================
 
 
 # ============================================================
