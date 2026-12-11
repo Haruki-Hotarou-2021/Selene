@@ -4769,7 +4769,7 @@ int main(int argc, char *argv[])
     }
 
     /* Passo 3 */
-    CHECKPOINT("Passo 3: Executando SeleneVFSRegisterRaylibCallbacks()");
+    CHECKPOINT("Passo 3: Registrando callbacks de filesystem da Raylib");
     SeleneRegisterRaylibFilesystem();
 
     /* Lua runtime: one state per application execution. */
