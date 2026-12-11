@@ -12,7 +12,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.4.0"
+GENERATOR_VERSION = "1.4.1"
 
 
 # ============================================================
@@ -4058,6 +4058,30 @@ def generate_module_header(
         header_path,
         "\n".join(output)
     )
+
+
+# ============================================================
+# Shared generator type registry
+# ============================================================
+
+KNOWN_STRUCTS: set[str] = set()
+KNOWN_CALLBACKS: set[str] = set()
+
+
+def _register_structs(
+    structs: list[dict] | None,
+    aliases: list[dict] | None,
+) -> None:
+    """Refresh the type registry used by generated wrapper helpers."""
+    KNOWN_STRUCTS.clear()
+    for struct in structs or []:
+        name = struct.get("name")
+        if name:
+            KNOWN_STRUCTS.add(str(name))
+    for alias in aliases or []:
+        name = alias.get("name")
+        if name:
+            KNOWN_STRUCTS.add(str(name))
 
 
 # ============================================================
