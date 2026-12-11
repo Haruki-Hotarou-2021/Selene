@@ -1,0 +1,51 @@
+name: Linux Desktop
+
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout development with submodules
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          submodules: recursive
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build pkg-config python3 \
+            libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libxext-dev libxfixes-dev
+
+      - name: Configure
+        run: |
+          cmake -S app/src/main/cpp -B build/linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DAPP_LIB_NAME=selene
+
+      - name: Build
+        run: cmake --build build/linux --parallel
+
+      - name: Stage runtime
+        run: |
+          mkdir -p dist/linux
+          cp build/linux/selene dist/linux/
+          if [ -d assets ]; then cp -a assets dist/linux/; fi
+          if [ -d app/src/main/assets ]; then cp -a app/src/main/assets dist/linux/assets; fi
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-linux-x86_64
+          path: dist/linux/
+          if-no-files-found: error
+          retention-days: 14
