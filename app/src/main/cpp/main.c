@@ -7,7 +7,6 @@
 #include "raylib.h"
 
 #include "raylib-lua.h"
-#include "raymob-lua.h"
 #include "selene.h"
 #include "platform/platform.h"
 #include "vfs/vfs.h"
@@ -187,7 +186,7 @@ static int SeleneIsRootLoading(lua_State *L)
 /* ============================================================
  * Lua VFS Loader & Searcher
  *
- * The Raymob VFS is the single source of truth for normal
+ * The Selene VFS is the single source of truth for normal
  * filesystem paths used by Lua.
  *
  * Unqualified paths:
@@ -228,7 +227,7 @@ static int SeleneLoadResolvedLuaFile(
     }
 
     /*
-     * The path has already been resolved by Raymob VFS.  Passing
+     * The path has already been resolved by Selene VFS.  Passing
      * it back to SeleneVFSOpenFile() is therefore an explicit
      * namespace access and does not perform another priority scan.
      */
@@ -242,7 +241,7 @@ static int SeleneLoadResolvedLuaFile(
     {
         lua_pushfstring(
             L,
-            "cannot open %s through Raymob VFS",
+            "cannot open %s through Selene VFS",
             realPath
         );
 
@@ -331,7 +330,7 @@ static int SeleneLoadResolvedLuaFile(
 
             lua_pushfstring(
                 L,
-                "cannot read %s through Raymob VFS",
+                "cannot read %s through Selene VFS",
                 realPath
             );
 
@@ -1159,7 +1158,7 @@ static int SeleneVFSLuaSearcher(lua_State *L)
  *     package.searchers
  *
  * The VFS searcher is placed after package.preload whenever
- * possible, so embedded raylib/raymob modules retain priority.
+ * possible, so embedded raylib/Raylib modules retain priority.
  * ============================================================ */
 
 static void SeleneRegisterLuaVFS(
@@ -1446,15 +1445,14 @@ static int CallOriginalRequire(lua_State *L, const char *name)
  * External:
  *     require("selene")          -> allowed
  *     require("raylib")          -> allowed
- *     require("raymob")          -> allowed
- *     require("player")          -> VFS
+ *      *     require("player")          -> VFS
  *     require("selene.graphics") -> blocked
  *
  * Internal Selene:
  *     require("selene")          -> allowed
  *     require("selene.*")        -> allowed
  *     require("raylib")          -> allowed
- *     require("raymob")          -> allowed
+ *     require("Selene")          -> allowed
  *     require("player")          -> VFS
  * ============================================================ */
 
@@ -1764,7 +1762,7 @@ static int SeleneRequire(
      * The original require() now sees our VFS searcher before
      * the normal Lua filesystem searcher.
      *
-     * raylib/raymob are already in package.preload and remain
+     * raylib is already in package.preload and remains
      * available normally.
      * --------------------------------------------------------
      */
@@ -1794,7 +1792,7 @@ static int SeleneRequire(
  *
  * Embedded Selene code may access its private selene.* modules.
  *
- * Normal files always pass through Raymob VFS.
+ * Normal files always pass through Selene VFS.
  * ============================================================ */
 
 static int SeleneDofile(
@@ -2095,7 +2093,7 @@ static int SeleneDofile(
 /* ============================================================
  * Custom loadfile()
  *
- * Compiles a Lua chunk through the Raymob VFS without executing it.
+ * Compiles a Lua chunk through the Selene VFS without executing it.
  * Supports the same storages and SAF aliases as dofile():
  *
  *     loadfile("main.lua")
@@ -2145,7 +2143,7 @@ static int SeleneLoadfile(
     {
         lua_pushfstring(
             L,
-            "cannot load '%s' through Raymob VFS",
+            "cannot load '%s' through Selene VFS",
             filename
         );
     }
@@ -2242,16 +2240,11 @@ static int RegisterEmbeddedModule(lua_State *L, const EmbeddedLuaModule *module)
     return 1;
 }
 
-static const EmbeddedLuaModule raymob_module = {
-    .name = "raymob",
-    .source = raymob_lua_source,
-    .size = raymob_lua_source_size,
-    .chunk_name = "@embedded/raymob"
-};
+
 
 /*
  * Register all per-header Raylib family modules embedded in raylib-lua.h
- * (raylib, raymath, rlgl, rcamera) plus RayMob.
+ * (raylib, raymath, rlgl, rcamera).
  */
 static int SeleneLuaVFSOpenFolder(lua_State *L)
 {
@@ -2324,11 +2317,6 @@ static int ProtectedRegisterCoreModules(lua_State *L)
         return lua_error(L);
     }
 
-    if (!RegisterEmbeddedModule(L, &raymob_module))
-    {
-        return lua_error(L);
-    }
-
     if (!RegisterSeleneVFSLuaModule(L))
     {
         return luaL_error(L, "unable to register selene.vfs module");
@@ -2340,7 +2328,7 @@ static int ProtectedRegisterCoreModules(lua_State *L)
 
 
 /* ============================================================
- * Lua IO bridge backed by Raymob VFS + PhysicsFS
+ * Lua IO bridge backed by Selene VFS + PhysicsFS
  *
  * Unqualified Lua IO paths use the application's default IO
  * storage selected when main.lua is resolved:
@@ -3018,7 +3006,7 @@ static int SeleneFileClose(
 
     lua_pushliteral(
         L,
-        "Raymob VFS close failed"
+        "Selene VFS close failed"
     );
 
     return 2;
@@ -4291,7 +4279,7 @@ static int SeleneIOLines(
  * os.remove()
  *
  * Preserve the standard Lua API while routing filesystem deletes
- * through the Raymob VFS.
+ * through the Selene VFS.
  * ============================================================ */
 
 static int SeleneOSRemove(
@@ -4579,7 +4567,7 @@ static int InstallSeleneLuaRuntime(lua_State *L)
     );
 
     /*
-     * Redirect Lua's normal file-object API to the Raymob VFS.
+     * Redirect Lua's normal file-object API to the Selene VFS.
      */
     if (
         !SeleneInstallLuaIO(L)
@@ -4832,7 +4820,7 @@ int main(int argc, char *argv[])
         if (lua_pcall(L, 0, 0, 0) != LUA_OK)
         {
             CaptureLuaError(L, error_buffer, sizeof(error_buffer));
-            SeleneLogError("Registering Raylib / RayMob Lua modules failed.");
+            SeleneLogError("Registering Raylib Lua modules failed.");
             SeleneLogError(error_buffer);
             lua_close(L);
             L = NULL;
