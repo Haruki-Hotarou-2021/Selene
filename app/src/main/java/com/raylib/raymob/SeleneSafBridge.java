@@ -252,6 +252,8 @@ public final class SeleneSafBridge {
   public static native void nativeOnAppResume();
   public static native void nativeOnAppPause();
   public static native void nativeOnAppStop();
+  public static native void nativeOnAppFocus(boolean focused);
+  public static native void nativeOnAppResize(int width, int height);
 
 
     /*
