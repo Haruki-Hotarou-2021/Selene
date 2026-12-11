@@ -4123,6 +4123,17 @@ def generate_core_lua_binding() -> None:
 
 
 
+# Structs already declared by raylib.h and shared with secondary headers.
+RAYLIB_EXTERNAL_TYPES = {
+    "Vector2", "Vector3", "Vector4", "Quaternion", "Matrix",
+    "Color", "Rectangle", "Image", "Texture", "Texture2D",
+    "RenderTexture", "RenderTexture2D", "NPatchInfo", "GlyphInfo",
+    "Font", "Camera3D", "Camera", "Camera2D", "Mesh", "Shader",
+    "Material", "Model", "ModelAnimation", "BoneInfo", "Transform",
+    "Ray", "RayCollision", "BoundingBox", "Wave", "AudioStream",
+    "Sound", "Music", "VrDeviceInfo", "VrStereoConfig", "FilePathList",
+}
+
 KNOWN_STRUCTS: dict[str, list[dict]] = {}
 KNOWN_ALIASES: dict[str, str] = {}
 KNOWN_CALLBACKS: set[str] = set()
