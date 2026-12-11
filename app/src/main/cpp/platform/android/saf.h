@@ -24,5 +24,8 @@ int SeleneSafMakeDirectory(const char *alias,const char *path);
 int SeleneSafDeleteFile(const char *alias,const char *path);
 /* Shared Android bridge used by native platform adapters. */
 int SeleneAndroidVibrate(unsigned long long milliseconds, float intensity, int use_effect);
+int SeleneAndroidKeepScreenOn(int enabled);
+int SeleneAndroidGetScreenOrientation(void);
+int SeleneAndroidSetScreenOrientation(int orientation);
 
 #endif
