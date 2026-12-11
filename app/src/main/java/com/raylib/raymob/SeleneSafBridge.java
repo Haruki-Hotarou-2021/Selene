@@ -218,4 +218,33 @@ public final class SeleneSafBridge {
     });
   }
 
+  private android.view.KeyEvent lastSoftKeyEvent;
+
+  public void showSoftKeyboard(){
+    activity.runOnUiThread(()->{
+      try{
+        android.view.inputmethod.InputMethodManager manager=
+          (android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if(manager!=null)manager.showSoftInput(activity.getWindow().getDecorView(),
+          android.view.inputmethod.InputMethodManager.SHOW_FORCED);
+      }catch(Exception e){android.util.Log.w("SeleneInput","Unable to show soft keyboard",e);}
+    });
+  }
+
+  public void hideSoftKeyboard(){
+    activity.runOnUiThread(()->{
+      try{
+        android.view.inputmethod.InputMethodManager manager=
+          (android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if(manager!=null)manager.hideSoftInputFromWindow(activity.getWindow().getDecorView().getWindowToken(),0);
+      }catch(Exception e){android.util.Log.w("SeleneInput","Unable to hide soft keyboard",e);}
+    });
+  }
+
+  public void onSoftKeyUp(android.view.KeyEvent event){lastSoftKeyEvent=event;}
+  public int getLastSoftKeyCode(){return lastSoftKeyEvent==null?0:lastSoftKeyEvent.getKeyCode();}
+  public char getLastSoftKeyLabel(){return lastSoftKeyEvent==null?'\\0':lastSoftKeyEvent.getDisplayLabel();}
+  public int getLastSoftKeyUnicode(){return lastSoftKeyEvent==null?0:lastSoftKeyEvent.getUnicodeChar();}
+  public void clearLastSoftKey(){lastSoftKeyEvent=null;}
+
 }
