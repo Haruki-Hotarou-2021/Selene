@@ -163,15 +163,21 @@ def main(argv):
     else:
         platforms = [args.platform]
 
+    # In an "all" build, an Android ABI applies to Android and a desktop
+    # architecture applies to the native desktop target. The other target
+    # keeps its complete/default architecture set.
+    android_arch = args.arch if args.arch in ANDROID_ABIS or args.arch in ("arm", "arm64", "x86_32", "amd64") else "all"
+    desktop_arch_value = args.arch if args.arch in ("x86_64", "x86", "arm64", "amd64", "x64", "i386", "i686", "aarch64") else "all"
+
     clean_output(args.dry_run, args.clean_native)
     if not args.skip_generate:
         run_cmd([sys.executable, str(BINDINGS_GENERATOR)], args.dry_run)
 
     for platform_name in platforms:
         if platform_name == "android":
-            build_android(args.arch, args.variant, args.dry_run)
+            build_android(android_arch if args.platform == "all" else args.arch, args.variant, args.dry_run)
         else:
-            build_desktop(platform_name, args.arch, args)
+            build_desktop(platform_name, desktop_arch_value if args.platform == "all" else args.arch, args)
 
 
 if __name__ == "__main__":
