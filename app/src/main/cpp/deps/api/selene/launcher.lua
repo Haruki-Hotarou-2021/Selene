@@ -126,12 +126,14 @@ local state = {
 
 local real, wrapped, guards, missing = {}, {}, {}, {}
 
--- Raymob só é disponibilizado no runtime Android. Não use a resolução
+-- Selene só é disponibilizado no runtime Android. Não use a resolução
 -- virtual no desktop: ali SetWindowSize deve controlar a janela nativa.
 local function is_mobile_runtime()
   local api = rawget(_G, "selene")
-  local rm = type(api) == "table" and rawget(api, "raymob")
-  return type(rm) == "table" and type(rm.GetAndroidApp) == "function"
+  local android = type(api) == "table" and rawget(api, "android")
+  if type(android) ~= "table" or type(android.isAvailable) ~= "function" then return false end
+  local ok, available = pcall(android.isAvailable)
+  return ok and available == true
 end
 
 local function virtual_enabled(cfg)
@@ -1070,10 +1072,10 @@ local function run_once(path, opts)
   -- "test.lua", o resolver SAF procura na raiz do jogo e perde "games/".
   -- Em SAF, preserve o caminho completo e deixe o VFS resolver a árvore.
   local api = rawget(_G, "selene")
-  local rm = type(api) == "table" and api.raymob or nil
+  local android = type(api) == "table" and api.android or nil
   local saf_count = 0
-  if type(rm) == "table" and type(rm.GetSafMountCount) == "function" then
-    local ok, count = pcall(rm.GetSafMountCount)
+  if type(android) == "table" and type(android.getSafMountCount) == "function" then
+    local ok, count = pcall(android.getSafMountCount)
     if ok and type(count) == "number" then saf_count = count end
   end
   local use_chdir = cfg.chdir and saf_count == 0
