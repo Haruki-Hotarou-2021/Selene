@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 
 from pathlib import Path
+import hashlib
 import json
+import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +16,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.5.0"
+GENERATOR_VERSION = "1.6.0"
 
 
 # ============================================================
@@ -1338,77 +1342,43 @@ def is_native_type(
 # ============================================================
 
 def ensure_rlparser() -> Path:
-
-    if not RLPARSER_SOURCE.exists():
-
-        fail(
-            "rlparser source not found:\n"
-            f"  {RLPARSER_SOURCE}"
-        )
-
-    WORK_DIR.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
-    rebuild = (
-        not RLPARSER_BINARY.exists()
-    )
-
-    if not rebuild:
-
-        rebuild = (
-            RLPARSER_SOURCE.stat().st_mtime
-            >
-            RLPARSER_BINARY.stat().st_mtime
-        )
-
-    if rebuild:
-
-        print(
-            "Building rlparser..."
-        )
-
-        command = [
-            "cc",
-            "-O2",
-            "-std=c99",
-            str(RLPARSER_SOURCE),
-            "-o",
-            str(RLPARSER_BINARY),
-        ]
-
-        result = subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
-
-        if result.returncode != 0:
-
-            fail(
-                "Failed to build rlparser:\n\n"
-                + result.stdout
-                + result.stderr
-            )
-
+    """Build rlparser with a content-addressed cache."""
+    if not RLPARSER_SOURCE.is_file():
+        fail("rlparser source not found: " + str(RLPARSER_SOURCE))
+    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    configured_cc = os.environ.get("CC", "").strip()
+    compiler = shlex.split(configured_cc) if configured_cc else []
+    if not compiler:
+        found = next((shutil.which(x) for x in ("cc", "clang", "gcc") if shutil.which(x)), None)
+        if not found:
+            fail("No host C compiler found. Install cc, clang or gcc, or set CC.")
+        compiler = [found]
+    compiler_path = shutil.which(compiler[0]) or compiler[0]
+    try:
+        version = subprocess.run([compiler_path, "--version"], stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, check=False).stdout.splitlines()[0]
+    except (OSError, IndexError):
+        version = compiler_path
+    digest = hashlib.sha256(RLPARSER_SOURCE.read_bytes() + version.encode("utf-8")).hexdigest()[:16]
+    suffix = ".exe" if os.name == "nt" else ""
+    binary = WORK_DIR / ("rlparser-" + digest + suffix)
+    if not binary.is_file():
+        print("Building rlparser...")
+        temporary = binary.with_name(binary.name + "." + str(os.getpid()) + ".tmp")
+        command = compiler + ["-O2", "-std=c99", str(RLPARSER_SOURCE), "-o", str(temporary)]
+        try:
+            result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+            if result.returncode != 0:
+                fail("Failed to build rlparser:\n" + result.stdout + result.stderr)
+            if not temporary.is_file():
+                fail("Compiler succeeded but did not create rlparser.")
+            temporary.replace(binary)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
     else:
-
-        print(
-            "Using cached rlparser..."
-        )
-
-    if not RLPARSER_BINARY.exists():
-
-        fail(
-            "rlparser executable was not generated:\n"
-            f"  {RLPARSER_BINARY}"
-        )
-
-    return RLPARSER_BINARY
-
+        print("Using cached rlparser...")
+    return binary
 
 def run_rlparser(
     parser: Path,
