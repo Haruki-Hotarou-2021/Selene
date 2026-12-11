@@ -33,7 +33,6 @@ import com.raylib.raymob.SafFolder;
 public class NativeLoader extends NativeActivity {
 
     public DisplayManager displayManager;
-    public SoftKeyboard softKeyboard;
     public SafFolder safFolder;
     public SeleneSafBridge seleneSafBridge;
     public AndroidUI androidUI;
@@ -65,7 +64,6 @@ public class NativeLoader extends NativeActivity {
         // super.onCreate(); publish the bridge again after Activity setup.
         SeleneSafBridge.nativeSetBridge(seleneSafBridge);
         displayManager = new DisplayManager(this);
-        softKeyboard = new SoftKeyboard(this);
     }
 
     // Re-publish the bridge whenever Android recreates/resumes the activity.
@@ -89,8 +87,8 @@ public class NativeLoader extends NativeActivity {
     // Callback methods for managing the Android software keyboard
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        softKeyboard.onKeyUpEvent(event);
-        return super.onKeyDown(keyCode, event);
+        if (seleneSafBridge != null) seleneSafBridge.onSoftKeyUp(event);
+        return super.onKeyUp(keyCode, event);
     }
 
     @Override
