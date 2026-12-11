@@ -116,7 +116,7 @@ static int SeleneAndroidCallDisplay(const char *name, const char *signature,
     }
 
     jmethodID call = method(env, name, signature);
-    jint result = 0;
+    jint result = call != NULL ? 0 : -1;
     if (call != NULL) {
         if (returns_int) result = (*env)->CallIntMethod(env, g_bridge, call);
         else if (has_value) (*env)->CallVoidMethod(env, g_bridge, call, (jint)value);
