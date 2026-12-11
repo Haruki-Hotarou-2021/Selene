@@ -218,7 +218,7 @@ public final class SeleneSafBridge {
     });
   }
 
-  private android.view.KeyEvent lastSoftKeyEvent;
+  private volatile android.view.KeyEvent lastSoftKeyEvent;
 
   public void showSoftKeyboard(){
     activity.runOnUiThread(()->{
