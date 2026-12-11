@@ -96,12 +96,6 @@ android {
             }
         }
 
-        applicationVariants.all { variant ->
-            // Change output names to the correct ones
-            variant.outputs.all {
-            }
-        }
-
     }
 
     // One APK per ABI plus a universal APK containing all ABIs.
