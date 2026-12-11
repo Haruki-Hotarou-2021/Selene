@@ -5155,13 +5155,24 @@ def generate_core_lua_binding(parser: Path) -> None:
         "ffi.cdef[[\n" + declarations.strip() + "\n]]\n\n"
         "local C = ffi.C\n"
         "local M = {}\n"
-        "setmetatable(M, {\n"
+        # Materialize exported functions so pairs() can merge them into the
+        # global Selene namespace and its sel/rl aliases during init.lua.
+        + "".join(
+            "do local ok, value = pcall(function() return C["
+            + lua_string(function_name)
+            + "] end); if ok then rawset(M, "
+            + lua_string(function_name)
+            + ", value) end end\\n"
+            for function_name in sorted(parsed_functions)
+            if function_name
+        )
+        + "setmetatable(M, {\n"
         "    __index = function(_, name)\n"
         "        local ok, value = pcall(function() return C[name] end)\n"
         "        if ok then return value end\n"
         "        return nil\n"
         "    end,\n"
-        "    __newindex = function() error('selene.core is read-only', 2) end,\n"
+        "    __newindex = function() error('Selene Core API is read-only', 2) end,\n"
         "})\n"
         "return M\n"
     )
