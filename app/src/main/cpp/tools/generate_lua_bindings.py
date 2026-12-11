@@ -5926,6 +5926,7 @@ def generate_raylib(
             known_function_names=known,
         )
     else:
+        RAYMATH_MOD_LUA.unlink(missing_ok=True)
         print("WARNING: raymath.h not found")
 
     # 3) rlgl.h
@@ -5942,6 +5943,7 @@ def generate_raylib(
             known_function_names=known,
         )
     else:
+        RLGL_MOD_LUA.unlink(missing_ok=True)
         print("WARNING: rlgl.h not found")
 
     # 4) rcamera.h
@@ -5958,6 +5960,7 @@ def generate_raylib(
             known_function_names=known,
         )
     else:
+        RCAMERA_MOD_LUA.unlink(missing_ok=True)
         print("WARNING: rcamera.h not found")
 
     # Embed all generated Lua modules into raylib-lua.h
