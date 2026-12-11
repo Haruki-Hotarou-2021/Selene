@@ -71,3 +71,35 @@ void SeleneSafFreeDirectoryList(char**v,int n){if(v){for(int i=0;i<n;i++)free(v[
 int SeleneSafOpenFilePicker(const char*mime){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"openFilePicker","(Ljava/lang/String;)V");jstring x=js(e,mime);if(m)(*e)->CallVoidMethod(e,g_bridge,m,x);if(x)(*e)->DeleteLocalRef(e,x);int ok=m!=NULL;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;}env_end(a);return ok;}
 int SeleneSafOpenSavePicker(const char*mime,const char*name){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"openSavePicker","(Ljava/lang/String;Ljava/lang/String;)V");jstring x=js(e,mime),y=js(e,name);if(m)(*e)->CallVoidMethod(e,g_bridge,m,x,y);if(x)(*e)->DeleteLocalRef(e,x);if(y)(*e)->DeleteLocalRef(e,y);int ok=m!=NULL;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;}env_end(a);return ok;}
 int SeleneSafPollFile(char*out,size_t cap){if(!out||!cap)return 0;int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"pollFileResult","()Ljava/lang/String;");jstring s=m?(jstring)(*e)->CallObjectMethod(e,g_bridge,m):NULL;const char*t=s?(*e)->GetStringUTFChars(e,s,NULL):NULL;int ok=0;if(t){size_t n=strlen(t);if(n+1<=cap){memcpy(out,t,n+1);ok=1;}(*e)->ReleaseStringUTFChars(e,s,t);}if(s)(*e)->DeleteLocalRef(e,s);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);env_end(a);return ok;}
+
+/* Android service bridge shared by Selene platform adapters. */
+int SeleneAndroidVibrate(unsigned long long milliseconds, float intensity, int use_effect)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+
+    jmethodID vibrate = method(env, "vibrate",
+        "(JFZ)V");
+    if (vibrate == NULL) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        env_end(attached);
+        return 0;
+    }
+
+    jboolean result = JNI_FALSE;
+    (*env)->CallVoidMethod(env, g_bridge, vibrate,
+        (jlong)milliseconds, (jfloat)intensity,
+        use_effect ? JNI_TRUE : JNI_FALSE);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    } else {
+        result = JNI_TRUE;
+    }
+
+    env_end(attached);
+    return result == JNI_TRUE;
+}
