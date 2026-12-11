@@ -243,7 +243,7 @@ public final class SeleneSafBridge {
 
   public void onSoftKeyUp(android.view.KeyEvent event){lastSoftKeyEvent=event;}
   public int getLastSoftKeyCode(){return lastSoftKeyEvent==null?0:lastSoftKeyEvent.getKeyCode();}
-  public char getLastSoftKeyLabel(){return lastSoftKeyEvent==null?'\\0':lastSoftKeyEvent.getDisplayLabel();}
+  public char getLastSoftKeyLabel(){return lastSoftKeyEvent==null?'\0':lastSoftKeyEvent.getDisplayLabel();}
   public int getLastSoftKeyUnicode(){return lastSoftKeyEvent==null?0:lastSoftKeyEvent.getUnicodeChar();}
   public void clearLastSoftKey(){lastSoftKeyEvent=null;}
 
