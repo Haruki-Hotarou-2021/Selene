@@ -3,7 +3,6 @@ add_library(raymoblib STATIC
     helper.c
     sensor.c
     android_ui.c
-    soft_keyboard.c
     callback.c
     vfs.c
     saf.c
