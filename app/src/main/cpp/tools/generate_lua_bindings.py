@@ -5162,7 +5162,7 @@ def generate_core_lua_binding(parser: Path) -> None:
             + lua_string(function_name)
             + "] end); if ok then rawset(M, "
             + lua_string(function_name)
-            + ", value) end end\\n"
+            + ", value) end end\n"
             for function_name in sorted(parsed_functions)
             if function_name
         )
