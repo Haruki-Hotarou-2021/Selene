@@ -52,8 +52,8 @@ typedef enum {
 typedef void (*Callback)(void);
 
 typedef void (*RaymobLife0Fn)(void);
-
-typedef void (*RaymobLife2iFn)(void);
+typedef void (*RaymobLife1iFn)(int);
+typedef void (*RaymobLife2iFn)(int, int);
 
 /* API */
 
@@ -137,7 +137,7 @@ void RaymobSetScreenOrientation(int orientation);
 void RaymobLockPortrait(void);
 void RaymobLockLandscape(void);
 void RaymobUnlockOrientation(void);
-void RaymobLifecycleSetHandlers(RaymobLife0Fn pause_fn, RaymobLife0Fn resume_fn, RaymobLife2iFn resize_fn);
+void RaymobLifecycleSetHandlers(RaymobLife0Fn pause_fn, RaymobLife0Fn resume_fn, RaymobLife2iFn resize_fn, RaymobLife1iFn focus_fn);
 void RaymobInstallLifecycleHooks(void);
 
 
@@ -816,11 +816,12 @@ rawset(raymob, 'RaymobUnlockOrientation', function()
     ffi.C.RaymobUnlockOrientation()
 end)
 
-rawset(raymob, 'RaymobLifecycleSetHandlers', function(a1, a2, a3)
+rawset(raymob, 'RaymobLifecycleSetHandlers', function(a1, a2, a3, a4)
     local _a1 = _cb('RaymobLife0Fn', a1)
     local _a2 = _cb('RaymobLife0Fn', a2)
     local _a3 = _cb('RaymobLife2iFn', a3)
-    ffi.C.RaymobLifecycleSetHandlers(_a1, _a2, _a3)
+    local _a4 = _cb('RaymobLife1iFn', a4)
+    ffi.C.RaymobLifecycleSetHandlers(_a1, _a2, _a3, _a4)
 end)
 
 rawset(raymob, 'RaymobInstallLifecycleHooks', function()
