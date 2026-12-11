@@ -59,7 +59,6 @@ int SeleneVFSGetDirectoryFileCount(const char *directory);
 int SeleneVFSGetDirectoryFileCountEx(const char *directory, const char *filter, int scan_subdirs);
 char *SeleneVFSLoadFileText(const char *path);
 int SeleneVFSSaveFileText(const char *path, const char *text);
-void SeleneVFSRegisterRaylibCallbacks(void);
 
 /* SAF folder picker and mounted-document API. Unsupported platforms return failure/no mounts. */
 int SeleneVFSOpenFolder(void);
