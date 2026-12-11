@@ -227,3 +227,171 @@ int SeleneAndroidClearLastSoftKey(void)
 {
     return SeleneAndroidSoftKeyVoid("clearLastSoftKey", "()V", NULL);
 }
+
+
+/* Android notification/UI service bridge. */
+static int SeleneAndroidCallVoidString(const char *name, const char *value)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+
+    jmethodID call = method(env, name, "(Ljava/lang/String;)V");
+    jstring text = js(env, value);
+    if (call != NULL) (*env)->CallVoidMethod(env, g_bridge, call, text);
+    int ok = call != NULL && !(*env)->ExceptionCheck(env);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (text != NULL) (*env)->DeleteLocalRef(env, text);
+    env_end(attached);
+    return ok;
+}
+
+static int SeleneAndroidCallVoidStringInts(const char *name, const char *value,
+                                           int a, int b, int c, int d)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+
+    jmethodID call = method(env, name, "(Ljava/lang/String;IIII)V");
+    jstring text = js(env, value);
+    if (call != NULL) (*env)->CallVoidMethod(env, g_bridge, call, text,
+        (jint)a, (jint)b, (jint)c, (jint)d);
+    int ok = call != NULL && !(*env)->ExceptionCheck(env);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (text != NULL) (*env)->DeleteLocalRef(env, text);
+    env_end(attached);
+    return ok;
+}
+
+static int SeleneAndroidCallVoidInt(const char *name, int value)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+
+    jmethodID call = method(env, name, "(I)V");
+    if (call != NULL) (*env)->CallVoidMethod(env, g_bridge, call, (jint)value);
+    int ok = call != NULL && !(*env)->ExceptionCheck(env);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    env_end(attached);
+    return ok;
+}
+
+static int SeleneAndroidCallVoid(const char *name)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+
+    jmethodID call = method(env, name, "()V");
+    if (call != NULL) (*env)->CallVoidMethod(env, g_bridge, call);
+    int ok = call != NULL && !(*env)->ExceptionCheck(env);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    env_end(attached);
+    return ok;
+}
+
+static int SeleneAndroidCallBool(const char *name)
+{
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return 0;
+    }
+
+    jmethodID call = method(env, name, "()Z");
+    jboolean result = call != NULL
+        ? (*env)->CallBooleanMethod(env, g_bridge, call) : JNI_FALSE;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        result = JNI_FALSE;
+    }
+    env_end(attached);
+    return result == JNI_TRUE;
+}
+
+static const char *SeleneAndroidCallString(const char *name)
+{
+    static char result[2048];
+    result[0] = '\0';
+
+    int attached = 0;
+    JNIEnv *env = env_get(&attached);
+    if (env == NULL || g_bridge == NULL) {
+        if (env != NULL) env_end(attached);
+        return result;
+    }
+
+    jmethodID call = method(env, name, "()Ljava/lang/String;");
+    jstring value = call != NULL
+        ? (jstring)(*env)->CallObjectMethod(env, g_bridge, call) : NULL;
+    const char *utf = value != NULL
+        ? (*env)->GetStringUTFChars(env, value, NULL) : NULL;
+    if (utf != NULL) {
+        snprintf(result, sizeof(result), "%s", utf);
+        (*env)->ReleaseStringUTFChars(env, value, utf);
+    }
+    if (value != NULL) (*env)->DeleteLocalRef(env, value);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        result[0] = '\0';
+    }
+    env_end(attached);
+    return result;
+}
+
+int SeleneAndroidShowToast(const char *text, int duration, int gravity,
+                           int background, int foreground)
+{
+    return SeleneAndroidCallVoidStringInts("showToast", text,
+        duration, gravity, background, foreground);
+}
+
+int SeleneAndroidShowNotificationJson(const char *json)
+{
+    return SeleneAndroidCallVoidString("showNotificationJson", json);
+}
+
+int SeleneAndroidCancelNotification(int id)
+{
+    return SeleneAndroidCallVoidInt("cancelNotification", id);
+}
+
+int SeleneAndroidCancelAllNotifications(void)
+{
+    return SeleneAndroidCallVoid("cancelAllNotifications");
+}
+
+int SeleneAndroidRequestNotificationPermission(void)
+{
+    return SeleneAndroidCallBool("requestNotificationPermission");
+}
+
+int SeleneAndroidHasNotificationPermission(void)
+{
+    return SeleneAndroidCallBool("hasNotificationPermission");
+}
+
+const char *SeleneAndroidConsumeNotificationAction(void)
+{
+    return SeleneAndroidCallString("consumeNotificationAction");
+}
+
+const char *SeleneAndroidConsumeNotificationReply(void)
+{
+    return SeleneAndroidCallString("consumeNotificationReply");
+}
