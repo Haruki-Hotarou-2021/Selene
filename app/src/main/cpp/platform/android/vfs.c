@@ -176,9 +176,55 @@ int64_t SelenePlatformVFSGetFileSize(const char *p) {
 }
 int SelenePlatformVFSFileTextFindIndex(const char *p,const char *s) { return RaymobVFSFileTextFindIndex(p,s); }
 int SelenePlatformVFSFileTextReplace(const char *p,const char *s,const char *r) { return RaymobVFSFileTextReplace(p,s,r); }
-char **SelenePlatformVFSListDirectoryEx(const char *p,const char *f,int recursive,int *n) { return RaymobVFSListDirectoryEx(p,f,recursive?true:false,n); }
-void SelenePlatformVFSFreeDirectoryList(char **p,int n) { RaymobVFSFreeDirectoryList(p,n); }
-int SelenePlatformVFSGetDirectoryFileCountEx(const char *p,const char *f,int recursive) { return RaymobVFSGetDirectoryFileCountEx(p,f,recursive?true:false); }
+/* SAF listing uses the Selene-owned JNI bridge. Entries are returned as
+ * document display names, matching the legacy RayMob SAF listing contract. */
+static char **saf_list_path(const char *path, int *count)
+{
+    char alias[256]; const char *relative = NULL;
+    if (count) *count = 0;
+    if (saf_path(path, alias, sizeof(alias), &relative))
+        return SeleneSafListDirectory(alias, relative ? relative : "", count);
+
+    if (!path || !s_default_saf_alias[0] ||
+        !strncmp(path,"internal:",9) || !strncmp(path,"external:",9) ||
+        !strncmp(path,"user:",5) || !strncmp(path,"assets:",7))
+        return NULL;
+
+    char rooted[4096];
+    const char *clean = path;
+    while (*clean == '/') ++clean;
+    if (s_saf_game_root_dir[0]) {
+        int k = snprintf(rooted,sizeof(rooted),"%s/%s",s_saf_game_root_dir,clean);
+        if (k >= 0 && (size_t)k < sizeof(rooted)) {
+            char **items = SeleneSafListDirectory(s_default_saf_alias,rooted,count);
+            if (items) return items;
+        }
+    }
+    return SeleneSafListDirectory(s_default_saf_alias,clean,count);
+}
+char **SelenePlatformVFSListDirectoryEx(const char *p,const char *f,int recursive,int *n) {
+    int count = 0;
+    char **items = saf_list_path(p,&count);
+    if (items) {
+        /* SAF's current document contract lists immediate children. Filter and
+         * recursive traversal are handled in a later parity pass. */
+        (void)f; (void)recursive;
+        if (n) *n = count;
+        return items;
+    }
+    return RaymobVFSListDirectoryEx(p,f,recursive?true:false,n);
+}
+void SelenePlatformVFSFreeDirectoryList(char **p,int n) {
+    if (!p) return;
+    /* Both the JNI bridge and PhysicsFS adapter allocate list entries with
+     * malloc-compatible ownership; avoid calling RayMob for SAF lists. */
+    for (int i=0;i<n;i++) free(p[i]);
+    free(p);
+}
+int SelenePlatformVFSGetDirectoryFileCountEx(const char *p,const char *f,int recursive) {
+    int n=0; char **items=SelenePlatformVFSListDirectoryEx(p,f,recursive,&n);
+    SelenePlatformVFSFreeDirectoryList(items,n); return n;
+}
 char *SelenePlatformVFSLoadFileText(const char *p) { int n=0;unsigned char*d=SelenePlatformVFSLoadFileData(p,&n);if(!d)return NULL;char*t=malloc((size_t)n+1);if(t){memcpy(t,d,(size_t)n);t[n]=0;}free(d);return t; }
 int SelenePlatformVFSSaveFileText(const char *p,const char *t) { return t?SelenePlatformVFSSaveFileData(p,t,(int)strlen(t)):0; }
 int SelenePlatformVFSOpenFolder(void) { s_last_opened_saf_alias[0]=0; return SeleneSafOpenFolder(); }
