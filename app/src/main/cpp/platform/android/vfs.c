@@ -330,7 +330,7 @@ int SelenePlatformVFSGetDirectoryFileCountEx(const char *p,const char *f,int rec
 char *SelenePlatformVFSLoadFileText(const char *p) { int n=0;unsigned char*d=SelenePlatformVFSLoadFileData(p,&n);if(!d)return NULL;char*t=malloc((size_t)n+1);if(t){memcpy(t,d,(size_t)n);t[n]=0;}free(d);return t; }
 int SelenePlatformVFSSaveFileText(const char *p,const char *t) { return t?SelenePlatformVFSSaveFileData(p,t,(int)strlen(t)):0; }
 int SelenePlatformVFSOpenFolder(void) { s_last_opened_saf_alias[0]=0; return SeleneSafOpenFolder(); }
-int SelenePlatformVFSWaitOpenFolder(char *a,size_t n,int t) { int elapsed=0; while(elapsed<=t){if(SelenePlatformVFSPollOpenFolder(a,n))return 1;if(!SeleneSafIsOpenFolderPending())return 0; struct timespec ts={0,10000000}; nanosleep(&ts,NULL); elapsed+=10;}return 0; }
+int SelenePlatformVFSWaitOpenFolder(char *a,size_t n,int t) { int elapsed=0; while(t<0||elapsed<=t){if(SelenePlatformVFSPollOpenFolder(a,n))return 1;if(!SeleneSafIsOpenFolderPending())return 0; struct timespec ts={0,10000000}; nanosleep(&ts,NULL); elapsed+=10;}return 0; }
 int SelenePlatformVFSIsOpenFolderPending(void) { return SeleneSafIsOpenFolderPending(); }
 int SelenePlatformVFSWasOpenFolderCancelled(void) { return SeleneSafWasOpenFolderCancelled(); }
 int SelenePlatformVFSPollOpenFolder(char *a,size_t n) { int ok=SeleneSafPollOpenFolder(a,n); if(ok&&a&&n)snprintf(s_last_opened_saf_alias,sizeof(s_last_opened_saf_alias),"%s",a); return ok; }

@@ -49,6 +49,7 @@ local rlgl = try_require("rlgl")
 local rcamera = try_require("rcamera")
 local raymob = try_require("raymob") or {}
 local android = try_require("selene.android") or {}
+local vfs = try_require("selene.vfs") or {}
 
 ------------------------------------------------------------------------
 -- 2) Tabela unificada `selene`
@@ -60,6 +61,7 @@ if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
 modules[#modules + 1] = raymob
 modules[#modules + 1] = android
+modules[#modules + 1] = vfs
 
 local selene = {
     raylib = raylib,
@@ -67,6 +69,7 @@ local selene = {
     rlgl = rlgl,
     rcamera = rcamera,
     raymob = raymob,
+    vfs = vfs,
 }
 
 -- Ordem de precedência: o primeiro nome encontrado vence.

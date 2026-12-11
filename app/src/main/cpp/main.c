@@ -2245,6 +2245,61 @@ static const EmbeddedLuaModule raymob_module = {
  * Register all per-header Raylib family modules embedded in raylib-lua.h
  * (raylib, raymath, rlgl, rcamera) plus RayMob.
  */
+static int SeleneLuaVFSOpenFolder(lua_State *L)
+{
+    lua_pushboolean(L, SeleneVFSOpenFolder());
+    return 1;
+}
+
+static int SeleneLuaVFSWaitOpenFolder(lua_State *L)
+{
+    int timeout = luaL_optint(L, 1, -1);
+    char alias[256] = {0};
+    if (SeleneVFSWaitOpenFolder(alias, sizeof(alias), timeout))
+        lua_pushstring(L, alias);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+static int SeleneLuaVFSIsOpenFolderPending(lua_State *L)
+{
+    lua_pushboolean(L, SeleneVFSIsOpenFolderPending());
+    return 1;
+}
+
+static int SeleneLuaVFSWasOpenFolderCancelled(lua_State *L)
+{
+    lua_pushboolean(L, SeleneVFSWasOpenFolderCancelled());
+    return 1;
+}
+
+static int SeleneLuaOpenVFSModule(lua_State *L)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, SeleneLuaVFSOpenFolder);
+    lua_setfield(L, -2, "OpenFolder");
+    lua_pushcfunction(L, SeleneLuaVFSWaitOpenFolder);
+    lua_setfield(L, -2, "WaitOpenFolder");
+    lua_pushcfunction(L, SeleneLuaVFSIsOpenFolderPending);
+    lua_setfield(L, -2, "IsOpenFolderPending");
+    lua_pushcfunction(L, SeleneLuaVFSWasOpenFolderCancelled);
+    lua_setfield(L, -2, "WasOpenFolderCancelled");
+    return 1;
+}
+
+static int RegisterSeleneVFSLuaModule(lua_State *L)
+{
+    lua_getglobal(L, "package");
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }
+    lua_getfield(L, -1, "preload");
+    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 0; }
+    lua_pushcfunction(L, SeleneLuaOpenVFSModule);
+    lua_setfield(L, -2, "selene.vfs");
+    lua_pop(L, 2);
+    return 1;
+}
+
 static int ProtectedRegisterCoreModules(lua_State *L)
 {
     if (!RegisterRaylibEmbeddedModules(L))
@@ -2255,6 +2310,11 @@ static int ProtectedRegisterCoreModules(lua_State *L)
     if (!RegisterEmbeddedModule(L, &raymob_module))
     {
         return lua_error(L);
+    }
+
+    if (!RegisterSeleneVFSLuaModule(L))
+    {
+        return luaL_error(L, "unable to register selene.vfs module");
     }
 
     return 0;

@@ -36,7 +36,7 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
-local rm = try_require("raymob")
+local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 
 --- Log tolerante a falhas.
@@ -129,9 +129,9 @@ local function quit()
 end
 
 local function pick_folder(load)
-    if rm == nil or type(rm.WaitOpenFolder) ~= "function" then
+    if vfs == nil or type(vfs.WaitOpenFolder) ~= "function" then
         state.status = "Seletor de pastas indisponível neste dispositivo."
-        state.detail = "O binding raymob.WaitOpenFolder não foi carregado."
+        state.detail = "O módulo Selene VFS não disponibilizou WaitOpenFolder()."
         return false
     end
 
@@ -139,7 +139,7 @@ local function pick_folder(load)
     state.status = "Aguardando a seleção da pasta..."
     state.detail = nil
 
-    local ok, alias = pcall(rm.WaitOpenFolder, -1)
+    local ok, alias = pcall(vfs.WaitOpenFolder, -1)
 
     state.busy = false
 
