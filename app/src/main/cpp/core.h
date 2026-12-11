@@ -1,0 +1,32 @@
+#ifndef SELENE_CORE_H
+#define SELENE_CORE_H
+
+/*
+ * Selene Core public umbrella header.
+ *
+ * This is the single public entry point for Core consumers and for the
+ * Lua binding generator. Add every new platform-neutral Core subsystem
+ * here; never include platform adapter headers from this file.
+ */
+
+#include "events/events.h"
+#include "vfs/vfs.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Initializes Core subsystems in dependency order. */
+int SeleneCoreInitialize(void);
+
+/* Shuts down initialized Core subsystems in reverse dependency order. */
+void SeleneCoreShutdown(void);
+
+/* Advances Core subsystems that require cooperative/main-thread pumping. */
+void SeleneCorePump(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* SELENE_CORE_H */
