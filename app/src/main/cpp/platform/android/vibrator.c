@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+void VibrateMS(uint64_t milliseconds);
+void VibrateExMS(uint64_t milliseconds, float intensity);
+
 static uint64_t SeleneVibratorMilliseconds(float seconds)
 {
     if (seconds <= 0.0f) return 0;
@@ -10,20 +13,15 @@ static uint64_t SeleneVibratorMilliseconds(float seconds)
     return (uint64_t)value;
 }
 
-void Vibrate(float seconds)
-{
-    VibrateMS(SeleneVibratorMilliseconds(seconds));
-}
-
 void VibrateMS(uint64_t milliseconds)
 {
     if (milliseconds == 0) return;
     (void)SeleneAndroidVibrate((unsigned long long)milliseconds, 1.0f, 0);
 }
 
-void VibrateEx(float seconds, float intensity)
+void Vibrate(float seconds)
 {
-    VibrateExMS(SeleneVibratorMilliseconds(seconds), intensity);
+    VibrateMS(SeleneVibratorMilliseconds(seconds));
 }
 
 void VibrateExMS(uint64_t milliseconds, float intensity)
@@ -32,4 +30,9 @@ void VibrateExMS(uint64_t milliseconds, float intensity)
     if (intensity < 0.0f) intensity = 0.0f;
     if (intensity > 1.0f) intensity = 1.0f;
     (void)SeleneAndroidVibrate((unsigned long long)milliseconds, intensity, 1);
+}
+
+void VibrateEx(float seconds, float intensity)
+{
+    VibrateExMS(SeleneVibratorMilliseconds(seconds), intensity);
 }
