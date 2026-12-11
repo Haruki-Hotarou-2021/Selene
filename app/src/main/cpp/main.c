@@ -4573,6 +4573,41 @@ static int InstallSeleneLuaRuntime(lua_State *L)
 
 
 /* ============================================================
+ * Raylib filesystem bridge
+ *
+ * Raylib integration belongs to the application/runtime layer,
+ * not to the platform-neutral Core VFS implementation.
+ * ============================================================ */
+
+static unsigned char *SeleneRaylibLoadFileData(const char *path, int *bytes_read)
+{
+    return SeleneVFSLoadFileData(path, bytes_read);
+}
+
+static bool SeleneRaylibSaveFileData(const char *path, const void *data, int data_size)
+{
+    return SeleneVFSSaveFileData(path, data, data_size) != 0;
+}
+
+static char *SeleneRaylibLoadFileText(const char *path)
+{
+    return SeleneVFSLoadFileText(path);
+}
+
+static bool SeleneRaylibSaveFileText(const char *path, const char *text)
+{
+    return SeleneVFSSaveFileText(path, text) != 0;
+}
+
+static void SeleneRegisterRaylibFilesystem(void)
+{
+    SetLoadFileDataCallback(SeleneRaylibLoadFileData);
+    SetSaveFileDataCallback(SeleneRaylibSaveFileData);
+    SetLoadFileTextCallback(SeleneRaylibLoadFileText);
+    SetSaveFileTextCallback(SeleneRaylibSaveFileText);
+}
+
+/* ============================================================
  * Start Selene
  * ============================================================ */
 
@@ -4735,7 +4770,7 @@ int main(int argc, char *argv[])
 
     /* Passo 3 */
     CHECKPOINT("Passo 3: Executando SeleneVFSRegisterRaylibCallbacks()");
-    SeleneVFSRegisterRaylibCallbacks();
+    SeleneRegisterRaylibFilesystem();
 
     /* Lua runtime: one state per application execution. */
 
