@@ -4,6 +4,7 @@ local ffi = require("ffi")
 
 ffi.cdef[[
     int SeleneAndroidSetScreenOrientation(int);
+    int SeleneSafMountCount(void);
     int SeleneAndroidGetScreenOrientation(void);
     int SeleneAndroidShowSoftKeyboard(void);
     int SeleneAndroidHideSoftKeyboard(void);
@@ -38,6 +39,16 @@ M.ORIENTATION_SENSOR_PORTRAIT = 12
 M.ORIENTATION_USER_LANDSCAPE = 13
 M.ORIENTATION_USER_PORTRAIT = 14
 M.ORIENTATION_FULL_USER = 15
+
+function M.isAvailable()
+    local ok = pcall(function() return ffi.C.SeleneAndroidGetScreenOrientation() end)
+    return ok
+end
+M.isAndroid = M.isAvailable
+function M.getSafMountCount()
+    local ok, count = pcall(function() return ffi.C.SeleneSafMountCount() end)
+    return ok and tonumber(count) or 0
+end
 
 local orientations = {
     portrait=0, portrait_reversed=1, reverse_portrait=1, portrait_reverse=1,
