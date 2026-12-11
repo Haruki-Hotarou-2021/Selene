@@ -5114,7 +5114,7 @@ def generate_core_lua_binding(parser: Path) -> None:
     # terminate the flattened input exactly like the public headers it parsed
     # successfully before Core was added; otherwise the final line would be
     # parsed into an unallocated slot.
-    expanded = expanded.rstrip("\\r\\n") + "\\n"
+    expanded = expanded.rstrip("\r\n") + "\n"
     write_text(CORE_FLAT_HEADER, expanded)
 
     # Give rlparser an explicit API marker. The marker exists only in the
