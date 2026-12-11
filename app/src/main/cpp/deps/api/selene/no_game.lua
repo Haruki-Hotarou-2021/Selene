@@ -128,40 +128,76 @@ local function quit()
     pcall(rl.CloseWindow)
 end
 
-local function pick_folder(load)
-    if vfs == nil or type(vfs.WaitOpenFolder) ~= "function" then
+local function pick_folder(_load)
+    if vfs == nil or type(vfs.OpenFolder) ~= "function"
+        or type(vfs.PollOpenFolder) ~= "function"
+        or type(vfs.IsOpenFolderPending) ~= "function" then
         state.status = "Seletor de pastas indisponível neste dispositivo."
-        state.detail = "O módulo Selene VFS não disponibilizou WaitOpenFolder()."
+        state.detail = "O módulo Selene VFS não disponibilizou a API assíncrona do seletor."
+        return false
+    end
+
+    local ok, opened = pcall(vfs.OpenFolder)
+    if not ok or not opened then
+        state.status = "Não foi possível abrir o seletor de pastas."
+        state.detail = tostring(opened or "A ponte SAF recusou a solicitação.")
         return false
     end
 
     state.busy = true
+    state.picker_pending = true
     state.status = "Aguardando a seleção da pasta..."
     state.detail = nil
+    return false
+end
 
-    local ok, alias = pcall(vfs.WaitOpenFolder, -1)
-
-    state.busy = false
-
-    if not ok or type(alias) ~= "string" or alias == "" then
-        state.status = "Nenhuma pasta selecionada."
-        state.detail = "Toque em \"Selecionar pasta do jogo\" para tentar de novo."
-        return false
-    end
-
+local function finish_picked_folder(load, alias)
     _G.SAF_ALIAS = alias
-
     state.status = "Procurando main.lua em \"" .. alias .. "\"..."
 
     local loaded, err = load(alias)
-
     if loaded then
         state.started = true
+        state.busy = false
+        state.picker_pending = false
         return true
     end
 
+    state.busy = false
+    state.picker_pending = false
     describe_failure(alias, err)
+    return false
+end
 
+local function process_picker(load)
+    if not state.picker_pending then return false end
+
+    local ok, alias = pcall(vfs.PollOpenFolder)
+    if not ok then
+        state.busy = false
+        state.picker_pending = false
+        state.status = "Erro ao consultar o seletor de pastas."
+        state.detail = tostring(alias)
+        return false
+    end
+
+    if type(alias) == "string" and alias ~= "" then
+        return finish_picked_folder(load, alias)
+    end
+
+    local pending_ok, pending = pcall(vfs.IsOpenFolderPending)
+    if pending_ok and not pending then
+        local cancelled_ok, cancelled = pcall(vfs.WasOpenFolderCancelled)
+        state.busy = false
+        state.picker_pending = false
+        if cancelled_ok and cancelled then
+            state.status = "Seleção cancelada."
+            state.detail = "Toque em \"Selecionar pasta do jogo\" para tentar novamente."
+        else
+            state.status = "Nenhuma pasta selecionada."
+            state.detail = "O seletor foi encerrado sem retornar uma pasta."
+        end
+    end
     return false
 end
 
@@ -539,6 +575,12 @@ local function run_loop(load)
             end
         end
 
+        -- SAF folder selection is asynchronous. Keep the raylib frame loop
+        -- alive while Android displays the system document picker.
+        if process_picker(load) then
+            return true
+        end
+
         rl.BeginDrawing()
         ui.background(w, h)
         draw_header(w, layout.header)
@@ -568,6 +610,7 @@ function M.show(load)
     state.press_active = false
     state.press_moved = false
     state.started = false
+    state.picker_pending = false
 
     -- Do not swallow Lua failures here.  Let the bootstrap propagate
     -- them to StartSelene(), where the native error-screen handler can

@@ -2263,13 +2263,20 @@ static int SeleneLuaVFSWaitOpenFolder(lua_State *L)
 {
     int timeout = luaL_optint(L, 1, -1);
     char alias[256] = {0};
-    /* Match RaymobWaitOpenFolder semantics: this call starts the picker
-     * and then waits for its result, but uses Selene's independent bridge. */
-    if (!SeleneVFSOpenFolder() ||
-        !SeleneVFSWaitOpenFolder(alias, sizeof(alias), timeout))
+    if (!SeleneVFSWaitOpenFolder(alias, sizeof(alias), timeout))
         lua_pushnil(L);
     else
         lua_pushstring(L, alias);
+    return 1;
+}
+
+static int SeleneLuaVFSPollOpenFolder(lua_State *L)
+{
+    char alias[256] = {0};
+    if (SeleneVFSPollOpenFolder(alias, sizeof(alias)))
+        lua_pushstring(L, alias);
+    else
+        lua_pushnil(L);
     return 1;
 }
 
@@ -2292,6 +2299,8 @@ static int SeleneLuaOpenVFSModule(lua_State *L)
     lua_setfield(L, -2, "OpenFolder");
     lua_pushcfunction(L, SeleneLuaVFSWaitOpenFolder);
     lua_setfield(L, -2, "WaitOpenFolder");
+    lua_pushcfunction(L, SeleneLuaVFSPollOpenFolder);
+    lua_setfield(L, -2, "PollOpenFolder");
     lua_pushcfunction(L, SeleneLuaVFSIsOpenFolderPending);
     lua_setfield(L, -2, "IsOpenFolderPending");
     lua_pushcfunction(L, SeleneLuaVFSWasOpenFolderCancelled);

@@ -15,7 +15,8 @@ public final class SeleneSafBridge {
   private final Activity activity;
   private final LinkedHashMap<String,String> mounts=new LinkedHashMap<>();
   private String pendingUri,pendingFileUri;
-  private boolean pending,cancelled,restored;
+  private volatile boolean pending,cancelled;
+  private boolean restored;
   public SeleneSafBridge(Activity a){activity=a;}
   public synchronized void initialize(){if(!restored){restore();restored=true;}}
   public static native void nativeSetBridge(SeleneSafBridge bridge);
