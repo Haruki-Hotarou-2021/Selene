@@ -54,6 +54,7 @@ bool SeleneAndroidVFSMoveFile(const char *, const char *);
 int SeleneAndroidVFSFileTextReplace(const char *, const char *, const char *);
 int SeleneAndroidVFSFileTextFindIndex(const char *, const char *);
 PHYSFS_sint64 SeleneAndroidVFSGetFileSize(const char *);
+char **SeleneAndroidVFSListDirectory(const char *, int *);
 char **SeleneAndroidVFSListDirectoryEx(const char *, const char *, bool, int *);
 void SeleneAndroidVFSFreeDirectoryList(char **, int);
 int SeleneAndroidVFSGetDirectoryFileCount(const char *);
