@@ -195,7 +195,7 @@ static bool SeleneAndroidVFSVirtualToRelativePath(
 /* ============================================================
  * Public forward declarations
  *
- * These can also be placed in raymob.h.
+ * These declarations are kept in vfs_physicsfs.h.
  * Keeping the implementation here allows the current project
  * to continue compiling even before the header is updated.
  * ============================================================ */
