@@ -5134,8 +5134,8 @@ def generate_core_lua_binding(parser: Path) -> None:
     )
     # rlparser expects enum values at column zero.
     expanded = re.sub(
-        r"(?m)^[ \\t]+([A-Z][A-Z0-9_]*[ \\t]*(?:=|,))",
-        r"\\1",
+        r"(?m)^[ \t]+([A-Z][A-Z0-9_]*[ \t]*(?:=|,))",
+        r"\1",
         expanded,
     )
     expanded = re.sub(
