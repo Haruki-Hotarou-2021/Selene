@@ -23,14 +23,14 @@ void InitCallBacks(void)
 }
 
 JNIEXPORT void JNICALL
-Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppStart(JNIEnv *env, jclass type)
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppStart(JNIEnv *env, jclass type)
 {
     (void)env; (void)type;
     if (g_callbacks_enabled && g_on_start) g_on_start();
 }
 
 JNIEXPORT void JNICALL
-Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppResume(JNIEnv *env, jclass type)
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppResume(JNIEnv *env, jclass type)
 {
     (void)env; (void)type;
     if (g_callbacks_enabled && g_on_resume) g_on_resume();
@@ -38,7 +38,7 @@ Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppResume(JNIEnv *env, jclass typ
 }
 
 JNIEXPORT void JNICALL
-Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppPause(JNIEnv *env, jclass type)
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppPause(JNIEnv *env, jclass type)
 {
     (void)env; (void)type;
     if (g_callbacks_enabled && g_on_pause) g_on_pause();
@@ -46,7 +46,7 @@ Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppPause(JNIEnv *env, jclass type
 }
 
 JNIEXPORT void JNICALL
-Java_com_raylib_raymob_SeleneSafBridge_nativeOnAppStop(JNIEnv *env, jclass type)
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppStop(JNIEnv *env, jclass type)
 {
     (void)env; (void)type;
     if (g_callbacks_enabled && g_on_stop) g_on_stop();
