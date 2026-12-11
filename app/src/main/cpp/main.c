@@ -91,7 +91,9 @@ static void SeleneSignalHandler(int sig)
         case SIGABRT: sig_name = "SIGABRT (Abortado pelo sistema)"; break;
         case SIGFPE:  sig_name = "SIGFPE (Erro de Ponto Flutuante)"; break;
         case SIGILL:  sig_name = "SIGILL (Instrução Inválida)"; break;
+#ifdef SIGBUS
         case SIGBUS:  sig_name = "SIGBUS (Erro de Barramento)"; break;
+#endif
         default: break;
     }
 
@@ -117,7 +119,9 @@ static void SeleneInstallSignalHandlers(void)
     signal(SIGABRT, SeleneSignalHandler);
     signal(SIGFPE,  SeleneSignalHandler);
     signal(SIGILL,  SeleneSignalHandler);
+#ifdef SIGBUS
     signal(SIGBUS,  SeleneSignalHandler);
+#endif
 }
 
 
