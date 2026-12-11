@@ -12,7 +12,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.4.3"
+GENERATOR_VERSION = "1.5.0"
 
 
 # ============================================================
@@ -97,6 +97,9 @@ RCAMERA_JSON = (
     / "rcamera.json"
 )
 
+CORE_FLAT_HEADER = WORK_DIR / "selene-core.h"
+CORE_JSON = WORK_DIR / "selene-core.json"
+
 # ============================================================
 # LuaJIT FFI native types
 # ============================================================
@@ -144,6 +147,17 @@ FFI_BASE_ALIASES = {
 
 MANUAL_OPAQUE_TYPES = {
 }
+
+RAYLIB_EXTERNAL_TYPES = {
+    "Vector2", "Vector3", "Vector4", "Matrix", "Color", "Rectangle",
+    "Image", "Texture", "Texture2D", "RenderTexture", "RenderTexture2D",
+    "NPatchInfo", "GlyphInfo", "Font", "Camera3D", "Camera2D",
+    "Mesh", "Shader", "MaterialMap", "Material", "Transform",
+    "BoneInfo", "Model", "ModelAnimation", "Ray", "RayCollision",
+    "BoundingBox", "Wave", "AudioStream", "Sound", "Music",
+    "VrDeviceInfo", "VrStereoConfig",
+}
+
 
 
 # ============================================================
@@ -5098,33 +5112,67 @@ def _expand_core_header(header: Path, visited: set[Path] | None = None) -> str:
     return "\n".join(output)
 
 
-def generate_core_lua_binding() -> None:
-    """Generate the complete LuaJIT FFI surface from core.h alone."""
+def generate_core_lua_binding(parser: Path) -> None:
+    """Generate Core FFI declarations with rlparser, using core.h as the sole entry point."""
     if not CORE_PUBLIC_HEADER.is_file():
         fail(f"Selene Core umbrella header not found: {CORE_PUBLIC_HEADER}")
-    cdef = strip_c_comments(_expand_core_header(CORE_PUBLIC_HEADER)).strip()
-    if not cdef:
+
+    # Resolve only quoted headers reachable from core.h. Platform adapters and
+    # third-party headers are rejected by _expand_core_header().
+    expanded = _expand_core_header(CORE_PUBLIC_HEADER)
+    if not expanded.strip():
         fail("core.h does not expose any public Core declarations.")
 
+    # rlparser expects each API declaration on one line. Keep struct/enum
+    # formatting intact, while folding only Selene function prototypes.
+    expanded = re.sub(
+        r"(?s)((?:void|int|long|unsigned|signed|char|size_t|int[0-9]+_t|uint[0-9]+_t)"
+        r"[A-Za-z0-9_ \t\*]*?\bSelene[A-Za-z0-9_]*\s*\()(.*?)\)\s*;",
+        lambda match: re.sub(r"\s+", " ", match.group(1) + match.group(2) + ");").strip(),
+        expanded,
+    )
+    write_text(CORE_FLAT_HEADER, expanded)
+
+    # An empty specifier tells rlparser to collect every function declaration;
+    # the Core API deliberately does not depend on Raylib's RLAPI macro.
+    data = sanitize_api_data(
+        run_rlparser(parser, CORE_FLAT_HEADER, CORE_JSON, "")
+    )
+    (
+        declarations,
+        defines,
+        enums,
+        aliases,
+        structs,
+        callbacks,
+        functions,
+    ) = build_ffi_declarations(data, "selene.core")
+
+    if not functions and not structs and not enums and not aliases and not callbacks:
+        fail("rlparser did not find any public declarations in core.h.")
+
     lua = (
-        "-- AUTO-GENERATED FILE. Do not edit manually.\n"
-        "-- Generated exclusively from core.h and its quoted includes.\n"
-        'local ffi = require("ffi")\n\n'
-        "ffi.cdef[[\n" + cdef + "\n]]\n\n"
-        "local C = ffi.C\n"
-        "local M = {}\n"
-        "setmetatable(M, {\n"
-        "    __index = function(_, name)\n"
-        "        local ok, value = pcall(function() return C[name] end)\n"
-        "        if ok then return value end\n"
-        "        return nil\n"
-        "    end,\n"
-        "    __newindex = function() error('selene.core is read-only', 2) end,\n"
-        "})\n"
-        "return M\n"
+        "-- AUTO-GENERATED FILE. Do not edit manually.\\n"
+        "-- Parsed by rlparser from core.h and its quoted includes.\\n"
+        'local ffi = require("ffi")\\n\\n'
+        "ffi.cdef[[\\n" + declarations.strip() + "\\n]]\\n\\n"
+        "local C = ffi.C\\n"
+        "local M = {}\\n"
+        "setmetatable(M, {\\n"
+        "    __index = function(_, name)\\n"
+        "        local ok, value = pcall(function() return C[name] end)\\n"
+        "        if ok then return value end\\n"
+        "        return nil\\n"
+        "    end,\\n"
+        "    __newindex = function() error('selene.core is read-only', 2) end,\\n"
+        "})\\n"
+        "return M\\n"
     )
     write_text(CORE_LUA, lua)
-    print(f"  Core FFI: {CORE_LUA} (entry: {CORE_PUBLIC_HEADER.name})")
+    print(
+        f"  Core FFI: {len(functions)} functions, {len(structs)} structs, "
+        f"{len(enums)} enums -> {CORE_LUA}"
+    )
 
 
 
@@ -6670,7 +6718,7 @@ def main() -> None:
     # ========================================================
 
     # core.h is the only Core binding generator input.
-    generate_core_lua_binding()
+    generate_core_lua_binding(parser)
 
     generate_selene_header(
         raylib_version
