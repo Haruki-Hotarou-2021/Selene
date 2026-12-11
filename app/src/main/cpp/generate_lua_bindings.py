@@ -7248,22 +7248,9 @@ def main() -> None:
     print()
 
     # ========================================================
-    # Legacy RayMob API (optional during migration).
-    # The checked-in Lua/FFI bridge remains available until its public API
-    # is migrated, but the native deps/raymob implementation is no longer
-    # required to generate or compile Selene.
-    if RAYMOB_HEADER.exists():
-        generate_raymob(
-            parser,
-            raylib_version
-        )
-    else:
-        if not RAYMOB_LUA.exists() or not RAYMOB_H.exists():
-            fail(
-                "Legacy RayMob Lua bindings are missing. "
-                "Migrate the Lua API before removing deps/api/raymob."
-            )
-        print("Skipping legacy RayMob generation (native source removed).")
+    # RayMob has been fully removed. Generate only the maintained
+    # Raylib and Selene APIs.
+    print("Skipping removed RayMob bindings.")
 
     print()
 
