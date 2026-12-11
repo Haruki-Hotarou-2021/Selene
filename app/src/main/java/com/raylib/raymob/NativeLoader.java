@@ -30,12 +30,10 @@ import android.view.KeyEvent;
 import android.os.Bundle;
 import android.content.res.Configuration;
 import android.view.View;
-import com.raylib.raymob.SafFolder;
 
 public class NativeLoader extends NativeActivity {
 
     public DisplayManager displayManager;
-    public SafFolder safFolder;
     public SeleneSafBridge seleneSafBridge;
     public AndroidUI androidUI;
     public boolean initCallback = false;
@@ -43,12 +41,6 @@ public class NativeLoader extends NativeActivity {
     // Loading method of your native application
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        /*
-         * NativeActivity may start the native thread during super.onCreate().
-         * The native VFS restores persisted SAF mounts immediately, so the
-         * safFolder bridge must exist before that happens.
-         */
-        safFolder = new SafFolder(this);
         seleneSafBridge = new SeleneSafBridge(this);
         androidUI = new AndroidUI(this);
 
@@ -136,12 +128,9 @@ public class NativeLoader extends NativeActivity {
         // Do not close the application when the back button is pressed
     }
 
-    // SAF folder picker result -> native VFS mount
+    // SAF picker results are handled exclusively by SeleneSafBridge.
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (safFolder != null) {
-            safFolder.onActivityResult(requestCode, resultCode, data);
-        }
         if (seleneSafBridge != null) {
             seleneSafBridge.onActivityResult(requestCode, resultCode, data);
         }
