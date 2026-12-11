@@ -1,7 +1,6 @@
 # Define a library for raymoblib
 add_library(raymoblib STATIC
     helper.c
-    android_ui.c
     vfs.c
     saf.c
     lifecycle.c
