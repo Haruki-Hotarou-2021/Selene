@@ -42,7 +42,7 @@ typedef struct SeleneAndroidVFSFile {
     char alias[256], path[4096], mode[8];
     unsigned char *data;
     size_t length, position;
-    int dirty;
+    int dirty, readable, writable, append;
 } SeleneAndroidVFSFile;
 
 static int saf_path(const char *p,char *alias,size_t cap,const char **relative)
@@ -79,31 +79,38 @@ void *SelenePlatformVFSOpenFile(const char *p,const char *m)
     char alias[256], resolved[4096];
     if(!saf_resolve_document_target(p,alias,sizeof(alias),resolved,sizeof(resolved))){ PHYSFS_File *native=RaymobVFSOpenFile(p,m); if(!native)return NULL; SeleneAndroidVFSFile *wrapped=calloc(1,sizeof(*wrapped)); if(!wrapped){RaymobVFSFileClose(native);return NULL;} wrapped->native=native; return wrapped; }
     const char *rel=resolved;
-    if(!*rel||strchr(m,'+'))return NULL;
+    if(!*rel)return NULL;
+    char base=m[0];
+    if(base!='r'&&base!='w'&&base!='a')return NULL;
+    int plus=strchr(m,'+')!=NULL;
+    for(const char *q=m+1;*q;q++)if(*q!='+'&&*q!='b'&&*q!='t')return NULL;
     SeleneAndroidVFSFile *f=calloc(1,sizeof(*f));if(!f)return NULL;
     f->saf=1;snprintf(f->alias,sizeof(f->alias),"%s",alias);
     snprintf(f->path,sizeof(f->path),"%s",rel);snprintf(f->mode,sizeof(f->mode),"%s",m);
+    f->readable=(base=='r'||plus);f->writable=(base!='r'||plus);f->append=(base=='a');
     int size=0;
-    if(m[0]=='r'||m[0]=='a'){
+    if(base=='r'||base=='a'){
         f->data=SeleneSafLoadFileData(alias,rel,&size);
-        if(!f->data&&m[0]=='r'){free(f);return NULL;}
+        if(!f->data&&base=='r'){free(f);return NULL;}
         if(size<0){free(f->data);free(f);return NULL;}f->length=(size_t)size;
-    } else if(m[0]!='w'){free(f);return NULL;}
-    if(m[0]=='w'){free(f->data);f->data=NULL;f->length=0;f->dirty=1;}
-    if(m[0]=='a')f->position=f->length;
+    }
+    if(base=='w'){free(f->data);f->data=NULL;f->length=0;f->dirty=1;}
+    if(f->append)f->position=f->length;
     if(!f->data){f->data=calloc(1,1);if(!f->data){free(f);return NULL;}}
     return f;
 }
 int64_t SelenePlatformVFSFileRead(void *v,void *b,uint64_t n)
 {
     SeleneAndroidVFSFile*f=v;if(!f)return -1;if(!f->saf)return RaymobVFSFileRead(f->native,b,n);
-    if(f->mode[0]!='r'||(!b&&n))return -1;size_t left=f->length-f->position;
+    if(!f->readable||(!b&&n))return -1;size_t left=f->length-f->position;
     size_t take=n<left?(size_t)n:left;if(take)memcpy(b,f->data+f->position,take);f->position+=take;return (int64_t)take;
 }
 int64_t SelenePlatformVFSFileWrite(void *v,const void *b,uint64_t n)
 {
     SeleneAndroidVFSFile*f=v;if(!f)return -1;if(!f->saf)return RaymobVFSFileWrite(f->native,b,n);
-    if(f->mode[0]=='r'||(!b&&n)||n>SIZE_MAX-f->position)return -1;
+    if(!f->writable||(!b&&n))return -1;
+    if(f->append)f->position=f->length;
+    if(n>SIZE_MAX-f->position)return -1;
     size_t end=f->position+(size_t)n;if(end>f->length){unsigned char*x=realloc(f->data,end?end:1);if(!x)return -1;memset(x+f->length,0,end-f->length);f->data=x;f->length=end;}
     if(n)memcpy(f->data+f->position,b,(size_t)n);f->position=end;f->dirty=1;return (int64_t)n;
 }
