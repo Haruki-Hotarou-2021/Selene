@@ -14,7 +14,10 @@ set(CMAKE_CXX_STANDARD 11)
 # Project
 # -----------------------------------------------------------------------------
 
-project("${APP_LIB_NAME}")
+if(NOT APP_LIB_NAME)
+    set(APP_LIB_NAME "selene")
+endif()
+project("${APP_LIB_NAME}" LANGUAGES C CXX)
 
 # -----------------------------------------------------------------------------
 # Native desktop builds (Linux / Windows)
