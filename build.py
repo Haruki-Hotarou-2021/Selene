@@ -1,137 +1,182 @@
 #!/usr/bin/env python3
+"""Build Selene for Android, Linux and Windows.
 
-"""Selene build helper.
-
-Regenerates the Lua bindings, optionally cleans stale native build output and
-builds the Android APK with Gradle.
-
-Usage:
-    python3 build.py                      # debug APK
-    python3 build.py --variant release    # release APK
-    python3 build.py release              # release APK (legacy positional)
-    python3 build.py --clean-native       # also wipe app/.cxx (slow rebuild)
-    python3 build.py --dry-run            # print what would run, change nothing
+Examples:
+  python build.py
+  python build.py --platform android
+  python build.py --platform android --arch arm64-v8a
+  python build.py --platform linux
+  python build.py --platform windows --arch x86_64
+  python build.py --platform all --variant release
+  python build.py --platform linux --toolchain-file cmake/toolchains/aarch64-linux.cmake
 """
-
 import argparse
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-
 BINDINGS_GENERATOR = ROOT / "app/src/main/cpp/tools/generate_lua_bindings.py"
-
-# Directories removed by a normal clean. app/.cxx holds the CMake cache and is
-# only removed when --clean-native is passed, because wiping it forces LuaJIT,
-# raylib and PhysFS to be rebuilt for every ABI.
-CLEAN_DIRS = [
-    ROOT / "build",
-    ROOT / "app/build",
-]
-NATIVE_CACHE_DIRS = [
-    ROOT / "app/.cxx",
-]
-
-# Windows uses gradlew.bat, everything else uses the shell script.
-GRADLEW = ROOT / ("gradlew.bat" if sys.platform.startswith("win") else "gradlew")
-
-EXPECTED_APK_COUNT = 5
+CPP_DIR = ROOT / "app/src/main/cpp"
+ANDROID_ABIS = ("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+CLEAN_DIRS = (ROOT / "build", ROOT / "app/build")
+NATIVE_CACHE_DIRS = (ROOT / "app/.cxx",)
+GRADLEW = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
 
 
-def run_cmd(cmd, dry_run=False):
-    printable = " ".join(str(part) for part in cmd)
-    print(f"Running: {printable}", flush=True)
-    if dry_run:
-        return
-    subprocess.run(cmd, cwd=ROOT, check=True)
+def run_cmd(cmd, dry_run=False, env=None):
+    cmd = [str(part) for part in cmd]
+    print("Running:", subprocess.list2cmdline(cmd), flush=True)
+    if not dry_run:
+        subprocess.run(cmd, cwd=ROOT, check=True, env=env)
 
 
-def clean_output(dry_run=False):
-    for directory in CLEAN_DIRS:
+def clean_output(dry_run=False, clean_native=False):
+    for directory in CLEAN_DIRS + (NATIVE_CACHE_DIRS if clean_native else ()):
         if directory.exists():
             print(f"Removing: {directory}", flush=True)
             if not dry_run:
                 shutil.rmtree(directory)
 
 
-def list_apks():
-    return sorted((ROOT / "app/build/outputs/apk").rglob("*.apk"))
-
-
 def parse_args(argv):
-    parser = argparse.ArgumentParser(description="Build Selene APKs.")
-    parser.add_argument(
-        "variant_positional",
-        nargs="?",
-        choices=["debug", "release"],
-        help="Legacy positional variant (debug|release).",
-    )
-    parser.add_argument(
-        "--variant",
-        choices=["debug", "release"],
-        default=None,
-        help="Build variant (default: debug).",
-    )
-    parser.add_argument(
-        "--skip-generate",
-        action="store_true",
-        help="Do not regenerate the Lua bindings.",
-    )
-    parser.add_argument(
-        "--clean-native",
-        action="store_true",
-        help="Also remove app/.cxx (forces full native rebuild).",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print the commands without executing them.",
-    )
+    parser = argparse.ArgumentParser(description="Build Selene for Android, Linux and Windows.")
+    parser.add_argument("variant_positional", nargs="?", choices=("debug", "release"),
+                        help="Legacy positional Android build variant.")
+    parser.add_argument("--variant", choices=("debug", "release"), default=None)
+    parser.add_argument("--platform", choices=("all", "android", "linux", "windows"),
+                        default="all", help="Target platform (default: all supported on this host).")
+    parser.add_argument("--arch", default="all",
+                        help="Target architecture: all, Android ABI, x86_64, x86 or arm64.")
+    parser.add_argument("--toolchain-file", type=Path,
+                        help="CMake toolchain file for a desktop cross-compile.")
+    parser.add_argument("--build-type", choices=("Debug", "Release", "RelWithDebInfo"),
+                        default="Release", help="CMake build type for desktop.")
+    parser.add_argument("--generator", default="Ninja", help="CMake generator for desktop builds.")
+    parser.add_argument("--skip-generate", action="store_true")
+    parser.add_argument("--clean-native", action="store_true",
+                        help="Also remove app/.cxx and force a full Android native rebuild.")
+    parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-
     if args.variant and args.variant_positional and args.variant != args.variant_positional:
         parser.error("conflicting variants given via --variant and positionally")
-
     args.variant = args.variant or args.variant_positional or "debug"
+    args.arch = args.arch.lower()
     return args
+
+
+def android_arches(arch):
+    aliases = {"arm": "armeabi-v7a", "arm64": "arm64-v8a",
+               "x86_32": "x86", "amd64": "x86_64"}
+    arch = aliases.get(arch, arch)
+    if arch == "all":
+        return list(ANDROID_ABIS)
+    if arch not in ANDROID_ABIS:
+        raise ValueError(f"Unsupported Android architecture '{arch}'. Choose: all, {', '.join(ANDROID_ABIS)}")
+    return [arch]
+
+
+def build_android(arch, variant, dry_run):
+    abis = android_arches(arch)
+    task = f"assemble{variant.capitalize()}"
+    run_cmd([str(GRADLEW), task, f"-PseleneAbis={','.join(abis)}"], dry_run)
+    if dry_run:
+        return
+    apks = sorted((ROOT / "app/build/outputs/apk").rglob("*.apk"))
+    print(f"Android build finished ({variant}; {', '.join(abis)}). APKs:")
+    for apk in apks:
+        print(f"  {apk.relative_to(ROOT)}")
+    if not apks:
+        raise RuntimeError("Gradle completed but no APK was produced.")
+
+
+def host_desktop_platform():
+    if sys.platform.startswith("win"):
+        return "windows"
+    if sys.platform.startswith(("linux", "freebsd")):
+        return "linux"
+    raise RuntimeError(f"Desktop builds are not configured for host '{sys.platform}'.")
+
+
+def desktop_arch(arch):
+    machine = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE")
+    if not machine:
+        try:
+            import platform
+            machine = platform.machine()
+        except Exception:
+            machine = ""
+    machine = machine.lower()
+    aliases = {"amd64": "x86_64", "x64": "x86_64", "i386": "x86",
+               "i686": "x86", "aarch64": "arm64", "arm64": "arm64"}
+    host_arch = aliases.get(machine, machine)
+    requested = host_arch if arch == "all" else aliases.get(arch, arch)
+    if not requested:
+        raise RuntimeError("Could not detect host architecture; pass --arch explicitly.")
+    if requested != host_arch and not os.environ.get("CMAKE_TOOLCHAIN_FILE"):
+        raise RuntimeError(
+            f"Desktop cross-compilation from {host_arch} to {requested} requires --toolchain-file.")
+    return requested
+
+
+def build_desktop(platform_name, arch, args):
+    if platform_name != host_desktop_platform() and not args.toolchain_file:
+        raise RuntimeError(
+            f"Cannot build {platform_name} on this {host_desktop_platform()} host without a cross-toolchain file.")
+    target_arch = desktop_arch(arch)
+    build_dir = ROOT / "build" / f"{platform_name}-{target_arch}"
+    dist_dir = ROOT / "dist" / f"{platform_name}-{target_arch}"
+    cmake = shutil.which("cmake")
+    if not cmake:
+        raise RuntimeError("CMake was not found in PATH.")
+    configure = [cmake, "-S", str(CPP_DIR), "-B", str(build_dir),
+                 "-G", args.generator, f"-DCMAKE_BUILD_TYPE={args.build_type}",
+                 "-DAPP_LIB_NAME=selene", f"-DCMAKE_SYSTEM_PROCESSOR={target_arch}"]
+    if args.toolchain_file:
+        toolchain = args.toolchain_file.resolve()
+        if not toolchain.is_file():
+            raise RuntimeError(f"CMake toolchain file not found: {toolchain}")
+        configure.append(f"-DCMAKE_TOOLCHAIN_FILE={toolchain}")
+    run_cmd(configure, args.dry_run)
+    run_cmd([cmake, "--build", str(build_dir), "--config", args.build_type, "--parallel"], args.dry_run)
+    if args.dry_run:
+        return
+    executable = build_dir / ("selene.exe" if platform_name == "windows" else "selene")
+    if not executable.is_file():
+        raise RuntimeError(f"Build succeeded but executable was not found: {executable}")
+    if dist_dir.exists():
+        shutil.rmtree(dist_dir)
+    dist_dir.mkdir(parents=True)
+    shutil.copy2(executable, dist_dir / executable.name)
+    assets = ROOT / "app/src/main/assets"
+    if assets.is_dir():
+        shutil.copytree(assets, dist_dir / "assets", dirs_exist_ok=True)
+    print(f"Desktop build finished: {dist_dir.relative_to(ROOT)}")
 
 
 def main(argv):
     args = parse_args(argv)
-    variant = args.variant
+    if args.platform == "all":
+        platforms = ["android", host_desktop_platform()]
+    else:
+        platforms = [args.platform]
 
-    clean_output(dry_run=args.dry_run)
-    if args.clean_native:
-        for directory in NATIVE_CACHE_DIRS:
-            if directory.exists():
-                print(f"Removing native cache: {directory}", flush=True)
-                if not args.dry_run:
-                    shutil.rmtree(directory)
+    clean_output(args.dry_run, args.clean_native)
     if not args.skip_generate:
-        run_cmd([sys.executable, str(BINDINGS_GENERATOR)], dry_run=args.dry_run)
-    run_cmd([str(GRADLEW), f"assemble{variant.capitalize()}"], dry_run=args.dry_run)
+        run_cmd([sys.executable, str(BINDINGS_GENERATOR)], args.dry_run)
 
-    if args.dry_run:
-        print(f"Dry run finished ({variant}). Nothing was built.")
-        return
-
-    apks = list_apks()
-    print(f"Build finished ({variant}). APKs:")
-    for apk in apks:
-        print(f"  {apk.relative_to(ROOT)}")
-
-    if len(apks) != EXPECTED_APK_COUNT:
-        print(
-            f"WARNING: expected {EXPECTED_APK_COUNT} APKs, found {len(apks)}.",
-            file=sys.stderr,
-        )
+    for platform_name in platforms:
+        if platform_name == "android":
+            build_android(args.arch, args.variant, args.dry_run)
+        else:
+            build_desktop(platform_name, args.arch, args)
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except subprocess.CalledProcessError as exc:
-        print(f"Command failed with exit code {exc.returncode}", file=sys.stderr)
-        sys.exit(exc.returncode)
+    except (subprocess.CalledProcessError, RuntimeError, ValueError) as exc:
+        print(f"Build failed: {exc}", file=sys.stderr)
+        sys.exit(getattr(exc, "returncode", 1))
