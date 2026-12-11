@@ -3951,7 +3951,7 @@ def c_escape(
             continue
 
         escaped.append(
-            f'"{line}\n"'
+            f'"{line}\\n"'
         )
 
     return "\n".join(
