@@ -4071,6 +4071,58 @@ def generate_module_header(
 # Struct registry filled while modules are generated.  Secondary
 # modules (raymath/rlgl/rcamera) reuse the structs that were
 # already declared by the primary raylib module.
+
+# ============================================================
+# Selene Core API bindings
+# ============================================================
+
+CORE_PUBLIC_HEADERS = [CPP_DIR / "vfs" / "vfs.h"]
+CORE_LUA = SELENE_API_DIR / "core.lua"
+
+
+def generate_core_lua_binding() -> None:
+    """Generate FFI declarations from public Core headers only."""
+    declarations = []
+    for header in CORE_PUBLIC_HEADERS:
+        if not header.is_file():
+            fail(f"Selene Core public header not found: {header}")
+        source = strip_c_comments(read_text(header))
+        lines = []
+        for line in source.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if stripped == 'extern "C" {' or stripped == "}":
+                continue
+            lines.append(line)
+        declarations.append("\n".join(lines))
+
+    cdef = "\n\n".join(declarations).strip()
+    if not cdef:
+        fail("No public Selene Core declarations were found.")
+
+    lua = (
+        "-- AUTO-GENERATED FILE. Do not edit manually.\n"
+        "-- Generated from public Selene Core headers; platform adapters excluded.\n"
+        'local ffi = require("ffi")\n\n'
+        "ffi.cdef[[\n" + cdef + "\n]]\n\n"
+        "local C = ffi.C\n"
+        "local M = {}\n"
+        "setmetatable(M, {\n"
+        "    __index = function(_, name)\n"
+        "        local ok, value = pcall(function() return C[name] end)\n"
+        "        if ok then return value end\n"
+        "        return nil\n"
+        "    end,\n"
+        "    __newindex = function() error('selene.core is read-only', 2) end,\n"
+        "})\n"
+        "return M\n"
+    )
+    write_text(CORE_LUA, lua)
+    print(f"  Core FFI: {CORE_LUA} ({len(CORE_PUBLIC_HEADERS)} public header(s))")
+
+
+
 KNOWN_STRUCTS: dict[str, list[dict]] = {}
 KNOWN_ALIASES: dict[str, str] = {}
 KNOWN_CALLBACKS: set[str] = set()
@@ -6584,7 +6636,7 @@ def main() -> None:
     # Selene
     # ========================================================
 
-    generate_selene_header(
+    # Generate bindings only from Core-owned public headers.\n    generate_core_lua_binding()\n\n    generate_selene_header(
         raylib_version
     )
 
