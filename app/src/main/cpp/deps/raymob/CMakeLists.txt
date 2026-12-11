@@ -1,6 +1,5 @@
 # Define a library for raymoblib
 add_library(raymoblib STATIC
-    vfs.c
     saf.c
 )
 
