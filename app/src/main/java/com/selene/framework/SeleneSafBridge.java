@@ -8,7 +8,7 @@ import android.util.Base64;
 import java.io.*;
 import java.util.*;
 
-/** Selene-owned SAF implementation; independent of RayMob's SafFolder. */
+/** Selene-owned SAF implementation; independent of legacy platform glue's SafFolder. */
 public final class SeleneSafBridge {
   private static final int REQUEST_TREE=0x53454C54, REQUEST_FILE=0x53454C46, REQUEST_SAVE=0x53454C47;
   private static final String PREFS="selene_saf_v1", KEY="mounts";
@@ -156,7 +156,7 @@ public final class SeleneSafBridge {
       if(u.startsWith("content://"))mounts.put(a,u);
     }catch(Exception ignored){}}
   }
-  /** Executes vibration through the Android framework without RayMob services. */
+  /** Executes vibration through the Android framework without legacy platform glue services. */
   public void vibrate(long milliseconds,float intensity,boolean useEffect){
     if(milliseconds<=0)return;
     try{
@@ -176,7 +176,7 @@ public final class SeleneSafBridge {
     }
   }
 
-  /** Keep the Android window awake without using RayMob's DisplayManager. */
+  /** Keep the Android window awake without using legacy platform glue's DisplayManager. */
   public void keepScreenOn(boolean enabled){
     activity.runOnUiThread(()->{
       if(enabled)activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -342,7 +342,7 @@ public final class SeleneSafBridge {
     }
 
     
-    /** Native VFS bootstrap paths, exposed without NativeActivity/RayMob access. */
+    /** Native VFS bootstrap paths, exposed without NativeActivity/legacy platform glue access. */
     public String getInternalDataPath() {
         try {
             java.io.File dir = activity.getFilesDir();
