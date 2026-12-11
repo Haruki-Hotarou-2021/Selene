@@ -28,7 +28,7 @@ if(NOT ANDROID_ABI)
     message(FATAL_ERROR "ANDROID_ABI is not defined.")
 endif()
 
-# RayMob supports Android 7.0+.
+# Selene supports Android 7.0+.
 # Android 7.0 = API 24.
 set(LUAJIT_ANDROID_API 24)
 
@@ -88,7 +88,7 @@ add_subdirectory(
 
 
 # -----------------------------------------------------------------------------
-# PhysicsFS (MUST be configured before RayMob because raymob links against it)
+# PhysicsFS
 # -----------------------------------------------------------------------------
 
 set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "Build PhysicsFS shared library" FORCE)
@@ -441,7 +441,6 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
         -Os
         -ffunction-sections
         -fdata-sections
-        -fvisibility=hidden
     )
     # Keep symbols needed by LuaJIT FFI visible.
     target_compile_options(${APP_LIB_NAME} PRIVATE
