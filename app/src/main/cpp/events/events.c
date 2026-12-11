@@ -15,6 +15,7 @@ typedef struct SeleneEventListener
 
 typedef struct SeleneEventDispatchEntry
 {
+    SeleneEventListenerId id;
     SeleneEventCallback callback;
     void *user_data;
 } SeleneEventDispatchEntry;
@@ -133,14 +134,36 @@ int SeleneEventsEmit(
     for (listener = s_listeners; listener != NULL && index < count; listener = listener->next)
     {
         if (strcmp(listener->event_name, event_name) != 0) continue;
+        entries[index].id = listener->id;
         entries[index].callback = listener->callback;
         entries[index].user_data = listener->user_data;
         index++;
     }
 
-    /* Snapshotting makes subscribe/unsubscribe from callbacks memory-safe. */
+    /*
+     * Snapshotting protects iteration from list mutations. Re-check each ID
+     * before dispatch so an earlier callback can unsubscribe a later listener,
+     * or shut down the bus, without that stale callback being invoked.
+     */
     for (index = 0; index < count; ++index)
-        entries[index].callback(event_name, payload, payload_size, entries[index].user_data);
+    {
+        SeleneEventListener *current;
+        int still_subscribed = 0;
+
+        if (!s_initialized) break;
+
+        for (current = s_listeners; current != NULL; current = current->next)
+        {
+            if (current->id == entries[index].id)
+            {
+                still_subscribed = 1;
+                break;
+            }
+        }
+
+        if (still_subscribed)
+            entries[index].callback(event_name, payload, payload_size, entries[index].user_data);
+    }
 
     free(entries);
     return 1;
