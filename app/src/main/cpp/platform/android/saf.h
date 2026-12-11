@@ -44,4 +44,10 @@ int SeleneAndroidHasNotificationPermission(void);
 const char *SeleneAndroidConsumeNotificationAction(void);
 const char *SeleneAndroidConsumeNotificationReply(void);
 
+
+/* App paths and localized Android resources. Returned strings are owned by caller. */
+const char *SeleneAndroidGetCacheDir(void);
+const char *SeleneAndroidGetAppStoragePath(void);
+const char *SeleneAndroidGetLocalizedString(const char *name);
+
 #endif
