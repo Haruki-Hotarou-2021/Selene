@@ -156,4 +156,24 @@ public final class SeleneSafBridge {
       if(u.startsWith("content://"))mounts.put(a,u);
     }catch(Exception ignored){}}
   }
+  /** Executes vibration through the Android framework without RayMob services. */
+  public void vibrate(long milliseconds,float intensity,boolean useEffect){
+    if(milliseconds<=0)return;
+    try{
+      android.os.Vibrator vibrator=(android.os.Vibrator)activity.getSystemService(Context.VIBRATOR_SERVICE);
+      if(vibrator==null||!vibrator.hasVibrator())return;
+      if(android.os.Build.VERSION.SDK_INT>=26&&useEffect){
+        int amplitude=(int)(Math.max(0.0f,Math.min(1.0f,intensity))*255.0f);
+        if(amplitude<1)amplitude=1;
+        android.os.VibrationEffect effect=android.os.VibrationEffect.createOneShot(
+          milliseconds,amplitude);
+        vibrator.vibrate(effect);
+      }else{
+        vibrator.vibrate(milliseconds);
+      }
+    }catch(Exception e){
+      android.util.Log.w("SelenePlatform","Vibration request failed",e);
+    }
+  }
+
 }
