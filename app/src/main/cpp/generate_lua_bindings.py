@@ -5125,11 +5125,18 @@ def generate_core_lua_binding(parser: Path) -> None:
 
     # rlparser expects each API declaration on one line. Keep struct/enum
     # formatting intact, while folding only Selene function prototypes.
+    # rlparser has a deliberately small C grammar. Normalize the one opaque
+    # forward declaration to a void alias; pointer ABI remains identical.
+    expanded = re.sub(
+        r"(?m)^typedef struct SeleneVFSStream SeleneVFSStream;$",
+        "typedef void SeleneVFSStream;",
+        expanded,
+    )
     expanded = re.sub(
         r"(?ms)^[ \t]*((?:const[ \t]+)?[A-Za-z_][A-Za-z0-9_]*"
-        r"(?:[ \t]+[A-Za-z_][A-Za-z0-9_]*)*[ \t]+\*?[ \t]*"
+        r"(?:[ \t]+[A-Za-z_][A-Za-z0-9_]*)*[ \t]+\*+[ \t]*"
         r"Selene[A-Za-z0-9_]*[ \t]*\()(.*?)\)\s*;",
-        lambda match: re.sub(r"\s+", " ", match.group(1) + match.group(2) + ");").strip(),
+        lambda match: "SELENE_API " + re.sub(r"\s+", " ", match.group(1) + match.group(2) + ");").strip(),
         expanded,
     )
     write_text(CORE_FLAT_HEADER, expanded)
