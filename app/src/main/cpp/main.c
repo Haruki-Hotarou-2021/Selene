@@ -1473,6 +1473,14 @@ static int SeleneRequire(
             L
         );
 
+    /* Native platform APIs exposed as a private Selene submodule. */
+    if (strcmp(name, "selene.vfs") == 0)
+    {
+        lua_getglobal(L, "__selene_vfs");
+        if (lua_istable(L, -1)) return 1;
+        lua_pop(L, 1);
+        return luaL_error(L, "Selene VFS module is not initialized");
+    }
 
     /*
      * --------------------------------------------------------
@@ -2290,13 +2298,10 @@ static int SeleneLuaOpenVFSModule(lua_State *L)
 
 static int RegisterSeleneVFSLuaModule(lua_State *L)
 {
-    lua_getglobal(L, "package");
-    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }
-    lua_getfield(L, -1, "preload");
-    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 0; }
-    lua_pushcfunction(L, SeleneLuaOpenVFSModule);
-    lua_setfield(L, -2, "selene.vfs");
-    lua_pop(L, 2);
+    /* SeleneRequire resolves private selene.* modules from its embedded
+     * registry, so package.preload is intentionally not used here. */
+    SeleneLuaOpenVFSModule(L);
+    lua_setglobal(L, "__selene_vfs");
     return 1;
 }
 
