@@ -30,14 +30,31 @@ public final class SeleneSafBridge {
       i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);activity.startActivityForResult(i,request);
     }catch(Exception e){pending=false;cancelled=true;}});
   }
-  public void openFolderPicker(){
-    if(pending)return;pending=true;cancelled=false;pendingUri=null;
-    activity.runOnUiThread(()->{try{
-      Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|
-        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-      activity.startActivityForResult(i,REQUEST_TREE);
-    }catch(Exception e){pending=false;cancelled=true;}});
+  public boolean openFolderPicker(){
+    if(activity==null||activity.isFinishing()||activity.isDestroyed())return false;
+    synchronized(this){
+      if(pending)return false;
+      pending=true;cancelled=false;pendingUri=null;
+    }
+    try {
+      activity.runOnUiThread(()->{
+        try {
+          if(activity.isFinishing()||activity.isDestroyed())throw new IllegalStateException("Activity is not available");
+          Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|
+            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+          activity.startActivityForResult(i,REQUEST_TREE);
+        } catch(Exception e) {
+          synchronized(this){pending=false;cancelled=true;}
+          android.util.Log.e("SeleneSAF","Unable to launch ACTION_OPEN_DOCUMENT_TREE",e);
+        }
+      });
+      return true;
+    } catch(Exception e) {
+      synchronized(this){pending=false;cancelled=true;}
+      android.util.Log.e("SeleneSAF","Unable to schedule folder picker",e);
+      return false;
+    }
   }
   public void onActivityResult(int code,int result,Intent data){
     if(code!=REQUEST_TREE&&code!=REQUEST_FILE&&code!=REQUEST_SAVE)return;

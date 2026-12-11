@@ -61,6 +61,9 @@ public class NativeLoader extends NativeActivity {
         SeleneSafBridge.nativeSetBridge(seleneSafBridge);
 
         super.onCreate(savedInstanceState);
+        // NativeActivity can recreate parts of its native lifecycle during
+        // super.onCreate(); publish the bridge again after Activity setup.
+        SeleneSafBridge.nativeSetBridge(seleneSafBridge);
         displayManager = new DisplayManager(this);
         softKeyboard = new SoftKeyboard(this);
     }

@@ -18,7 +18,17 @@ static int call_bool(const char*n,const char*sig,const char*a,const char*b){
  int at;JNIEnv*e=env_get(&at);if(!e||!g_bridge)return 0;jmethodID m=method(e,n,sig);jstring x=js(e,a),y=b?js(e,b):NULL;
  jboolean v=JNI_FALSE;if(m)v=b?(*e)->CallBooleanMethod(e,g_bridge,m,x,y):(*e)->CallBooleanMethod(e,g_bridge,m,x);
  if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);v=JNI_FALSE;}if(x)(*e)->DeleteLocalRef(e,x);if(y)(*e)->DeleteLocalRef(e,y);env_end(at);return v?1:0;}
-int SeleneSafOpenFolder(void){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"openFolderPicker","()V");if(m)(*e)->CallVoidMethod(e,g_bridge,m);int ok=m!=NULL;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;}env_end(a);return ok;}
+int SeleneSafOpenFolder(void){
+ int a;JNIEnv*e=env_get(&a);
+ if(!e){return 0;}
+ if(!g_bridge){env_end(a);return 0;}
+ jmethodID m=method(e,"openFolderPicker","()Z");
+ jboolean accepted=JNI_FALSE;
+ if(m)accepted=(*e)->CallBooleanMethod(e,g_bridge,m);
+ if((*e)->ExceptionCheck(e)){(*e)->ExceptionDescribe(e);(*e)->ExceptionClear(e);accepted=JNI_FALSE;}
+ env_end(a);
+ return accepted==JNI_TRUE;
+}
 int SeleneSafIsOpenFolderPending(void){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"isPickerPending","()Z");jboolean v=m?(*e)->CallBooleanMethod(e,g_bridge,m):0;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);v=0;}env_end(a);return v?1:0;}
 int SeleneSafWasOpenFolderCancelled(void){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"wasPickerCancelled","()Z");jboolean v=m?(*e)->CallBooleanMethod(e,g_bridge,m):0;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);v=0;}env_end(a);return v?1:0;}
 int SeleneSafPollOpenFolder(char*out,size_t cap){
