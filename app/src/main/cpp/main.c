@@ -4646,6 +4646,22 @@ static int SeleneInstallLuaIO(
     lua_pushcfunction(L, SeleneIOType);
     lua_setfield(L, -2, "type");
 
+    /*
+     * Do not leave Lua's native FILE* streams or host-process file
+     * helpers reachable: they bypass the Selene VFS entirely.
+     * Applications select VFS-backed streams with io.input/output.
+     */
+    lua_pushnil(L);
+    lua_setfield(L, -2, "stdin");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "stdout");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "stderr");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "tmpfile");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "popen");
+
     lua_pop(
         L,
         1
