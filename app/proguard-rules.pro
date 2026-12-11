@@ -27,6 +27,7 @@
 
 # SAF is accessed from native code through JNI/reflection. Keep its class,
 # methods and native callback names unchanged in minified release builds.
+-keep class com.selene.framework.SeleneSafBridge { *; }
 
 -keep class **.AndroidUI { *; }
 
