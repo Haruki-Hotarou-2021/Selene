@@ -17,6 +17,142 @@ set(CMAKE_CXX_STANDARD 11)
 project("${APP_LIB_NAME}")
 
 # -----------------------------------------------------------------------------
+# Native desktop builds (Linux / Windows)
+# -----------------------------------------------------------------------------
+
+if(NOT ANDROID AND NOT EMSCRIPTEN)
+    if(WIN32)
+        set(SELENE_PLATFORM_NAME "Windows")
+    elseif(UNIX)
+        set(SELENE_PLATFORM_NAME "Linux")
+    else()
+        message(FATAL_ERROR "Unsupported native desktop platform.")
+    endif()
+
+    message(STATUS "Selene desktop build: ${SELENE_PLATFORM_NAME}")
+
+    # Raylib desktop backend.
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(PLATFORM "Desktop" CACHE STRING "" FORCE)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/deps/raylib)
+
+    # PhysicsFS: same archive/storage support as Android.
+    set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_BUILD_STATIC ON CACHE BOOL "" FORCE)
+    set(PHYSFS_BUILD_TEST OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_INSTALL OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_ZIP ON CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_7Z OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_GRP OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_WAD OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_CSM OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_HOG OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_MVL OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_QPAK OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_ROFS OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_SLB OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_ISO9660 OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_VDF OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_LECARCHIVES OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_ARCHIVE_POD OFF CACHE BOOL "" FORCE)
+    set(PHYSFS_PLATFORM_SDL3 OFF CACHE BOOL "" FORCE)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/deps/physfs
+        ${CMAKE_CURRENT_BINARY_DIR}/physfs EXCLUDE_FROM_ALL)
+
+    if(NOT TARGET PhysFS::PhysFS-static)
+        message(FATAL_ERROR "PhysicsFS static target was not created.")
+    endif()
+
+    # Build LuaJIT from an isolated copy; never dirty the dependency submodule.
+    set(LUAJIT_SOURCE_DIR "${CMAKE_SOURCE_DIR}/deps/luajit")
+    set(LUAJIT_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/luajit-build")
+    set(LUAJIT_SRC_DIR "${LUAJIT_BUILD_DIR}/src")
+    set(LUAJIT_LIBRARY "${LUAJIT_SRC_DIR}/libluajit.a")
+    if(NOT EXISTS "${LUAJIT_SOURCE_DIR}/src/Makefile")
+        message(FATAL_ERROR "LuaJIT submodule is missing or uninitialized: ${LUAJIT_SOURCE_DIR}")
+    endif()
+    find_program(LUAJIT_MAKE NAMES make mingw32-make gmake)
+    if(NOT LUAJIT_MAKE)
+        message(FATAL_ERROR "GNU Make is required to build LuaJIT.")
+    endif()
+    file(REMOVE_RECURSE "${LUAJIT_BUILD_DIR}")
+    file(MAKE_DIRECTORY "${LUAJIT_BUILD_DIR}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${LUAJIT_SOURCE_DIR}" "${LUAJIT_BUILD_DIR}"
+        RESULT_VARIABLE LUAJIT_COPY_RESULT)
+    if(NOT LUAJIT_COPY_RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to stage LuaJIT sources.")
+    endif()
+
+    if(WIN32)
+        set(LUAJIT_TARGET_SYS "Windows")
+    else()
+        set(LUAJIT_TARGET_SYS "Linux")
+    endif()
+    execute_process(
+        COMMAND "${LUAJIT_MAKE}" -C "${LUAJIT_SRC_DIR}"
+            "BUILDMODE=static" "TARGET_SYS=${LUAJIT_TARGET_SYS}" libluajit.a
+        RESULT_VARIABLE LUAJIT_BUILD_RESULT)
+    if(NOT LUAJIT_BUILD_RESULT EQUAL 0 OR NOT EXISTS "${LUAJIT_LIBRARY}")
+        message(FATAL_ERROR "LuaJIT static library build failed.")
+    endif()
+    add_library(luajit STATIC IMPORTED GLOBAL)
+    set_target_properties(luajit PROPERTIES
+        IMPORTED_LOCATION "${LUAJIT_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LUAJIT_SRC_DIR}")
+
+    # Select shared runtime and exactly one native platform adapter.
+    file(GLOB_RECURSE SOURCES "${CMAKE_SOURCE_DIR}/*.c" "${CMAKE_SOURCE_DIR}/*.cpp")
+    list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/deps/.*")
+    list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/tools/.*")
+    if(WIN32)
+        list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(android|linux|web)/")
+    else()
+        list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(android|windows|web)/")
+    endif()
+
+    add_executable(selene ${SOURCES})
+    target_include_directories(selene PRIVATE
+        "${CMAKE_SOURCE_DIR}/deps/raylib"
+        "${CMAKE_SOURCE_DIR}/deps/raylib/src"
+        "${LUAJIT_SRC_DIR}"
+        "${CMAKE_SOURCE_DIR}/deps/physfs/src"
+        "${CMAKE_SOURCE_DIR}/deps/api/raylib"
+        "${CMAKE_SOURCE_DIR}/deps/api/selene")
+
+    target_compile_definitions(selene PRIVATE PLATFORM_DESKTOP)
+    set_target_properties(selene PROPERTIES ENABLE_EXPORTS TRUE)
+
+    target_link_libraries(selene PRIVATE
+        "-Wl,--whole-archive" raylib "-Wl,--no-whole-archive"
+        luajit PhysFS::PhysFS-static)
+
+    if(WIN32)
+        target_link_libraries(selene PRIVATE ole32 shell32 uuid winmm gdi32 opengl32 ws2_32)
+    else()
+        find_package(Threads REQUIRED)
+        target_link_libraries(selene PRIVATE ${CMAKE_DL_LIBS} m Threads::Threads)
+    endif()
+
+    if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
+        target_compile_options(selene PRIVATE
+            $<$<C_COMPILER_ID:GNU,Clang>:-O2>
+            $<$<C_COMPILER_ID:GNU,Clang>:-ffunction-sections>
+            $<$<C_COMPILER_ID:GNU,Clang>:-fdata-sections>)
+    endif()
+    if(UNIX AND NOT APPLE)
+        target_link_options(selene PRIVATE
+            "-Wl,--export-dynamic" "-Wl,--gc-sections")
+    endif()
+
+    install(TARGETS selene RUNTIME DESTINATION .)
+    return()
+endif()
+
+# -----------------------------------------------------------------------------
 # Android configuration
 # -----------------------------------------------------------------------------
 
