@@ -387,6 +387,9 @@ set_target_properties(
 
 file(GLOB_RECURSE SOURCES "${CMAKE_SOURCE_DIR}/*.c" "${CMAKE_SOURCE_DIR}/*.cpp")
 list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/deps/.*")
+# Host-side generators are executed by Python and must never be compiled
+# into the Android shared library (rlparser.c has its own main()).
+list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/tools/.*")
 
 # Compile exactly one platform adapter. The Android toolchain is the
 # only enabled target in this stage; the other branches establish source
