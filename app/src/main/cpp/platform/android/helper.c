@@ -1,7 +1,7 @@
 /*
  * Selene Android helper adapter.
  *
- * Replaces RayMob helper.c with a bridge owned by Selene. JNI and Activity
+ * Implements the Selene Android helper bridge with a bridge owned by Selene. JNI and Activity
  * access stay encapsulated in saf.c/SeleneSafBridge.java.
  */
 
