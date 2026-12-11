@@ -226,17 +226,6 @@ int SeleneVFSGetDirectoryFileCountEx(const char *p,const char *f,int recursive) 
 int SeleneVFSGetDirectoryFileCount(const char *p) { return SeleneVFSGetDirectoryFileCountEx(p,NULL,0); }
 char *SeleneVFSLoadFileText(const char *p) { return SelenePlatformVFSLoadFileText(p); }
 int SeleneVFSSaveFileText(const char *p,const char *t) { return SelenePlatformVFSSaveFileText(p,t); }
-static unsigned char *SeleneVFSRaylibLoadData(const char *p,int *n) { return SeleneVFSLoadFileData(p,n); }
-static bool SeleneVFSRaylibSaveData(const char *p,const void *d,int n) { return SeleneVFSSaveFileData(p,d,n)!=0; }
-static char *SeleneVFSRaylibLoadText(const char *p) { return SeleneVFSLoadFileText(p); }
-static bool SeleneVFSRaylibSaveText(const char *p,const char *t) { return SeleneVFSSaveFileText(p,t)!=0; }
-void SeleneVFSRegisterRaylibCallbacks(void)
-{
-    SetLoadFileDataCallback(SeleneVFSRaylibLoadData);
-    SetSaveFileDataCallback(SeleneVFSRaylibSaveData);
-    SetLoadFileTextCallback(SeleneVFSRaylibLoadText);
-    SetSaveFileTextCallback(SeleneVFSRaylibSaveText);
-}
 int SeleneVFSOpenFolder(void) { return SelenePlatformVFSOpenFolder(); }
 int SeleneVFSWaitOpenFolder(char *a,size_t n,int t) { return SelenePlatformVFSWaitOpenFolder(a,n,t); }
 int SeleneVFSIsOpenFolderPending(void) { return SelenePlatformVFSIsOpenFolderPending(); }
