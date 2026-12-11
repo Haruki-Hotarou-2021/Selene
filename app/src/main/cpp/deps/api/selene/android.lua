@@ -1,7 +1,26 @@
 -- Android platform API exposed directly through selene/sel/rl and globals.
 local M = {}
-local rm = require("raymob")
 local ffi = require("ffi")
+
+ffi.cdef[[
+    int SeleneAndroidSetScreenOrientation(int);
+    int SeleneAndroidGetScreenOrientation(void);
+    int SeleneAndroidShowSoftKeyboard(void);
+    int SeleneAndroidHideSoftKeyboard(void);
+    int SeleneAndroidGetLastSoftKeyCode(void);
+    int SeleneAndroidGetLastSoftKeyLabel(void);
+    int SeleneAndroidGetLastSoftKeyUnicode(void);
+    int SeleneAndroidClearLastSoftKey(void);
+    int SeleneAndroidShowToast(const char*, int, int, int, int);
+    int SeleneAndroidShowNotificationJson(const char*);
+    int SeleneAndroidCancelNotification(int);
+    int SeleneAndroidCancelAllNotifications(void);
+    int SeleneAndroidRequestNotificationPermission(void);
+    int SeleneAndroidHasNotificationPermission(void);
+    const char *SeleneAndroidConsumeNotificationAction(void);
+    const char *SeleneAndroidConsumeNotificationReply(void);
+]]
+
 
 M.ORIENTATION_PORTRAIT = 0
 M.ORIENTATION_PORTRAIT_REVERSED = 1
@@ -42,12 +61,12 @@ function M.setOrientation(value)
     end
     assert(type(value) == "number" and value == math.floor(value)
         and value >= 0 and value <= 15, "invalid Android orientation: " .. tostring(value))
-    rm.RaymobSetScreenOrientation(value)
+    ffi.C.SeleneAndroidSetScreenOrientation(value)
 end
 M.set_orientation = M.setOrientation
-function M.getOrientation() return tonumber(rm.GetScreenOrientation()) end
+function M.getOrientation() return tonumber(ffi.C.SeleneAndroidGetScreenOrientation()) end
 M.get_orientation = M.getOrientation
-function M.unlockOrientation() rm.RaymobUnlockOrientation() end
+function M.unlockOrientation() ffi.C.SeleneAndroidSetScreenOrientation(M.ORIENTATION_FULL_SENSOR) end
 M.unlock_orientation = M.unlockOrientation
 function M.portrait() M.setOrientation("portrait") end
 function M.portraitReversed() M.setOrientation("portrait_reversed") end
@@ -60,13 +79,22 @@ function M.fullUser() M.setOrientation("full_user") end
 function M.lockOrientation() M.setOrientation("locked") end
 
 -- Keyboard helpers are flat functions; no keyboard subtable is exported.
-function M.showSoftKeyboard() rm.ShowSoftKeyboard() end
-function M.hideSoftKeyboard() rm.HideSoftKeyboard() end
-function M.getLastSoftKeyCode() return tonumber(rm.GetLastSoftKeyCode()) end
-function M.getLastSoftKeyLabel() return tonumber(rm.GetLastSoftKeyLabel()) end
-function M.getLastSoftKeyUnicode() return tonumber(rm.GetLastSoftKeyUnicode()) end
-function M.getLastSoftKeyChar() return rm.GetLastSoftKeyChar() end
-function M.clearLastSoftKey() rm.ClearLastSoftKey() end
+function M.showSoftKeyboard() ffi.C.SeleneAndroidShowSoftKeyboard() end
+function M.hideSoftKeyboard() ffi.C.SeleneAndroidHideSoftKeyboard() end
+function M.getLastSoftKeyCode() return tonumber(ffi.C.SeleneAndroidGetLastSoftKeyCode()) end
+function M.getLastSoftKeyLabel() return tonumber(ffi.C.SeleneAndroidGetLastSoftKeyLabel()) end
+function M.getLastSoftKeyUnicode() return tonumber(ffi.C.SeleneAndroidGetLastSoftKeyUnicode()) end
+function M.getLastSoftKeyChar()
+    local code = M.getLastSoftKeyCode()
+    if code == 66 then return "\n" end
+    if code == 67 then return "\b" end
+    if not code or code == 0 then return "" end
+    local unicode = M.getLastSoftKeyUnicode()
+    if not unicode or unicode <= 0 then return "" end
+    if unicode > 0xFF then return "?" end
+    return string.char(unicode)
+end
+function M.clearLastSoftKey() ffi.C.SeleneAndroidClearLastSoftKey() end
 
 M.TOAST_SHORT, M.TOAST_LONG = 0, 1
 M.TOAST_BOTTOM, M.TOAST_CENTER, M.TOAST_TOP = 0, 1, 2
@@ -78,17 +106,6 @@ M.NOTIFICATION_PRIORITY_DEFAULT, M.NOTIFICATION_PRIORITY_HIGH, M.NOTIFICATION_PR
 M.NOTIFICATION_IMPORTANCE_NONE, M.NOTIFICATION_IMPORTANCE_MIN = 0, 1
 M.NOTIFICATION_IMPORTANCE_LOW, M.NOTIFICATION_IMPORTANCE_DEFAULT = 2, 3
 M.NOTIFICATION_IMPORTANCE_HIGH, M.NOTIFICATION_IMPORTANCE_MAX = 4, 5
-
-ffi.cdef[[
-    void RaymobShowToast(const char*, int, int, int, int);
-    void RaymobShowNotificationJson(const char*);
-    void RaymobCancelNotification(int);
-    void RaymobCancelAllNotifications(void);
-    bool RaymobRequestNotificationPermission(void);
-    bool RaymobHasNotificationPermission(void);
-    const char *RaymobGetNotificationAction(void);
-    const char *RaymobGetNotificationReply(void);
-]]
 
 local function json_string(s)
     return '"' .. tostring(s):gsub('[%z\1-\31\\"]', function(c)
@@ -131,30 +148,30 @@ end
 function M.toast(text, options)
     options = options or {}
     assert(type(text) == "string", "toast text must be a string")
-    ffi.C.RaymobShowToast(text, options.duration or M.TOAST_SHORT,
+    ffi.C.SeleneAndroidShowToast(text, options.duration or M.TOAST_SHORT,
         options.gravity or M.TOAST_BOTTOM, options.background_color or 0xDD222222,
         options.text_color or 0xFFFFFFFF)
     return true
 end
 function M.notify(options)
     assert(type(options) == "table", "notify expects an options table")
-    ffi.C.RaymobShowNotificationJson(encode(options, {}))
+    ffi.C.SeleneAndroidShowNotificationJson(encode(options, {}))
     return true
 end
 function M.notifyBigText(options) options=options or {}; options.style=M.NOTIFICATION_BIG_TEXT; return M.notify(options) end
 function M.notifyBigPicture(options) options=options or {}; options.style=M.NOTIFICATION_BIG_PICTURE; return M.notify(options) end
 function M.notifyInbox(options) options=options or {}; options.style=M.NOTIFICATION_INBOX; return M.notify(options) end
 function M.notifyProgress(options) options=options or {}; options.style=M.NOTIFICATION_PROGRESS; return M.notify(options) end
-function M.cancelNotification(id) ffi.C.RaymobCancelNotification(id or 1); return true end
-function M.cancelAllNotifications() ffi.C.RaymobCancelAllNotifications(); return true end
-function M.requestNotificationPermission() return ffi.C.RaymobRequestNotificationPermission() end
-function M.hasNotificationPermission() return ffi.C.RaymobHasNotificationPermission() end
+function M.cancelNotification(id) ffi.C.SeleneAndroidCancelNotification(id or 1); return true end
+function M.cancelAllNotifications() ffi.C.SeleneAndroidCancelAllNotifications(); return true end
+function M.requestNotificationPermission() return ffi.C.SeleneAndroidRequestNotificationPermission() end
+function M.hasNotificationPermission() return ffi.C.SeleneAndroidHasNotificationPermission() end
 function M.getNotificationReply()
-    local p = ffi.C.RaymobGetNotificationReply()
+    local p = ffi.C.SeleneAndroidConsumeNotificationReply()
     return p ~= nil and ffi.string(p) or nil
 end
 function M.getNotificationAction()
-    local p = ffi.C.RaymobGetNotificationAction()
+    local p = ffi.C.SeleneAndroidConsumeNotificationAction()
     return p ~= nil and ffi.string(p) or nil
 end
 
