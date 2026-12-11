@@ -1,4 +1,5 @@
 #include "../platform.h"
+#include "../../vfs/vfs.h"
 
 #include "raymob.h"
 #include "physfs.h"
