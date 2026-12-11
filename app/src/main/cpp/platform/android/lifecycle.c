@@ -2,7 +2,7 @@
  * Selene Android lifecycle adapter.
  *
  * Lifecycle and window callbacks are delivered by NativeLoader through
- * SeleneSafBridge JNI entry points. No android_app or RayMob glue is used.
+ * SeleneSafBridge JNI entry points. No android_app or legacy platform glue is used.
  */
 
 #include <jni.h>
