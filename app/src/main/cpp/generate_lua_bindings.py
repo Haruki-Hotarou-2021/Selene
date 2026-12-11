@@ -30,8 +30,6 @@ RAYMATH_HEADER = RAYLIB_DIR / "src" / "raymath.h"
 RLGL_HEADER = RAYLIB_DIR / "src" / "rlgl.h"
 RCAMERA_HEADER = RAYLIB_DIR / "src" / "rcamera.h"
 
-RAYMOB_DIR = DEPS_DIR / "raymob"
-RAYMOB_HEADER = RAYMOB_DIR / "raymob.h"
 
 RLPARSER_SOURCE = (
     RAYLIB_DIR
@@ -43,7 +41,6 @@ RLPARSER_SOURCE = (
 API_DIR = DEPS_DIR / "api"
 
 RAYLIB_API_DIR = API_DIR / "raylib"
-RAYMOB_API_DIR = API_DIR / "raymob"
 SELENE_API_DIR = API_DIR / "selene"
 
 # Per-header Lua modules (one file per public header)
@@ -55,19 +52,9 @@ RCAMERA_MOD_LUA = RAYLIB_API_DIR / "rcamera.lua"
 # Legacy combined name kept as alias path for tooling; no longer the primary output
 RAYLIB_LUA = RAYLIB_MOD_LUA
 
-RAYMOB_LUA = (
-    RAYMOB_API_DIR
-    / "raymob-lua.lua"
-)
-
 RAYLIB_H = (
     RAYLIB_API_DIR
     / "raylib-lua.h"
-)
-
-RAYMOB_H = (
-    RAYMOB_API_DIR
-    / "raymob-lua.h"
 )
 
 SELENE_H = (
@@ -109,63 +96,6 @@ RCAMERA_JSON = (
     WORK_DIR
     / "rcamera.json"
 )
-
-RAYMOB_JSON = (
-    WORK_DIR
-    / "raymob.json"
-)
-
-RAYMOB_PARSER_HEADER = (
-    WORK_DIR
-    / "raymob-parser.h"
-)
-
-
-# ============================================================
-# Raylib public/external types
-# ============================================================
-
-RAYLIB_EXTERNAL_TYPES = {
-    "Vector2",
-    "Vector3",
-    "Vector4",
-    "Matrix",
-    "Color",
-    "Rectangle",
-    "Image",
-    "Texture",
-    "Texture2D",
-    "TextureCubemap",
-    "RenderTexture",
-    "RenderTexture2D",
-    "NPatchInfo",
-    "GlyphInfo",
-    "Font",
-    "Camera2D",
-    "Camera3D",
-    "Camera",
-    "Mesh",
-    "Shader",
-    "Material",
-    "MaterialMap",
-    "Model",
-    "ModelAnimation",
-    "Transform",
-    "BoneInfo",
-    "Ray",
-    "RayCollision",
-    "BoundingBox",
-    "Wave",
-    "Sound",
-    "Music",
-    "AudioStream",
-    "VrDeviceInfo",
-    "VrStereoConfig",
-    "FilePathList",
-    "AutomationEvent",
-    "AutomationEventList",
-}
-
 
 # ============================================================
 # LuaJIT FFI native types
@@ -213,9 +143,6 @@ FFI_BASE_ALIASES = {
 # ============================================================
 
 MANUAL_OPAQUE_TYPES = {
-    "android_app",
-    "JNIEnv",
-    "jobject",
 }
 
 
@@ -1557,120 +1484,6 @@ def run_rlparser(
     return data
 
 
-# ============================================================
-# RayMob preprocessing
-# ============================================================
-
-def prepare_raymob_header() -> Path:
-
-    if not RAYMOB_HEADER.exists():
-
-        fail(
-            "RayMob header not found:\n"
-            f"  {RAYMOB_HEADER}"
-        )
-
-    source = read_text(
-        RAYMOB_HEADER
-    )
-
-    output = []
-
-    for line in source.splitlines():
-
-        stripped = line.strip()
-
-        # ----------------------------------------------------
-        # Preprocessor / empty lines
-        # ----------------------------------------------------
-
-        if (
-            not stripped
-            or stripped.startswith("#")
-        ):
-
-            output.append(
-                line
-            )
-
-            continue
-
-        # ----------------------------------------------------
-        # typedefs
-        # ----------------------------------------------------
-
-        if stripped.startswith(
-            "typedef"
-        ):
-
-            output.append(
-                line
-            )
-
-            continue
-
-        if "typedef" in stripped:
-
-            output.append(
-                line
-            )
-
-            continue
-
-        # ----------------------------------------------------
-        # Function declaration
-        # ----------------------------------------------------
-
-        is_function = (
-            "(" in stripped
-            and ")" in stripped
-            and stripped.endswith(";")
-        )
-
-        if is_function:
-
-            indentation = (
-                line[
-                    :len(line)
-                    - len(line.lstrip())
-                ]
-            )
-
-            if stripped.startswith(
-                "RMAPI "
-            ):
-
-                output.append(
-                    line
-                )
-
-            else:
-
-                output.append(
-                    f"{indentation}"
-                    f"RMAPI "
-                    f"{stripped}"
-                )
-
-        else:
-
-            output.append(
-                line
-            )
-
-    write_text(
-        RAYMOB_PARSER_HEADER,
-        "\n".join(output)
-        + "\n"
-    )
-
-    return RAYMOB_PARSER_HEADER
-
-
-# ============================================================
-# Parser data validation
-# ============================================================
-
 def validate_parser_data(
     data: dict,
     module_name: str
@@ -1727,33 +1540,8 @@ def validate_parser_data(
 # Type filtering
 # ============================================================
 
-def filter_structs(
-    structs: list[dict],
-    module_name: str
-) -> list[dict]:
-
-    if module_name != "raymob":
-
-        return list(structs)
-
-    result = []
-
-    for struct in structs:
-
-        name = struct.get(
-            "name",
-            ""
-        )
-
-        if name in RAYLIB_EXTERNAL_TYPES:
-
-            continue
-
-        result.append(
-            struct
-        )
-
-    return result
+def filter_structs(structs: list[dict]) -> list[dict]:
+    return list(structs)
 
 
 def filter_aliases(
@@ -3087,28 +2875,6 @@ def validate_ffi_declarations(declarations: str, module_name: str) -> None:
 
 
 # ============================================================
-# RayMob-specific types
-# ============================================================
-
-def build_raymob_types() -> list[str]:
-
-    return [
-        "/* RayMob platform types */",
-
-        "typedef struct android_app android_app;",
-        "typedef struct JNIEnv JNIEnv;",
-
-        "typedef void *jobject;",
-
-        "/* PhysicsFS scalar types (PHYSFS_File is opaque above) */",
-        "typedef long long PHYSFS_sint64;",
-        "typedef unsigned long long PHYSFS_uint64;",
-
-        "",
-    ]
-
-
-# ============================================================
 # Raylib-specific types
 # ============================================================
 
@@ -3139,8 +2905,7 @@ def build_ffi_declarations(
         data.get(
             "structs",
             []
-        ),
-        module_name
+        )
     )
 
     aliases = filter_aliases(
@@ -3219,34 +2984,14 @@ def build_ffi_declarations(
         manual_opaque
     )
 
-    # raymob must not forward-declare Raylib types already completed by raylib.lua
-    if module_name == "raymob":
-        all_opaque -= {
-            "Vector2", "Vector3", "Vector4", "Quaternion", "Matrix", "Color",
-            "Rectangle", "Image", "Texture", "Texture2D", "TextureCubemap",
-            "RenderTexture", "RenderTexture2D", "Camera", "Camera2D", "Camera3D",
-            "Font", "GlyphInfo", "Shader", "Material", "Mesh", "Model",
-            "BoundingBox", "Ray", "RayCollision", "Wave", "AudioStream",
-            "Sound", "Music", "VrDeviceInfo", "VrStereoConfig", "FilePathList",
-            "AutomationEvent", "AutomationEventList",
-        }
-
     # --------------------------------------------------------
     # Build declarations.
     # --------------------------------------------------------
 
     lines = []
 
-    # CRITICAL: raymob.lua does require("raylib") first. Re-typedef of uint8_t /
-    # Vector3 / etc. makes the ENTIRE ffi.cdef fail, so RaymobWaitOpenFolder
-    # never gets registered → "missing declaration for symbol".
-    if module_name == "raymob":
-        lines.append("/* Base types + Raylib structs: provided by require(\"raylib\") */")
-        lines.append("")
-        lines.extend(build_raymob_types())
-    else:
-        lines.extend(build_ffi_base_types())
-        lines.extend(build_raylib_types())
+    lines.extend(build_ffi_base_types())
+    lines.extend(build_raylib_types())
 
     # --------------------------------------------------------
     # Opaque declarations
@@ -4069,19 +3814,6 @@ def validate_generated_lua(
         allowed.add("Color")
         # Structs use ffi.metatype; string/API wrappers match C names below.
 
-    if module_name == "raymob":
-        allowed.update({
-            "OpenFolder",
-            "WaitOpenFolder",
-            "IsOpenFolderPending",
-            "WasOpenFolderCancelled",
-            "GetLastOpenedFolder",
-            "GetSafMountCount",
-            "GetSafMountAlias",
-            "IsSafAlias",
-            "UnmountSaf",
-        })
-
     # C API names may have explicit Lua wrappers (string conversion, etc.)
     for fn in functions or []:
         name = fn.get("name") if isinstance(fn, dict) else None
@@ -4330,7 +4062,7 @@ def generate_module_header(
 # ============================================================
 
 # Struct registry filled while modules are generated.  Secondary
-# modules (raymath/rlgl/rcamera/raymob) reuse the structs that were
+# modules (raymath/rlgl/rcamera) reuse the structs that were
 # already declared by the primary raylib module.
 KNOWN_STRUCTS: dict[str, list[dict]] = {}
 KNOWN_ALIASES: dict[str, str] = {}
@@ -4956,9 +4688,6 @@ INT64_RETURN_TYPES = {
 STRING_LIST_RETURNS = {
     "LoadTextLines": "UnloadTextLines",
     "TextSplit": None,
-    "RaymobVFSListDirectory": "RaymobVFSFreeDirectoryList",
-    "RaymobVFSListDirectoryEx": "RaymobVFSFreeDirectoryList",
-    "RaymobSafListDirectory": "RaymobVFSFreeDirectoryList",
 }
 
 
@@ -6110,406 +5839,6 @@ def generate_raylib(
 
 
 
-def inject_raymob_friendly_aliases(lua_source: str) -> str:
-    """
-    Guarantee SAF FFI declarations + short names.
-
-    The main raymob ffi.cdef may fail (type redefinition).  LuaJIT then
-    registers NOTHING from that block, including RaymobWaitOpenFolder.
-    A second, minimal pcall(ffi.cdef) with only SAF prototypes always runs
-    so the symbols exist regardless of main-cdef success.
-    """
-    saf_tail = """
--- ========================================================
--- SAF FFI + short names (always; survives main cdef failure)
--- ========================================================
-pcall(ffi.cdef, [[
-  bool RaymobOpenFolder(void);
-  bool RaymobWaitOpenFolder(char *outAlias, size_t outAliasSize, int timeout_ms);
-  bool RaymobIsOpenFolderPending(void);
-  bool RaymobWasOpenFolderCancelled(void);
-  bool RaymobPollOpenFolder(char *outAlias, size_t outAliasSize);
-  const char *RaymobGetLastOpenedFolder(void);
-  int RaymobGetSafMountCount(void);
-  const char *RaymobGetSafMountAlias(int index);
-  const char *RaymobGetSafMountUri(const char *alias);
-  bool RaymobIsSafAlias(const char *alias);
-  bool RaymobUnmountSaf(const char *alias);
-]])
-
-do
-    rawset(raymob, 'OpenFolder', function()
-        return ffi.C.RaymobOpenFolder()
-    end)
-    rawset(raymob, 'WaitOpenFolder', function(timeout_ms)
-        timeout_ms = timeout_ms or -1
-        local buf = ffi.new('char[64]')
-        local ok = ffi.C.RaymobWaitOpenFolder(buf, 64, timeout_ms)
-        if ok == false or ok == 0 then
-            return nil
-        end
-        return ffi.string(buf)
-    end)
-    rawset(raymob, 'IsOpenFolderPending', function()
-        return ffi.C.RaymobIsOpenFolderPending()
-    end)
-    rawset(raymob, 'WasOpenFolderCancelled', function()
-        return ffi.C.RaymobWasOpenFolderCancelled()
-    end)
-    rawset(raymob, 'GetLastOpenedFolder', function()
-        local p = ffi.C.RaymobGetLastOpenedFolder()
-        if p == nil or p == ffi.NULL then return nil end
-        return ffi.string(p)
-    end)
-    rawset(raymob, 'GetSafMountCount', function()
-        return tonumber(ffi.C.RaymobGetSafMountCount()) or 0
-    end)
-    rawset(raymob, 'GetSafMountAlias', function(index)
-        local p = ffi.C.RaymobGetSafMountAlias(index)
-        if p == nil or p == ffi.NULL then return nil end
-        return ffi.string(p)
-    end)
-    rawset(raymob, 'IsSafAlias', function(alias)
-        return ffi.C.RaymobIsSafAlias(alias)
-    end)
-    rawset(raymob, 'UnmountSaf', function(alias)
-        return ffi.C.RaymobUnmountSaf(alias)
-    end)
-end
-"""
-    marker = "SAF FFI + short names (always"
-    if marker in lua_source:
-        return lua_source
-    if "return raymob" in lua_source:
-        return lua_source.replace("return raymob", saf_tail + "\nreturn raymob", 1)
-    return lua_source + saf_tail
-
-
-
-def generate_raymob(
-    parser: Path,
-    raylib_version: str
-) -> dict:
-
-    raymob_parser_header = (
-        prepare_raymob_header()
-    )
-
-    print(
-        "Preparing RayMob..."
-    )
-
-    print(
-        f"  Temporary header: "
-        f"{raymob_parser_header}"
-    )
-
-    print(
-        "Parsing RayMob..."
-    )
-
-    raymob_data = run_rlparser(
-        parser,
-        raymob_parser_header,
-        RAYMOB_JSON,
-        "RMAPI"
-    )
-
-    # --------------------------------------------------------
-    # Supplement parser defines with the original RayMob
-    # source definitions.
-    # --------------------------------------------------------
-
-    raymob_source = read_text(
-        RAYMOB_HEADER
-    )
-
-    parser_defines = filter_defines(
-        raymob_data.get(
-            "defines",
-            []
-        )
-    )
-
-    source_defines = filter_defines(
-        extract_source_defines(
-            raymob_source
-        )
-    )
-
-    raymob_data["defines"] = merge_defines(
-        parser_defines,
-        source_defines
-    )
-
-    # rlparser often returns zero enums for RayMob; parse them from the header.
-    raymob_data["enums"] = merge_enums(
-        raymob_data.get("enums", []),
-        extract_source_enums(raymob_source),
-    )
-
-    # Drop broken callbacks (e.g. empty param types from typedef void (*Callback)())
-    fixed_callbacks = []
-    for cb in raymob_data.get("callbacks", []) or []:
-        params = cb.get("params") or []
-        ok = True
-        for p in params:
-            if not (p.get("type") or "").strip() and (p.get("name") or "").strip() == "":
-                # empty param entry from () — treat as void (no params)
-                continue
-            if not (p.get("type") or "").strip():
-                ok = False
-                break
-        if ok:
-            # normalize empty param list
-            cb = dict(cb)
-            cb["params"] = [p for p in params if (p.get("type") or "").strip()]
-            fixed_callbacks.append(cb)
-        else:
-            # still keep callback with no params
-            cb = dict(cb)
-            cb["params"] = []
-            fixed_callbacks.append(cb)
-    raymob_data["callbacks"] = fixed_callbacks
-
-    # Forward-declare Raylib types used by RayMob functions (Vector3, etc.)
-    # Full definitions come from require("raylib") at runtime in the same FFI.
-    raymob_data = sanitize_api_data(raymob_data)
-
-    (
-        declarations,
-        defines,
-        enums,
-        aliases,
-        structs,
-        callbacks,
-        functions,
-    ) = build_ffi_declarations(
-        raymob_data,
-        "raymob",
-        {
-            "opaque": []
-        }
-    )
-
-    # Do NOT inject "typedef struct Vector3 Vector3" here.
-    # require("raylib") already defines complete Raylib types; redefinition
-    # aborts the entire ffi.cdef and leaves RaymobWaitOpenFolder undeclared.
-
-    lua_source = generate_lua_binding(
-        "raymob",
-        declarations,
-        defines,
-        enums,
-        raylib_version,
-        functions,
-        structs,
-        aliases,
-        callbacks,
-    )
-
-    # RayMob API uses Vector3 / other raylib types — load raylib first.
-    marker = 'local ffi = require("ffi")'
-    inject = (
-        marker
-        + "\n\n"
-        + "-- RayMob depends on Raylib types (Vector3, ...)"
-        + "\n"
-        + 'local _raylib = require("raylib")'
-    )
-    if marker in lua_source:
-        lua_source = lua_source.replace(marker, inject, 1)
-
-    # Protect cdef: redefinitions must not kill the module silently.
-    if "ffi.cdef[[" in lua_source and "pcall(ffi.cdef" not in lua_source:
-        lua_source = lua_source.replace(
-            "ffi.cdef[[",
-            "local _cdef_ok, _cdef_err = pcall(ffi.cdef, [[",
-            1,
-        )
-        idx = lua_source.find("local _cdef_ok, _cdef_err = pcall(ffi.cdef, [[")
-        if idx >= 0:
-            close = lua_source.find("]]", idx + 40)
-            if close >= 0 and not lua_source[close:close + 4].startswith("]])"):
-                tail = (
-                    "]])\n"
-                    "if not _cdef_ok then\n"
-                    "    -- main cdef failed; SAF minimal cdef is appended later\n"
-                    "end\n"
-                )
-                lua_source = lua_source[:close] + tail + lua_source[close + 2 :]
-
-    validate_generated_lua(
-        lua_source,
-        "raymob",
-        functions
-    )
-
-    # Friendly names for Lua: rm.OpenFolder() -> RaymobOpenFolder
-    lua_source = inject_raymob_friendly_aliases(lua_source)
-
-    write_text(
-        RAYMOB_LUA,
-        lua_source
-    )
-
-    # ================================================================
-    # HARD POST-PROCESS: guarantee SAF FFI symbols in the written file.
-    # Even if earlier emission left bad typedefs, fix the file on disk.
-    # ================================================================
-    _rm_path = RAYMOB_LUA
-    _rm_src = read_text(_rm_path)
-
-    # Strip type redefinitions that break the whole ffi.cdef after require("raylib")
-    _strip_lines = []
-    for _line in _rm_src.splitlines(True):
-        _s = _line.strip()
-        if re.match(r"typedef\s+unsigned\s+char\s+uint8_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+unsigned\s+short\s+uint16_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+unsigned\s+int\s+uint32_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+unsigned\s+long\s+long\s+uint64_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+signed\s+char\s+int8_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+short\s+int16_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+int\s+int32_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+long\s+long\s+int64_t\s*;", _s):
-            continue
-        if re.match(r"typedef\s+struct\s+Vector[234]\s+Vector[234]\s*;", _s):
-            continue
-        if re.match(r"typedef\s+struct\s+Quaternion\s+Quaternion\s*;", _s):
-            continue
-        if re.match(r"typedef\s+struct\s+Matrix\s+Matrix\s*;", _s):
-            continue
-        if re.match(r"typedef\s+struct\s+Color\s+Color\s*;", _s):
-            continue
-        if "/* Basic integer types */" in _s:
-            continue
-        if "Raylib types used by RayMob" in _s:
-            continue
-        _strip_lines.append(_line)
-    _rm_src = "".join(_strip_lines)
-
-    _saf_block = """
--- ========================================================
--- SAF FFI (forced post-process — must run after require("raylib"))
--- ========================================================
-pcall(ffi.cdef, [[
-  bool RaymobOpenFolder(void);
-  bool RaymobWaitOpenFolder(char *outAlias, size_t outAliasSize, int timeout_ms);
-  bool RaymobIsOpenFolderPending(void);
-  bool RaymobWasOpenFolderCancelled(void);
-  bool RaymobPollOpenFolder(char *outAlias, size_t outAliasSize);
-  const char *RaymobGetLastOpenedFolder(void);
-  int RaymobGetSafMountCount(void);
-  const char *RaymobGetSafMountAlias(int index);
-  const char *RaymobGetSafMountUri(const char *alias);
-  bool RaymobIsSafAlias(const char *alias);
-  bool RaymobUnmountSaf(const char *alias);
-]])
-
-if type(raymob) == "table" then
-  rawset(raymob, "OpenFolder", function()
-    return ffi.C.RaymobOpenFolder()
-  end)
-  rawset(raymob, "WaitOpenFolder", function(timeout_ms)
-    timeout_ms = timeout_ms or -1
-    local buf = ffi.new("char[64]")
-    local ok = ffi.C.RaymobWaitOpenFolder(buf, 64, timeout_ms)
-    if ok == false or ok == 0 then return nil end
-    return ffi.string(buf)
-  end)
-  rawset(raymob, "IsOpenFolderPending", function()
-    return ffi.C.RaymobIsOpenFolderPending()
-  end)
-  rawset(raymob, "WasOpenFolderCancelled", function()
-    return ffi.C.RaymobWasOpenFolderCancelled()
-  end)
-  rawset(raymob, "GetLastOpenedFolder", function()
-    local p = ffi.C.RaymobGetLastOpenedFolder()
-    if p == nil or p == ffi.NULL then return nil end
-    return ffi.string(p)
-  end)
-  rawset(raymob, "GetSafMountCount", function()
-    return tonumber(ffi.C.RaymobGetSafMountCount()) or 0
-  end)
-  rawset(raymob, "GetSafMountAlias", function(index)
-    local p = ffi.C.RaymobGetSafMountAlias(index)
-    if p == nil or p == ffi.NULL then return nil end
-    return ffi.string(p)
-  end)
-end
-"""
-    if "SAF FFI (forced post-process" not in _rm_src:
-        if "return raymob" in _rm_src:
-            _rm_src = _rm_src.replace("return raymob", _saf_block + "\nreturn raymob", 1)
-        else:
-            _rm_src = _rm_src + _saf_block
-    write_text(_rm_path, _rm_src)
-    # Re-embed header from the patched lua
-    lua_source = _rm_src
-
-
-    # --------------------------------------------------------
-    # Generate Lua -> C header using the old header-generator
-    # behavior.
-    # --------------------------------------------------------
-
-    generate_module_header(
-        RAYMOB_LUA,
-        RAYMOB_H,
-        "raymob",
-        raylib_version
-    )
-
-    print(
-        "RayMob:"
-    )
-
-    print(
-        f"  Defines:    {len(defines)}"
-    )
-
-    print(
-        f"  Structs:    {len(structs)}"
-    )
-
-    print(
-        f"  Aliases:    {len(aliases)}"
-    )
-
-    print(
-        f"  Enums:      {len(enums)}"
-    )
-
-    print(
-        f"  Callbacks:  {len(callbacks)}"
-    )
-
-    print(
-        f"  Functions:  {len(functions)}"
-    )
-
-    print(
-        f"  Lua:        {RAYMOB_LUA}"
-    )
-
-    print(
-        f"  C header:   {RAYMOB_H}"
-    )
-
-    return raymob_data
-
-
-# ============================================================
-# Selene C header
-# ============================================================
-
 def generate_selene_header(
     raylib_version: str
 ) -> None:
@@ -7193,11 +6522,6 @@ def main() -> None:
         exist_ok=True
     )
 
-    RAYMOB_API_DIR.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
     SELENE_API_DIR.mkdir(
         parents=True,
         exist_ok=True
@@ -7248,10 +6572,6 @@ def main() -> None:
     print()
 
     # ========================================================
-    # RayMob has been fully removed. Generate only the maintained
-    # Raylib and Selene APIs.
-    print("Skipping removed RayMob bindings.")
-
     print()
 
     # Selene
