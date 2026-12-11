@@ -1540,7 +1540,14 @@ def validate_parser_data(
 # Type filtering
 # ============================================================
 
-def filter_structs(structs: list[dict]) -> list[dict]:
+def filter_structs(
+    structs: list[dict],
+    module_name: str | None = None,
+) -> list[dict]:
+    # The module name is accepted by per-header generators so callers can
+    # apply module-specific filtering later. Structs are currently shared
+    # across generated Raylib-family modules.
+    del module_name
     return list(structs)
 
 
