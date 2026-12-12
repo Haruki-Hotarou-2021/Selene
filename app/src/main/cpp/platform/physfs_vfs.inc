@@ -208,8 +208,20 @@ int SelenePlatformVFSInitialize(void)
 void SelenePlatformVFSShutdown(void)
 {
     if(!s_vfs_initialized)return;
-    PHYSFS_deinit();s_vfs_initialized=0;s_default_storage=0;s_default_storage_locked=0;
-    s_game_root_valid=0;s_game_root_dir[0]=0;s_user_path[0]=0;
+
+    /* A pending native/browser dialog must not outlive the VFS it targets. */
+    SelenePlatformFilePickerCancel();
+    s_folder_picker_pending = 0;
+    s_folder_picker_cancelled = 0;
+    s_last_opened_folder[0] = '\\0';
+
+    PHYSFS_deinit();
+    s_vfs_initialized=0;
+    s_default_storage=0;
+    s_default_storage_locked=0;
+    s_game_root_valid=0;
+    s_game_root_dir[0]=0;
+    s_user_path[0]=0;
     for(int i=0;i<4;i++)s_storage_paths[i][0]=0;
 }
 int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s){return svfs_resolve(p,o,n,s);}
