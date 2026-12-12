@@ -1,9 +1,21 @@
 # Linux platform adapter
 
 The Linux VFS is provided by the shared `../physfs_vfs.inc` backend and
-uses PhysicsFS for local storage. `file_picker.c` launches Zenity without a
-shell, captures its output asynchronously, and supports file, save-file and
-directory selection. Zenity must be installed on the host desktop.
+uses PhysicsFS for local storage. The desktop folder picker is connected to
+the Core VFS API and returns a native directory path. The selected game folder
+is mounted as the `external` storage, while the dedicated `user` storage
+remains separate.
 
-A future desktop packaging pass may add GTK/KDE native backends while keeping
-the common picker contract unchanged.
+The picker launches an available graphical dialog without invoking a shell.
+Supported backends, in preference order, are:
+
+- Zenity
+- KDialog
+- YAD
+- Qarma
+
+Install at least one of these desktop dialog utilities on the target Linux
+system. If none is available, the picker request will fail instead of silently
+pretending that a folder was selected.
+
+The picker contract remains asynchronous and is shared with NoGame.lua.
