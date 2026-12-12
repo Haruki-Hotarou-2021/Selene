@@ -39,3 +39,13 @@ void SelenePlatformInitialize(lua_State *L)
 }
 
 #include "../physfs_vfs.inc"
+
+void SelenePlatformShutdown(void)
+{
+    /* This adapter has no persistent native lifecycle hooks to release. */
+}
+
+void SelenePlatformPump(void)
+{
+    /* Reserved for platform work that must run on the Core thread. */
+}
