@@ -9,6 +9,7 @@ extern "C" {
 
 /* Internal bridge: bind the selected native platform adapter to the runtime. */
 int SeleneCoreAttachRuntime(lua_State *L);
+void SeleneCoreDetachRuntime(void);
 
 #ifdef __cplusplus
 }
