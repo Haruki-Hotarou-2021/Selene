@@ -5,11 +5,7 @@
 #include "physfs.h"
 #include "raylib.h"
 #include "file_picker.h"
-#ifdef _WIN32
-#include <windows.h>
-#else
 #include <time.h>
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -391,7 +387,7 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
     if (result == 0) return 0;
 
     s_folder_picker_pending = 0;
-    if (result < 0 || selected[0] == '\\0')
+    if (result < 0 || selected[0] == '\0')
     {
         s_folder_picker_cancelled = 1;
         return 0;
@@ -440,7 +436,6 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
 
 int SelenePlatformVFSWaitOpenFolder(char *alias, size_t alias_size, int timeout_ms)
 {
-    const long interval_ns = 10L * 1000L * 1000L;
     int elapsed = 0;
     while (s_folder_picker_pending)
     {
@@ -448,12 +443,8 @@ int SelenePlatformVFSWaitOpenFolder(char *alias, size_t alias_size, int timeout_
         if (result) return 1;
         if (!s_folder_picker_pending) return 0;
         if (timeout_ms >= 0 && elapsed >= timeout_ms) return 0;
-#ifdef _WIN32
-        Sleep(10);
-#else
-        struct timespec delay = {0, interval_ns};
-        nanosleep(&delay, NULL);
-#endif
+        /* Raylib provides a portable wait implementation on all targets. */
+        WaitTime(0.01);
         elapsed += 10;
     }
     return 0;
