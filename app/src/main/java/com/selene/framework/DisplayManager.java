@@ -13,13 +13,13 @@ public class DisplayManager {
 
     public DisplayManager(android.content.Context context) {
         activity = (NativeActivity)(context);
-        if (BuildConfig.FEATURE_DISPLAY_KEEP_ON) {
+        if (SeleneConfig.isEnabled(context, "selene.feature.display_keep_on")) {
             keepScreenOn(true);
         }
-        if (BuildConfig.FEATURE_DISPLAY_IMMERSIVE) {
+        if (SeleneConfig.isEnabled(context, "selene.feature.display_immersive")) {
             setImmersiveMode();
         }
-        if (BuildConfig.FEATURE_DISPLAY_INTO_CUTOUT) {
+        if (SeleneConfig.isEnabled(context, "selene.feature.display_into_cutout")) {
             renderIntoCutoutArea();
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
