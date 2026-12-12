@@ -30,7 +30,7 @@ jobs:
       - name: Checkout development with submodules
         uses: actions/checkout@v4
         with:
-          ref: development
+          ref: ${{ github.sha }}
           submodules: recursive
 
       - name: Enable i386 packages
