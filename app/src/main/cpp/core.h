@@ -22,10 +22,6 @@ int SeleneCoreInitialize(void);
 /* Shuts down initialized Core subsystems in reverse dependency order. */
 void SeleneCoreShutdown(void);
 
-/* Attaches the platform adapter to the active Lua runtime after Core startup. */
-struct lua_State;
-int SeleneCoreAttachRuntime(struct lua_State *L);
-
 /* Advances Core and platform subsystems that require main-thread pumping. */
 void SeleneCorePump(void);
 
