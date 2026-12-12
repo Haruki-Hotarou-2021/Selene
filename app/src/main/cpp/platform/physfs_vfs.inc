@@ -5,7 +5,11 @@
 #include "physfs.h"
 #include "raylib.h"
 #include "file_picker.h"
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -444,8 +448,12 @@ int SelenePlatformVFSWaitOpenFolder(char *alias, size_t alias_size, int timeout_
         if (result) return 1;
         if (!s_folder_picker_pending) return 0;
         if (timeout_ms >= 0 && elapsed >= timeout_ms) return 0;
+#ifdef _WIN32
+        Sleep(10);
+#else
         struct timespec delay = {0, interval_ns};
         nanosleep(&delay, NULL);
+#endif
         elapsed += 10;
     }
     return 0;
