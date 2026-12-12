@@ -41,7 +41,7 @@ android {
     // NDK r28+ emits 16 KB-aligned ELF LOAD segments by default.
     ndkVersion "28.2.13676358"
 
-    namespace 'com.selene.framework'
+    namespace project.properties['app.application_id']
     compileSdk 34
 
     signingConfigs {
@@ -80,6 +80,8 @@ android {
         manifestPlaceholders = [
             'GL_VERSION_CODE': getGLVersionCode(project.properties['gl.version']) ?: "0x00020000",
             'APP_LIB_NAME': project.properties['app.native_library_name'] ?: "selene",
+            'APP_ICON': project.properties['app.icon'] ?: "@mipmap/ic_launcher",
+            'APP_ROUND_ICON': project.properties['app.round_icon'] ?: "@mipmap/ic_launcher_round",
             'APP_ORIENTATION': project.properties['app.orientation'] ?: "landscape",
             'APP_CATEGORY': project.properties['app.category'] ?: "DEFAULT",
             'REQUIRE_INTERNET': project.properties['requirements.internet'] ?: "false",
