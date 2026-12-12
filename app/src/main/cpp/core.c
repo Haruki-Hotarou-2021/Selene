@@ -1,4 +1,5 @@
 #include "core.h"
+#include "core_internal.h"
 #include "platform/platform.h"
 
 static int s_core_initialized = 0;
