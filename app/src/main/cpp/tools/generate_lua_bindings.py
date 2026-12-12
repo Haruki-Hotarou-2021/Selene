@@ -5593,6 +5593,7 @@ def generate_single_header_binding(
     *,
     is_primary: bool,
     known_function_names: set[str] | None = None,
+    truncate_after: str | None = None,
 ) -> tuple[dict, set[str]]:
     """Parse one public header and write a standalone Lua module.
 
@@ -5608,7 +5609,13 @@ def generate_single_header_binding(
 
     print(f"Parsing {header.name} ({api_define}) ...")
 
-    data = run_rlparser(parser, header, json_path, api_define)
+    data = run_rlparser(
+        parser,
+        header,
+        json_path,
+        api_define,
+        truncate_after=truncate_after,
+    )
     data = sanitize_api_data(data)
 
     # Supplement defines from source for the primary module
