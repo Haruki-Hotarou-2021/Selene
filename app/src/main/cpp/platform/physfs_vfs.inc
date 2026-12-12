@@ -354,6 +354,7 @@ int SelenePlatformVFSGetDirectoryFileCountEx(const char *p,const char *f,int r){
 char *SelenePlatformVFSLoadFileText(const char *p){int n=0;unsigned char *d=SelenePlatformVFSLoadFileData(p,&n);return (char*)d;}
 int SelenePlatformVFSSaveFileText(const char *p,const char *t){return t?SelenePlatformVFSSaveFileData(p,t,(int)strlen(t)):0;}
 
+#if !defined(__EMSCRIPTEN__)
 /*
  * Desktop folder picker.
  *
@@ -466,6 +467,18 @@ const char *SelenePlatformVFSGetLastOpenedFolder(void)
 {
     return s_last_opened_folder[0] ? s_last_opened_folder : NULL;
 }
+
+#else
+/* Browser folder selection uses the Web picker contract, not native paths. */
+int SelenePlatformVFSOpenFolder(void){return 0;}
+int SelenePlatformVFSWaitOpenFolder(char *a,size_t n,int t){(void)a;(void)n;(void)t;return 0;}
+int SelenePlatformVFSIsOpenFolderPending(void){return 0;}
+int SelenePlatformVFSWasOpenFolderCancelled(void){return 0;}
+int SelenePlatformVFSPollOpenFolder(char *a,size_t n){(void)a;(void)n;return 0;}
+void SelenePlatformVFSPump(void){}
+const char *SelenePlatformVFSGetLastOpenedFolder(void){return NULL;}
+#endif
+
 int SelenePlatformVFSGetSafMountCount(void){return 0;}
 const char *SelenePlatformVFSGetSafMountAlias(int i){(void)i;return NULL;}
 const char *SelenePlatformVFSGetSafMountURI(const char *a){(void)a;return NULL;}
