@@ -57,7 +57,7 @@ jobs:
 
       - name: Build Windows ${{ matrix.arch }}
         shell: msys2 {0}
-        run: python build.py --platform windows --arch ${{ matrix.arch }} --build-type Release
+        run: python build.py --platform windows --arch ${{ matrix.arch }} --build-type Release --skip-generate
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
