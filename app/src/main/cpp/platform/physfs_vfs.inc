@@ -360,12 +360,12 @@ int SelenePlatformVFSSaveFileText(const char *p,const char *t){return t?SelenePl
 
 /* Native and browser-backed folder pickers share the Core VFS mount flow. */
 /*
- * Desktop folder picker.
+ * Platform folder picker.
  *
- * The platform picker returns a native directory path. Mount that directory
- * as the VFS "user" storage and return "user/main.lua" to the shared Lua
- * loader. This keeps NoGame.lua platform-neutral: Android still returns its
- * SAF alias while desktop uses the same public OpenFolder/PollOpenFolder API.
+ * Desktop adapters return native directory paths. The Web adapter first
+ * imports selected browser files into Emscripten's virtual filesystem and
+ * returns that virtual directory. All are mounted as the VFS "external"
+ * storage and expose the same "external/main.lua" loader path.
  */
 static int s_folder_picker_pending = 0;
 static int s_folder_picker_cancelled = 0;
@@ -384,6 +384,7 @@ int SelenePlatformVFSOpenFolder(void)
 int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
 {
     if (!s_folder_picker_pending) return 0;
+    if (alias == NULL || alias_size < sizeof("external/main.lua")) return 0;
 
     char selected[SVFS_PATH_MAX];
     int result = SelenePlatformFilePickerPoll(selected, sizeof(selected));
@@ -433,7 +434,6 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
     snprintf(s_last_opened_folder, sizeof(s_last_opened_folder), "%s", selected);
     s_folder_picker_cancelled = 0;
 
-    if (alias == NULL || alias_size < sizeof("external/main.lua")) return 0;
     memcpy(alias, "external/main.lua", sizeof("external/main.lua"));
     return 1;
 }
