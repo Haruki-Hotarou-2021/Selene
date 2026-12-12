@@ -73,10 +73,6 @@ EM_JS(void, selene_web_picker_open, (int mode), {
             return;
         }
 
-        const firstRelative = files[0].webkitRelativePath || files[0].name;
-        const selectedRoot = mode === 2
-            ? firstRelative.split('/')[0]
-            : '';
         const mountRoot = '/selene-browser-import-' +
             Date.now().toString(36) + '-' +
             Math.floor(Math.random() * 0x100000).toString(36);
