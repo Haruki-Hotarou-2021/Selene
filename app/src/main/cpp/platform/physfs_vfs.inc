@@ -201,12 +201,33 @@ int SelenePlatformVFSInitialize(void)
     snprintf(s_storage_paths[2],sizeof(s_storage_paths[2]),"user");
     snprintf(s_storage_paths[3],sizeof(s_storage_paths[3]),"assets");
     for(int i=0;i<4;i++){
-        svfs_make_dirs_physical(s_storage_paths[i]);
-        if(!PHYSFS_mount(s_storage_paths[i],s_storage_names[i],1)){PHYSFS_deinit();return 0;}
+        if(!svfs_make_dirs_physical(s_storage_paths[i]) ||
+           !PHYSFS_mount(s_storage_paths[i],s_storage_names[i],1)){
+            PHYSFS_deinit();
+            for(int j=0;j<4;j++)s_storage_paths[j][0]=0;
+            return 0;
+        }
     }
-    snprintf(s_user_path,sizeof(s_user_path),"%s","user");s_default_storage=0;s_default_storage_locked=0;
-    s_game_root_valid=0;s_game_root_dir[0]=0;s_vfs_initialized=1;
-    return svfs_set_write(0);
+    snprintf(s_user_path,sizeof(s_user_path),"%s","user");
+    s_default_storage=0;
+    s_default_storage_locked=0;
+    s_game_root_valid=0;
+    s_game_root_dir[0]=0;
+
+    /* Do not publish an initialized VFS until its writable mount is usable. */
+    if(!svfs_set_write(0)){
+        PHYSFS_deinit();
+        s_user_path[0]=0;
+        for(int i=0;i<4;i++)s_storage_paths[i][0]=0;
+        s_default_storage=0;
+        s_default_storage_locked=0;
+        s_game_root_valid=0;
+        s_game_root_dir[0]=0;
+        return 0;
+    }
+
+    s_vfs_initialized=1;
+    return 1;
 }
 void SelenePlatformVFSShutdown(void)
 {
