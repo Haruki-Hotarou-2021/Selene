@@ -10,6 +10,7 @@
 /* Lifecycle hooks are implemented by the Selene Android adapter. */
 extern void SeleneAndroidLifecycleSetHandlers(void (*pause_fn)(void), void (*resume_fn)(void), void (*resize_fn)(int, int), void (*focus_fn)(int));
 extern void SeleneAndroidInstallLifecycleHooks(void);
+extern void SeleneAndroidUninstallLifecycleHooks(void);
 
 /* -------------------------------------------------------------------------
  * Platform logging
@@ -235,4 +236,16 @@ void SelenePlatformInitialize(lua_State *L)
     );
 
     SeleneAndroidInstallLifecycleHooks();
+}
+
+void SelenePlatformShutdown(void)
+{
+    SeleneAndroidUninstallLifecycleHooks();
+    s_lifecycle_L = NULL;
+    s_last_lifecycle_orientation = -1;
+}
+
+void SelenePlatformPump(void)
+{
+    /* Android lifecycle notifications are delivered through the JNI bridge. */
 }
