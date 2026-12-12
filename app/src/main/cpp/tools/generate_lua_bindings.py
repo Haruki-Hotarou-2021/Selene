@@ -16,7 +16,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.6.0"
+GENERATOR_VERSION = "1.6.1"
 
 
 # ============================================================
@@ -1384,7 +1384,8 @@ def run_rlparser(
     parser: Path,
     header: Path,
     output: Path,
-    define: str
+    define: str,
+    truncate_after: str | None = None,
 ) -> dict:
 
     output.parent.mkdir(
@@ -1412,11 +1413,19 @@ def run_rlparser(
         define,
     ]
 
+    # rlgl.h contains a large implementation section after its public API.
+    # rlparser is intentionally a lightweight line parser with fixed limits;
+    # use its native truncation option so it only scans the declaration section.
+    if truncate_after:
+        command.extend(["--truncate", truncate_after])
+
     result = subprocess.run(
         command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
@@ -5957,6 +5966,7 @@ def generate_raylib(
             raylib_version,
             is_primary=False,
             known_function_names=known,
+            truncate_after="RLGL IMPLEMENTATION",
         )
     else:
         RLGL_MOD_LUA.unlink(missing_ok=True)
