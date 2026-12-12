@@ -4,6 +4,8 @@
  */
 #include "physfs.h"
 #include "raylib.h"
+#include "file_picker.h"
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -352,14 +354,100 @@ int SelenePlatformVFSGetDirectoryFileCountEx(const char *p,const char *f,int r){
 char *SelenePlatformVFSLoadFileText(const char *p){int n=0;unsigned char *d=SelenePlatformVFSLoadFileData(p,&n);return (char*)d;}
 int SelenePlatformVFSSaveFileText(const char *p,const char *t){return t?SelenePlatformVFSSaveFileData(p,t,(int)strlen(t)):0;}
 
-/* SAF is Android-specific; keep the API present on all targets. */
-int SelenePlatformVFSOpenFolder(void){return 0;}
-int SelenePlatformVFSWaitOpenFolder(char *a,size_t n,int t){(void)a;(void)n;(void)t;return 0;}
-int SelenePlatformVFSIsOpenFolderPending(void){return 0;}
-int SelenePlatformVFSWasOpenFolderCancelled(void){return 0;}
-int SelenePlatformVFSPollOpenFolder(char *a,size_t n){(void)a;(void)n;return 0;}
-void SelenePlatformVFSPump(void){}
-const char *SelenePlatformVFSGetLastOpenedFolder(void){return NULL;}
+/*
+ * Desktop folder picker.
+ *
+ * The platform picker returns a native directory path. Mount that directory
+ * as the VFS "user" storage and return "user/main.lua" to the shared Lua
+ * loader. This keeps NoGame.lua platform-neutral: Android still returns its
+ * SAF alias while desktop uses the same public OpenFolder/PollOpenFolder API.
+ */
+static int s_folder_picker_pending = 0;
+static int s_folder_picker_cancelled = 0;
+static char s_last_opened_folder[SVFS_PATH_MAX];
+
+int SelenePlatformVFSOpenFolder(void)
+{
+    if (s_folder_picker_pending) return 0;
+    if (!SelenePlatformFilePickerOpen(SELENE_PICKER_OPEN_FOLDER, NULL, NULL))
+        return 0;
+    s_folder_picker_pending = 1;
+    s_folder_picker_cancelled = 0;
+    return 1;
+}
+
+int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
+{
+    if (!s_folder_picker_pending) return 0;
+
+    char selected[SVFS_PATH_MAX];
+    int result = SelenePlatformFilePickerPoll(selected, sizeof(selected));
+    if (result == 0) return 0;
+
+    s_folder_picker_pending = 0;
+    if (result < 0 || selected[0] == '\\0')
+    {
+        s_folder_picker_cancelled = 1;
+        return 0;
+    }
+
+    /*
+     * The selected directory becomes the game's writable "user" mount.
+     * Mounting through the existing setter also updates the storage path
+     * used by PhysicsFS for reads and writes.
+     */
+    if (!SelenePlatformVFSSetUserStoragePath(selected) ||
+        !PHYSFS_exists("user/main.lua") ||
+        PHYSFS_isDirectory("user/main.lua"))
+    {
+        fprintf(stderr,
+                "[Selene] Selected directory does not contain main.lua: %s\\n",
+                selected);
+        s_folder_picker_cancelled = 0;
+        return 0;
+    }
+
+    snprintf(s_last_opened_folder, sizeof(s_last_opened_folder), "%s", selected);
+    s_folder_picker_cancelled = 0;
+
+    if (alias == NULL || alias_size < sizeof("user/main.lua")) return 0;
+    memcpy(alias, "user/main.lua", sizeof("user/main.lua"));
+    return 1;
+}
+
+int SelenePlatformVFSWaitOpenFolder(char *alias, size_t alias_size, int timeout_ms)
+{
+    const long interval_ns = 10L * 1000L * 1000L;
+    int elapsed = 0;
+    while (s_folder_picker_pending)
+    {
+        int result = SelenePlatformVFSPollOpenFolder(alias, alias_size);
+        if (result) return 1;
+        if (!s_folder_picker_pending) return 0;
+        if (timeout_ms >= 0 && elapsed >= timeout_ms) return 0;
+        struct timespec delay = {0, interval_ns};
+        nanosleep(&delay, NULL);
+        elapsed += 10;
+    }
+    return 0;
+}
+
+int SelenePlatformVFSIsOpenFolderPending(void)
+{
+    return s_folder_picker_pending || SelenePlatformFilePickerIsPending();
+}
+
+int SelenePlatformVFSWasOpenFolderCancelled(void)
+{
+    return s_folder_picker_cancelled;
+}
+
+void SelenePlatformVFSPump(void) {}
+
+const char *SelenePlatformVFSGetLastOpenedFolder(void)
+{
+    return s_last_opened_folder[0] ? s_last_opened_folder : NULL;
+}
 int SelenePlatformVFSGetSafMountCount(void){return 0;}
 const char *SelenePlatformVFSGetSafMountAlias(int i){(void)i;return NULL;}
 const char *SelenePlatformVFSGetSafMountURI(const char *a){(void)a;return NULL;}
