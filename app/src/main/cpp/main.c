@@ -4847,7 +4847,11 @@ static void SeleneRegisterRaylibFilesystem(void)
 
 static int StartSelene(lua_State *L)
 {
-    SelenePlatformInitialize(L);
+    if (!SeleneCoreAttachRuntime(L))
+    {
+        SeleneLogError("Unable to attach the platform adapter to Selene Core.");
+        return 0;
+    }
 
     lua_getglobal(L, "require");
 
