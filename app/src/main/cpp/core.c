@@ -22,6 +22,15 @@ int SeleneCoreInitialize(void)
     return 1;
 }
 
+void SeleneCoreDetachRuntime(void)
+{
+    if (!s_runtime_attached) return;
+
+    SelenePlatformShutdown();
+    s_runtime = NULL;
+    s_runtime_attached = 0;
+}
+
 int SeleneCoreAttachRuntime(struct lua_State *L)
 {
     if (!s_core_initialized || L == NULL) return 0;
@@ -38,9 +47,7 @@ void SeleneCoreShutdown(void)
 {
     if (!s_core_initialized) return;
 
-    if (s_runtime_attached) SelenePlatformShutdown();
-    s_runtime = NULL;
-    s_runtime_attached = 0;
+    SeleneCoreDetachRuntime();
     SeleneEventsShutdown();
     SeleneVFSShutdown();
     s_core_initialized = 0;
