@@ -146,6 +146,7 @@ def build_desktop(platform_name, arch, args):
             "-DCMAKE_CXX_FLAGS=-m32",
             "-DCMAKE_EXE_LINKER_FLAGS=-m32",
             "-DCMAKE_SHARED_LINKER_FLAGS=-m32",
+            "-DCMAKE_LIBRARY_PATH=/usr/lib/i386-linux-gnu",
         ])
     if args.toolchain_file:
         toolchain = args.toolchain_file.resolve()
