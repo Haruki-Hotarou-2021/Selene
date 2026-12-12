@@ -75,3 +75,15 @@ Java_com_selene_framework_SeleneSafBridge_nativeOnAppResize(
     g_height = height;
     if (g_resize != NULL) g_resize((int)width, (int)height);
 }
+
+void SeleneAndroidUninstallLifecycleHooks(void)
+{
+    g_installed = false;
+    g_pause = NULL;
+    g_resume = NULL;
+    g_resize = NULL;
+    g_focus = NULL;
+    g_has_focus = 1;
+    g_width = 0;
+    g_height = 0;
+}
