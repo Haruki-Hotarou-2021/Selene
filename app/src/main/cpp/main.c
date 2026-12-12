@@ -10,6 +10,7 @@
 #include "selene.h"
 #include "platform/platform.h"
 #include "core.h"
+#include "core_internal.h"
 
 #ifndef _WIN32
 #include <dlfcn.h>
