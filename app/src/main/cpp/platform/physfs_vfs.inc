@@ -216,7 +216,7 @@ void SelenePlatformVFSShutdown(void)
     SelenePlatformFilePickerCancel();
     s_folder_picker_pending = 0;
     s_folder_picker_cancelled = 0;
-    s_last_opened_folder[0] = '\\0';
+    s_last_opened_folder[0] = '\0';
 
     PHYSFS_deinit();
     s_vfs_initialized=0;
