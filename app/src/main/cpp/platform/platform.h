@@ -17,6 +17,8 @@ extern "C" {
  * cpp/platform/<platform>/ implementation.
  */
 void SelenePlatformInitialize(lua_State *L);
+void SelenePlatformShutdown(void);
+void SelenePlatformPump(void);
 void SelenePlatformLogInfo(const char *format, ...);
 void SelenePlatformLogError(const char *message);
 
