@@ -8,10 +8,13 @@
 static char *s_result;
 static int s_pending;
 static int s_cancelled;
+static int s_request_id;
 
 EMSCRIPTEN_KEEPALIVE
-void SeleneWebFilePickerComplete(const char *value)
+void SeleneWebFilePickerComplete(int request_id, const char *value)
 {
+    /* Ignore callbacks from a browser dialog invalidated by cancel/shutdown. */
+    if (request_id != s_request_id || !s_pending) return;
     free(s_result);
     s_result = NULL;
     if (value != NULL && value[0] != '\0')
@@ -33,12 +36,12 @@ void SeleneWebFilePickerComplete(const char *value)
  * selected file into Emscripten's virtual filesystem before reporting the
  * imported directory to the shared PhysicsFS/Core VFS adapter.
  */
-EM_JS(void, selene_web_picker_open, (int mode), {
+EM_JS(void, selene_web_picker_open, (int mode, int request_id), {
     const previous = document.getElementById('selene-file-picker');
     if (previous) previous.remove();
 
     if (mode === 1) {
-        _SeleneWebFilePickerComplete(0);
+        _SeleneWebFilePickerComplete(request_id, 0);
         return;
     }
 
@@ -61,7 +64,7 @@ EM_JS(void, selene_web_picker_open, (int mode), {
             return;
         }
         stringToUTF8(value || '', pointer, length);
-        _SeleneWebFilePickerComplete(pointer);
+        _SeleneWebFilePickerComplete(request_id, pointer);
         _free(pointer);
         input.remove();
     };
@@ -122,7 +125,9 @@ int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
     s_result = NULL;
     s_cancelled = 0;
     s_pending = 1;
-    selene_web_picker_open((int)mode);
+    ++s_request_id;
+    if (s_request_id == 0) ++s_request_id;
+    selene_web_picker_open((int)mode, s_request_id);
     return 1;
 }
 
@@ -148,6 +153,8 @@ void SelenePlatformFilePickerCancel(void)
     s_result = NULL;
     s_pending = 0;
     s_cancelled = 1;
+    ++s_request_id; /* Invalidate any outstanding DOM/Promise callback. */
+    if (s_request_id == 0) ++s_request_id;
 }
 
 int SelenePlatformFilePickerIsPending(void)
