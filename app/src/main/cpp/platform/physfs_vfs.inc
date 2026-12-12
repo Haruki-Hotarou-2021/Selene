@@ -30,6 +30,9 @@ static char s_game_root_dir[SVFS_PATH_MAX];
 static char s_user_path[SVFS_PATH_MAX];
 static const char *s_storage_names[] = {"internal", "external", "user", "assets"};
 static char s_storage_paths[4][SVFS_PATH_MAX];
+static int s_folder_picker_pending = 0;
+static int s_folder_picker_cancelled = 0;
+static char s_last_opened_folder[SVFS_PATH_MAX];
 
 static int svfs_valid_storage(int s) { return s >= 0 && s < 4; }
 static const char *svfs_storage_name(int s) { return svfs_valid_storage(s) ? s_storage_names[s] : "unknown"; }
@@ -375,9 +378,6 @@ int SelenePlatformVFSSaveFileText(const char *p,const char *t){return t?SelenePl
  * returns that virtual directory. All are mounted as the VFS "external"
  * storage and expose the same "external/main.lua" loader path.
  */
-static int s_folder_picker_pending = 0;
-static int s_folder_picker_cancelled = 0;
-static char s_last_opened_folder[SVFS_PATH_MAX];
 
 int SelenePlatformVFSOpenFolder(void)
 {
