@@ -10,7 +10,36 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    name: Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-latest
+            msystem: MINGW64
+            packages: >-
+              mingw-w64-x86_64-toolchain
+              mingw-w64-x86_64-cmake
+              mingw-w64-x86_64-ninja
+              make git python
+          - arch: x86
+            runner: windows-latest
+            msystem: MINGW32
+            packages: >-
+              mingw-w64-i686-toolchain
+              mingw-w64-i686-cmake
+              mingw-w64-i686-ninja
+              make git python
+          - arch: arm64
+            runner: windows-11-arm
+            msystem: CLANGARM64
+            packages: >-
+              mingw-w64-clang-aarch64-toolchain
+              mingw-w64-clang-aarch64-cmake
+              mingw-w64-clang-aarch64-ninja
+              make git python
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Checkout development with submodules
@@ -19,27 +48,21 @@ jobs:
           ref: development
           submodules: recursive
 
-      - name: Set up MinGW-w64 toolchain
+      - name: Set up native MinGW toolchain
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: ${{ matrix.msystem }}
           update: true
-          install: >-
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            make
-            git
-            python
+          install: ${{ matrix.packages }}
 
-      - name: Build Windows x86_64
+      - name: Build Windows ${{ matrix.arch }}
         shell: msys2 {0}
-        run: python build.py --platform windows --arch x86_64 --build-type Release
+        run: python build.py --platform windows --arch ${{ matrix.arch }} --build-type Release
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: Selene-windows-x86_64
-          path: dist/windows-x86_64/
+          name: Selene-windows-${{ matrix.arch }}
+          path: dist/windows-${{ matrix.arch }}/
           if-no-files-found: error
           retention-days: 14

@@ -95,8 +95,25 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     else()
         set(LUAJIT_TARGET_SYS "Linux")
     endif()
+
+    # Use the same compiler and ABI selected by CMake. This is essential for
+    # the 32-bit Linux build and also keeps Windows ARM64 on its native
+    # ARM64 MinGW/LLVM toolchain.
+    set(LUAJIT_CC "${CMAKE_C_COMPILER}")
+    set(LUAJIT_HOST_CC "${CMAKE_C_COMPILER}")
+    if(UNIX AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+        string(APPEND LUAJIT_CC " -m32")
+        string(APPEND LUAJIT_HOST_CC " -m32")
+    endif()
+
     execute_process(
         COMMAND "${LUAJIT_MAKE}" -C "${LUAJIT_SRC_DIR}"
+            "CC=${LUAJIT_CC}"
+            "HOST_CC=${LUAJIT_HOST_CC}"
+            "CFLAGS=${CMAKE_C_FLAGS}"
+            "HOST_CFLAGS=${CMAKE_C_FLAGS}"
+            "TARGET_CFLAGS=${CMAKE_C_FLAGS}"
+            "TARGET_LDFLAGS=${CMAKE_EXE_LINKER_FLAGS}"
             "BUILDMODE=static" "TARGET_SYS=${LUAJIT_TARGET_SYS}" libluajit.a
         RESULT_VARIABLE LUAJIT_BUILD_RESULT)
     if(NOT LUAJIT_BUILD_RESULT EQUAL 0 OR NOT EXISTS "${LUAJIT_LIBRARY}")

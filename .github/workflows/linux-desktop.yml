@@ -10,7 +10,21 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            multilib: false
+          - arch: x86
+            runner: ubuntu-24.04
+            multilib: true
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            multilib: false
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Checkout development with submodules
@@ -18,6 +32,12 @@ jobs:
         with:
           ref: development
           submodules: recursive
+
+      - name: Enable i386 packages
+        if: matrix.multilib
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
 
       - name: Install native dependencies
         run: |
@@ -27,13 +47,21 @@ jobs:
             libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev \
             libxcursor-dev libxi-dev libxext-dev libxfixes-dev
 
-      - name: Build Linux x86_64
-        run: python3 build.py --platform linux --arch x86_64 --build-type Release
+      - name: Install 32-bit dependencies
+        if: matrix.multilib
+        run: |
+          sudo apt-get install -y gcc-multilib g++-multilib libc6-dev-i386 \
+            libgl1-mesa-dev:i386 libx11-dev:i386 libxrandr-dev:i386 \
+            libxinerama-dev:i386 libxcursor-dev:i386 libxi-dev:i386 \
+            libxext-dev:i386 libxfixes-dev:i386
+
+      - name: Build Linux ${{ matrix.arch }}
+        run: python3 build.py --platform linux --arch ${{ matrix.arch }} --build-type Release
 
       - name: Upload Linux build
         uses: actions/upload-artifact@v4
         with:
-          name: Selene-linux-x86_64
-          path: dist/linux-x86_64/
+          name: Selene-linux-${{ matrix.arch }}
+          path: dist/linux-${{ matrix.arch }}/
           if-no-files-found: error
           retention-days: 14

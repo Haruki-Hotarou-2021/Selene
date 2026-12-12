@@ -115,9 +115,11 @@ def desktop_arch(arch):
     requested = host_arch if arch == "all" else aliases.get(arch, arch)
     if not requested:
         raise RuntimeError("Could not detect host architecture; pass --arch explicitly.")
-    if requested != host_arch and not os.environ.get("CMAKE_TOOLCHAIN_FILE"):
+    if requested not in ("x86_64", "x86", "arm64"):
         raise RuntimeError(
-            f"Desktop cross-compilation from {host_arch} to {requested} requires --toolchain-file.")
+            f"Unsupported desktop architecture '{requested}'. Choose: x86_64, x86 or arm64.")
+    # The selected compiler/toolchain determines the actual target. This is
+    # intentional: CI uses native x86, x86_64 and ARM64 runners/toolchains.
     return requested
 
 
@@ -131,9 +133,20 @@ def build_desktop(platform_name, arch, args):
     cmake = shutil.which("cmake")
     if not cmake:
         raise RuntimeError("CMake was not found in PATH.")
+    processor_names = {"x86_64": "x86_64", "x86": "i686", "arm64": "aarch64"}
     configure = [cmake, "-S", str(CPP_DIR), "-B", str(build_dir),
                  "-G", args.generator, f"-DCMAKE_BUILD_TYPE={args.build_type}",
-                 "-DAPP_LIB_NAME=selene", f"-DCMAKE_SYSTEM_PROCESSOR={target_arch}"]
+                 "-DAPP_LIB_NAME=selene",
+                 f"-DCMAKE_SYSTEM_PROCESSOR={processor_names[target_arch]}"]
+    # Ubuntu's x86 job runs on an x86_64 host with multilib enabled. Force
+    # every CMake target (including Raylib and PhysicsFS) to the 32-bit ABI.
+    if platform_name == "linux" and target_arch == "x86":
+        configure.extend([
+            "-DCMAKE_C_FLAGS=-m32",
+            "-DCMAKE_CXX_FLAGS=-m32",
+            "-DCMAKE_EXE_LINKER_FLAGS=-m32",
+            "-DCMAKE_SHARED_LINKER_FLAGS=-m32",
+        ])
     if args.toolchain_file:
         toolchain = args.toolchain_file.resolve()
         if not toolchain.is_file():
