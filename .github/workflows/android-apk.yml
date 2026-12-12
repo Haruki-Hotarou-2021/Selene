@@ -73,12 +73,23 @@ jobs:
       - name: Install Android build requirements
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-34" "cmake;3.30.3" "ndk;28.2.13676358"
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;35.0.0" "cmake;3.30.3" "ndk;28.2.13676358"
 
       - name: Build release APKs
         run: |
           chmod +x ./gradlew
           python3 build.py --platform android --arch all --variant release
+
+      - name: Verify APK signatures and package manifests
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in app/build/outputs/apk/release/app-*-release.apk; do
+            test -s "$apk"
+            echo "Verifying $apk"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk"
+            "$BUILD_TOOLS/aapt" dump badging "$apk" >/dev/null
+          done
 
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
