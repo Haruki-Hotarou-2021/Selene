@@ -392,14 +392,32 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
     }
 
     /*
-     * The selected directory becomes the game's writable "user" mount.
-     * Mounting through the existing setter also updates the storage path
-     * used by PhysicsFS for reads and writes.
+     * Mount the selected game at "external". The dedicated "user" storage
+     * remains independent and continues to hold application/user data.
      */
-    if (!SelenePlatformVFSSetUserStoragePath(selected) ||
-        !PHYSFS_exists("user/main.lua") ||
-        PHYSFS_isDirectory("user/main.lua"))
+    char previous_external[SVFS_PATH_MAX];
+    snprintf(previous_external, sizeof(previous_external), "%s", s_storage_paths[1]);
+    if (previous_external[0]) (void)PHYSFS_unmount(previous_external);
+
+    if (!PHYSFS_mount(selected, "external", 1))
     {
+        if (previous_external[0])
+            (void)PHYSFS_mount(previous_external, "external", 1);
+        fprintf(stderr, "[Selene] Unable to mount selected game folder: %s\\n", selected);
+        s_folder_picker_cancelled = 0;
+        return 0;
+    }
+
+    snprintf(s_storage_paths[1], sizeof(s_storage_paths[1]), "%s", selected);
+    if (!PHYSFS_exists("external/main.lua") ||
+        PHYSFS_isDirectory("external/main.lua"))
+    {
+        (void)PHYSFS_unmount(selected);
+        if (previous_external[0])
+        {
+            (void)PHYSFS_mount(previous_external, "external", 1);
+            snprintf(s_storage_paths[1], sizeof(s_storage_paths[1]), "%s", previous_external);
+        }
         fprintf(stderr,
                 "[Selene] Selected directory does not contain main.lua: %s\\n",
                 selected);
@@ -410,8 +428,8 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
     snprintf(s_last_opened_folder, sizeof(s_last_opened_folder), "%s", selected);
     s_folder_picker_cancelled = 0;
 
-    if (alias == NULL || alias_size < sizeof("user/main.lua")) return 0;
-    memcpy(alias, "user/main.lua", sizeof("user/main.lua"));
+    if (alias == NULL || alias_size < sizeof("external/main.lua")) return 0;
+    memcpy(alias, "external/main.lua", sizeof("external/main.lua"));
     return 1;
 }
 
