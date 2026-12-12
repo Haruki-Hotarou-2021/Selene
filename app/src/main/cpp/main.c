@@ -4993,7 +4993,11 @@ int main(int argc, char *argv[])
          */
         SeleneLogError("CRASH NATIVO (C/C++)");
         SeleneLogError(g_crash_error_buffer);
-        if (L != NULL) lua_close(L);
+        if (L != NULL)
+        {
+            SeleneCoreDetachRuntime();
+            lua_close(L);
+        }
         SeleneCoreShutdown();
         return 1;
     }
@@ -5050,6 +5054,7 @@ int main(int argc, char *argv[])
             CaptureLuaError(L, error_buffer, sizeof(error_buffer));
             SeleneLogError("Registering Raylib Lua modules failed.");
             SeleneLogError(error_buffer);
+            SeleneCoreDetachRuntime();
             lua_close(L);
             L = NULL;
             exit_code = 1;
@@ -5065,6 +5070,7 @@ int main(int argc, char *argv[])
         if (!InstallSeleneLuaRuntime(L))
         {
             SeleneLogError("Installing Selene Lua runtime: unable to install custom require()/dofile() handlers.");
+            SeleneCoreDetachRuntime();
             lua_close(L);
             L = NULL;
             exit_code = 1;
@@ -5091,7 +5097,8 @@ int main(int argc, char *argv[])
         }
 
         exit_code = failed ? 1 : 0;
-        lua_close(L);
+        SeleneCoreDetachRuntime();
+            lua_close(L);
         L = NULL;
         break;
     }
