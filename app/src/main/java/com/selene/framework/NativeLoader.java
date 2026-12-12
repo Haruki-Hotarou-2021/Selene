@@ -94,7 +94,7 @@ public class NativeLoader extends NativeActivity {
         super.onWindowFocusChanged(hasFocus);
         SeleneSafBridge.nativeOnAppFocus(hasFocus);
         dispatchNativeResize();
-        if (BuildConfig.FEATURE_DISPLAY_IMMERSIVE && hasFocus) {
+        if (SeleneConfig.isEnabled(this, "selene.feature.display_immersive") && hasFocus) {
             displayManager.setImmersiveMode(); // If the app has focus, re-enable immersive mode
         }
     }
