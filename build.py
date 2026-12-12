@@ -93,7 +93,10 @@ def build_android(arch, variant, dry_run):
 
 
 def host_desktop_platform():
-    if sys.platform.startswith("win"):
+    # MSYS2 Python reports "cygwin" (and some distributions report "msys")
+    # even though its compiler targets native Windows. Treat those shells as
+    # Windows hosts so the Windows CI matrix can invoke the native toolchain.
+    if sys.platform.startswith(("win", "cygwin", "msys")):
         return "windows"
     if sys.platform.startswith(("linux", "freebsd")):
         return "linux"
