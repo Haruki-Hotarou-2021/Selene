@@ -48,7 +48,12 @@ void SeleneAndroidLifecycleOnPause(void)
 
 void SeleneAndroidLifecycleOnResume(void)
 {
-    if (g_installed && g_resume != NULL) g_resume();
+    if (!g_installed) return;
+    if (g_resume != NULL) g_resume();
+    if (!g_has_focus) {
+        g_has_focus = 1;
+        if (g_focus != NULL) g_focus(1);
+    }
 }
 
 JNIEXPORT void JNICALL
