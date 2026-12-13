@@ -60,51 +60,18 @@
       "requires_abi_validation": true
     }
   ],
-  "platforms": [
-    {
-      "id": "android",
-      "source_root": "platform/android",
-      "public_header": "platform/platform.h",
-      "public_headers": [
-        "platform/platform.h",
-        "platform/vfs_backend.h",
-        "platform/android/saf.h"
-      ]
-    },
-    {
-      "id": "linux",
-      "source_root": "platform/linux",
-      "public_header": "platform/platform.h",
-      "public_headers": [
-        "platform/platform.h",
-        "platform/vfs_backend.h"
-      ]
-    },
-    {
-      "id": "windows",
-      "source_root": "platform/windows",
-      "public_header": "platform/platform.h",
-      "public_headers": [
-        "platform/platform.h",
-        "platform/vfs_backend.h"
-      ]
-    },
-    {
-      "id": "web",
-      "source_root": "platform/web",
-      "public_header": "platform/platform.h",
-      "public_headers": [
-        "platform/platform.h",
-        "platform/vfs_backend.h"
-      ]
-    }
-  ],
   "policy": {
     "never_silently_skip_public_functions": true,
     "fail_on_unparsed_public_declaration": true,
     "fail_on_unsupported_abi_type": true,
     "platforms_are_isolated": true,
-    "third_party_submodules_are_read_only": true
+    "third_party_submodules_are_read_only": true,
+    "bindings_scope": [
+      "third_party_libraries",
+      "selene_core"
+    ],
+    "platform_api_exposure": "core_internal_connectors_only",
+    "platform_connectors_are_not_lua_bindings": true
   },
   "compatibility_parser": {
     "implementation": "raylib-rlparser",
