@@ -164,7 +164,8 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
         "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
         "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_abi.c"
         "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_ffi_validate.c"
-        "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_ffi_validate.c")
+        "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_ffi_validate.c"
+        "${CMAKE_SOURCE_DIR}/deps/api/ffi_types_ffi_validate.c")
     target_include_directories(selene PRIVATE
         "${CMAKE_SOURCE_DIR}/deps/raylib"
         "${CMAKE_SOURCE_DIR}/deps/raylib/src"
@@ -641,7 +642,8 @@ target_sources(${APP_LIB_NAME} PRIVATE
     "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
     "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_abi.c"
     "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_ffi_validate.c"
-    "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_ffi_validate.c")
+    "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_ffi_validate.c"
+    "${CMAKE_SOURCE_DIR}/deps/api/ffi_types_ffi_validate.c")
 
 
 # -----------------------------------------------------------------------------
