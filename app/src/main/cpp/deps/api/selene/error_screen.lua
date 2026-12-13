@@ -612,9 +612,17 @@ local function open_window()
         return true
     end
 
-    local flags = 0
+    local platform = rawget(_G, "__selene_platform") or ""
+    local width, height = 1280, 720
 
-    if rl.FLAG_WINDOW_RESIZABLE then
+    if platform == "android" or platform == "web" then
+        width, height = 0, 0
+    end
+
+    local flags = 0
+    if platform == "web" and rl.FLAG_FULLSCREEN_MODE then
+        flags = flags + rl.FLAG_FULLSCREEN_MODE
+    elseif platform ~= "android" and platform ~= "web" and rl.FLAG_WINDOW_RESIZABLE then
         flags = flags + rl.FLAG_WINDOW_RESIZABLE
     end
 
@@ -622,7 +630,7 @@ local function open_window()
         rl.SetConfigFlags(flags)
     end
 
-    rl.InitWindow(960, 540, "Selene - Erro")
+    rl.InitWindow(width, height, "Selene - Erro")
 
     return rl.IsWindowReady()
 end
