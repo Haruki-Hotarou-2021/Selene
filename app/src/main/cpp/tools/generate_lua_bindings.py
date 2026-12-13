@@ -2897,8 +2897,8 @@ def generate_ffi_types_module() -> None:
     # integer types differ by target ABI (notably MinGW).
     write_text(
         API_DIR / "ffi_types_ffi_validate.c",
-        "#include <stdbool.h>\\n#include <stddef.h>\\n"
-        "#include <stdint.h>\\n#include <stdarg.h>\\n",
+        "#include <stdbool.h>\n#include <stddef.h>\n"
+        "#include <stdint.h>\n#include <stdarg.h>\n",
     )
 
 
@@ -6709,8 +6709,8 @@ def render_manifest_library_binding(
         item.declaration.strip()
         for item in ast.typedefs
         if re.fullmatch(
-            r"typedef\\s+(?:struct|union)\\s+[A-Za-z_][A-Za-z0-9_]*"
-            r"\\s+\\*?\\s*[A-Za-z_][A-Za-z0-9_]*\\s*;",
+            r"typedef\s+(?:struct|union)\s+[A-Za-z_][A-Za-z0-9_]*"
+            r"\s+\*?\s*[A-Za-z_][A-Za-z0-9_]*\s*;",
             item.declaration.strip(),
         )
     ]
