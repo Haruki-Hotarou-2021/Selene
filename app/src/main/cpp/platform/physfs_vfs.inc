@@ -227,7 +227,8 @@ int SelenePlatformVFSInitialize(void)
             return 0;
         }
     }
-    /* Bundle assets are optional and read-only; discover beside the binary. */
+    /* Bundle assets are optional and read-only. Support both the flat
+       developer distribution and the standard AppDir/AppImage layout. */
     char executable[SVFS_PATH_MAX];
     ssize_t executable_len = readlink("/proc/self/exe", executable, sizeof(executable)-1);
     if (executable_len > 0) {
@@ -235,8 +236,16 @@ int SelenePlatformVFSInitialize(void)
         char *slash = strrchr(executable, '/');
         if (slash) {
             *slash = '\\0';
-            if (snprintf(s_storage_paths[3],sizeof(s_storage_paths[3]),"%s/assets",executable) < (int)sizeof(s_storage_paths[3]))
-                (void)PHYSFS_mount(s_storage_paths[3],s_storage_names[3],1);
+            int asset_len = snprintf(s_storage_paths[3],sizeof(s_storage_paths[3]),"%s/assets",executable);
+            if (asset_len >= 0 && asset_len < (int)sizeof(s_storage_paths[3]) &&
+                PHYSFS_mount(s_storage_paths[3],s_storage_names[3],1)) {
+                /* Flat distribution found. */
+            } else {
+                asset_len = snprintf(s_storage_paths[3],sizeof(s_storage_paths[3]),"%s/../share/selene/assets",executable);
+                if (asset_len >= 0 && asset_len < (int)sizeof(s_storage_paths[3])) {
+                    (void)PHYSFS_mount(s_storage_paths[3],s_storage_names[3],1);
+                }
+            }
         }
     }
 #else
