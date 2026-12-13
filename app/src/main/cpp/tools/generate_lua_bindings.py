@@ -47,7 +47,6 @@ RAYLIB_MOD_LUA = RAYLIB_API_DIR / "raylib.lua"
 RAYMATH_MOD_LUA = RAYLIB_API_DIR / "raymath.lua"
 RLGL_MOD_LUA = RAYLIB_API_DIR / "rlgl.lua"
 RCAMERA_MOD_LUA = RAYLIB_API_DIR / "rcamera.lua"
-RAUDIO_MOD_LUA = RAYLIB_API_DIR / "raudio.lua"
 
 # Legacy combined name kept as alias path for tooling; no longer the primary output
 RAYLIB_LUA = RAYLIB_MOD_LUA
@@ -5912,48 +5911,6 @@ def generate_raylib_multi_header(raylib_version: str) -> None:
     print(f"  C header: {RAYLIB_H}")
 
 
-def generate_raudio_module() -> None:
-    """Expose Raylib's audio API as a convenience module.
-
-    Upstream Raylib keeps the public audio declarations in raylib.h and the
-    implementation in raudio.c; there is no public raudio.h to parse.
-    """
-    source = """-- AUTO-GENERATED FILE.
--- Module: raudio (audio declarations are part of raylib.h)
--- DO NOT EDIT MANUALLY.
-
-local raylib = require("raylib")
-local raudio = {}
-local prefixes = {
-    "Audio", "Wave", "Sound", "Music", "InitAudio",
-    "CloseAudio", "IsAudio", "LoadAudio", "UnloadAudio", "UpdateAudio",
-    "AttachAudio", "DetachAudio", "SetAudio", "GetAudio",
-    "PlayAudio", "StopAudio", "PauseAudio", "ResumeAudio",
-    "LoadWave", "ExportWave", "PlaySound", "StopSound", "PauseSound", "ResumeSound",
-    "SetSound", "GetSound", "UpdateSound", "UnloadSound",
-    "LoadMusic", "IsMusic", "UnloadMusic", "PlayMusic",
-    "StopMusic", "PauseMusic", "ResumeMusic", "UpdateMusic",
-    "SeekMusic", "SetMusic", "GetMusic",
-    "SetMasterVolume", "GetMasterVolume",
-}
-for name, value in pairs(raylib) do
-    for i = 1, #prefixes do
-        if name:sub(1, #prefixes[i]) == prefixes[i] then
-            raudio[name] = value
-            break
-        end
-    end
-end
-setmetatable(raudio, {
-    __newindex = function()
-        error("raudio table is readonly", 2)
-    end
-})
-return raudio
-"""
-    write_text(RAUDIO_MOD_LUA, source)
-
-
 def validate_generated_raylib_modules() -> None:
     """
     Fail generation if a public Raylib family module is missing or if its
@@ -5966,12 +5923,6 @@ def validate_generated_raylib_modules() -> None:
         RLGL_MOD_LUA: ("rlBegin", "rlDrawRenderBatchActive"),
         RCAMERA_MOD_LUA: ("CameraYaw", "GetCameraViewMatrix"),
     }
-
-    if not RAUDIO_MOD_LUA.is_file():
-        fail(f"Raylib audio binding module was not generated: {RAUDIO_MOD_LUA}")
-    raudio_source = read_text(RAUDIO_MOD_LUA)
-    if 'require("raylib")' not in raudio_source or '"Sound"' not in raudio_source:
-        fail("Generated raudio module does not expose the Raylib audio API")
 
     for module_path, functions in required.items():
         if not module_path.is_file():
@@ -6079,18 +6030,14 @@ def generate_raylib(
         RCAMERA_MOD_LUA.unlink(missing_ok=True)
         print("WARNING: rcamera.h not found")
 
-    generate_raudio_module()
-
     # Validate the full public Raylib module family before embedding.
-    # raudio.c is compiled into Raylib; its public API is declared in raylib.h
-    # and therefore emitted in raylib.lua rather than a separate raudio.lua.
     validate_generated_raylib_modules()
 
     # Embed all generated Lua modules into raylib-lua.h
     generate_raylib_multi_header(raylib_version)
 
     print("Raylib family:")
-    print(f"  Modules: raylib, raudio, raymath, rlgl, rcamera")
+    print(f"  Modules: raylib, raymath, rlgl, rcamera (audio APIs are in raylib)")
     print(f"  C header: {RAYLIB_H}")
 
     return (
