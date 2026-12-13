@@ -6055,7 +6055,11 @@ def validate_generated_library_modules() -> None:
         if not module_path.is_file():
             fail(f"Manifest library binding was not generated: {module_path}")
         source = read_text(module_path)
-        for name in library.get("_generated_function_names", []):
+        names_path = module_path.with_suffix(".functions.json")
+        if not names_path.is_file():
+            fail(f"{library_id} function inventory was not written: {names_path}")
+        function_names = json.loads(read_text(names_path))
+        for name in function_names:
             if f'M[{lua_string(name)}] = ffi.C[{lua_string(name)}]' not in source:
                 fail(f"{library_id} binding omits generated function {name}.")
 
@@ -6365,6 +6369,10 @@ def render_manifest_library_binding(
         "",
     ])
     write_text(module_path, "\n".join(lua_lines))
+    write_text(
+        module_path.with_suffix(".functions.json"),
+        json.dumps(sorted(function_names), indent=2) + "\n",
+    )
 
     ast_path = inventory_root / library_id / "umbrella.ast.json"
     ast_path.parent.mkdir(parents=True, exist_ok=True)
