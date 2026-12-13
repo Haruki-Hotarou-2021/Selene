@@ -581,10 +581,14 @@ def ast_functions_for_ffi(header_ast) -> list[dict]:
 
 
 def validate_enum_inventory(ast_enums, legacy_enums, context: str) -> None:
+    # C/C++ compatibility headers may expose the language boolean
+    # literals as enum-like tokens after platform preprocessing. They are
+    # not public library constants and rlparser correctly omits them.
     ast_names = {
         item.name
         for enum in ast_enums
         for item in enum.enumerators
+        if item.name not in {"true", "false"}
     }
     legacy_names = {
         value.get("name")
@@ -6691,7 +6695,7 @@ def render_manifest_library_binding(
         enumerator.name
         for enum in ast.enums
         for enumerator in enum.enumerators
-        if enumerator.name
+        if enumerator.name and enumerator.name not in {"true", "false"}
     })
     type_declarations = split_manifest_declarations(expanded)
     parsed_aggregate_declarations = {
