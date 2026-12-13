@@ -75,7 +75,9 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     # Box2D's 128-bit SIMD implementation uses SSE intrinsics. 32-bit x86
     # GCC/Clang targets do not enable SSE by default, unlike x86_64.
     if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND (MINGW OR UNIX))
-        target_compile_options(box2d box3d PRIVATE
+        target_compile_options(box2d PRIVATE
+            $<$<C_COMPILER_ID:GNU,Clang>:-msse2>)
+        target_compile_options(box3d PRIVATE
             $<$<C_COMPILER_ID:GNU,Clang>:-msse2>)
     endif()
 
