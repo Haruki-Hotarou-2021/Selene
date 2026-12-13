@@ -159,6 +159,10 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     else()
         add_executable(selene ${SOURCES})
     endif()
+
+    target_sources(selene PRIVATE
+        "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
+        "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_abi.c")
     target_include_directories(selene PRIVATE
         "${CMAKE_SOURCE_DIR}/deps/raylib"
         "${CMAKE_SOURCE_DIR}/deps/raylib/src"
@@ -630,6 +634,10 @@ include_directories("${CMAKE_ANDROID_NDK}/sources/android/native_app_glue/")
 # -----------------------------------------------------------------------------
 
 add_library(${APP_LIB_NAME} SHARED ${SOURCES})
+
+target_sources(${APP_LIB_NAME} PRIVATE
+    "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
+    "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_abi.c")
 
 
 # -----------------------------------------------------------------------------
