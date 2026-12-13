@@ -6258,7 +6258,6 @@ def manifest_numeric_macros(source: str) -> dict[str, str]:
         if raw:
             raw_values[name] = raw
 
-    values: dict[str, str] = {}
     integer_symbols: dict[str, int] = {
         "UINT8_MAX": 0xFF,
         "UINT16_MAX": 0xFFFF,
@@ -6273,6 +6272,7 @@ def manifest_numeric_macros(source: str) -> dict[str, str]:
         "INT32_MIN": -0x80000000,
         "INT64_MIN": -0x8000000000000000,
     }
+    values: dict[str, str] = {name: str(value) for name, value in integer_symbols.items()}
     for _ in range(len(raw_values) + 1):
         changed = False
         for name, raw in raw_values.items():
