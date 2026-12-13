@@ -21,6 +21,41 @@ class Function:
     declaration: str
     line: int
 
+@dataclass(frozen=True)
+class TypeDeclaration:
+    name: str
+    kind: str
+    declaration: str
+    line: int
+
+@dataclass(frozen=True)
+class Enumerator:
+    name: str
+    value: str | None
+
+@dataclass(frozen=True)
+class EnumDeclaration:
+    name: str | None
+    enumerators: tuple[Enumerator, ...]
+    declaration: str
+    line: int
+
+@dataclass(frozen=True)
+class Callback:
+    name: str
+    return_type: str
+    parameters: tuple[Parameter, ...]
+    declaration: str
+    line: int
+
+@dataclass(frozen=True)
+class HeaderAST:
+    functions: tuple[Function, ...]
+    types: tuple[TypeDeclaration, ...]
+    enums: tuple[EnumDeclaration, ...]
+    callbacks: tuple[Callback, ...]
+    typedefs: tuple[TypeDeclaration, ...]
+
 def _split_top_level(tokens, delimiter=","):
     result=[]; current=[]; par=bracket=brace=angle=0
     for token in tokens:
@@ -102,3 +137,113 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
             seen.add(name)
         i=k+1
     return found
+
+
+def _find_matching_brace(tokens, opening_index):
+    depth = 0
+    for index in range(opening_index, len(tokens)):
+        if tokens[index].value == "{":
+            depth += 1
+        elif tokens[index].value == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    raise ValueError(f"Unbalanced declaration body at line {tokens[opening_index].line}")
+
+def _tokens_text(tokens):
+    return " ".join(token.value for token in tokens)
+
+def parse_header(source: str, export_macro: str | None = None) -> HeaderAST:
+    """Build a declaration AST for public C headers.
+
+    Full declarators are retained verbatim for later ABI lowering. The parser
+    does not guess layouts or silently discard constructs it cannot classify.
+    """
+    tokens = tokenize(source)
+    functions = tuple(parse_exported_functions(source, export_macro)) if export_macro else ()
+    types = []
+    enums = []
+    callbacks = []
+    typedefs = []
+    i = 0
+    while i < len(tokens):
+        if tokens[i].value != "typedef":
+            i += 1
+            continue
+        start = i
+        line = tokens[i].line
+        j = i + 1
+        if j < len(tokens) and tokens[j].value in ("struct", "union"):
+            kind = tokens[j].value
+            j += 1
+            tag = None
+            if j < len(tokens) and tokens[j].value != "{":
+                tag = tokens[j].value
+                j += 1
+            if j < len(tokens) and tokens[j].value == "{":
+                close = _find_matching_brace(tokens, j)
+                end = close + 1
+                while end < len(tokens) and tokens[end].value != ";":
+                    end += 1
+                if end < len(tokens):
+                    names = [t.value for t in tokens[close + 1:end] if t.value != "*"]
+                    name = names[-1] if names else tag
+                    if name:
+                        types.append(TypeDeclaration(name, kind, _tokens_text(tokens[start:end + 1]), line))
+                    i = end + 1
+                    continue
+        if j < len(tokens) and tokens[j].value == "enum":
+            j += 1
+            tag = None
+            if j < len(tokens) and tokens[j].value != "{":
+                tag = tokens[j].value
+                j += 1
+            if j < len(tokens) and tokens[j].value == "{":
+                close = _find_matching_brace(tokens, j)
+                end = close + 1
+                while end < len(tokens) and tokens[end].value != ";":
+                    end += 1
+                if end < len(tokens):
+                    enumerators = []
+                    for item in _split_top_level(tokens[j + 1:close]):
+                        if not item:
+                            continue
+                        equals = next((n for n, t in enumerate(item) if t.value == "="), None)
+                        enumerators.append(Enumerator(item[0].value, _tokens_text(item[equals + 1:]) if equals is not None else None))
+                    names = [t.value for t in tokens[close + 1:end] if t.value != "*"]
+                    enums.append(EnumDeclaration(names[-1] if names else tag, tuple(enumerators), _tokens_text(tokens[start:end + 1]), line))
+                    i = end + 1
+                    continue
+        end = next((n for n in range(j, len(tokens)) if tokens[n].value == ";"), None)
+        if end is None:
+            i += 1
+            continue
+        segment = tokens[start:end + 1]
+        callback_name = None
+        callback_marker = None
+        for n in range(len(segment) - 3):
+            if segment[n].value == "(" and segment[n + 1].value == "*" and segment[n + 2].value not in ("const", "volatile") and segment[n + 3].value == ")":
+                callback_name = segment[n + 2].value
+                callback_marker = n
+                break
+        if callback_name is not None:
+            param_open = next((n for n in range(callback_marker + 4, len(segment)) if segment[n].value == "("), None)
+            if param_open is not None:
+                depth = 1
+                param_end = param_open + 1
+                while param_end < len(segment) and depth:
+                    if segment[param_end].value == "(":
+                        depth += 1
+                    elif segment[param_end].value == ")":
+                        depth -= 1
+                    param_end += 1
+                params = tuple(_parameter(part) for part in _split_top_level(segment[param_open + 1:param_end - 1]))
+                if len(params) == 1 and params[0].declaration == "void":
+                    params = ()
+                callbacks.append(Callback(callback_name, _tokens_text(segment[1:callback_marker]), params, _tokens_text(segment), line))
+        else:
+            identifiers = [t.value for t in segment[1:-1] if t.value and (t.value[0].isalpha() or t.value[0] == "_")]
+            if identifiers:
+                typedefs.append(TypeDeclaration(identifiers[-1], "typedef", _tokens_text(segment), line))
+        i = end + 1
+    return HeaderAST(tuple(functions), tuple(types), tuple(enums), tuple(callbacks), tuple(typedefs))

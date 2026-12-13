@@ -1,5 +1,5 @@
 import unittest
-from selene_c_parser import parse_exported_functions
+from selene_c_parser import parse_exported_functions, parse_header
 
 class ParserTests(unittest.TestCase):
     def test_multiline_and_nested_function_pointer(self):
@@ -14,6 +14,20 @@ class ParserTests(unittest.TestCase):
         self.assertEqual([x.name for x in parsed], ["First"])
         self.assertEqual(len(parsed[0].parameters), 3)
         self.assertEqual(parsed[0].parameters[1].name, "callback")
+
+    def test_ast_extracts_struct_enum_callback_and_typedef(self):
+        source = """
+        typedef struct Thing { int value; } Thing;
+        typedef enum Mode { MODE_A, MODE_B = 4 } Mode;
+        typedef void (*DoneCallback)(int result, void *userData);
+        typedef unsigned long Handle;
+        """
+        ast = parse_header(source)
+        self.assertEqual([item.name for item in ast.types], ["Thing"])
+        self.assertEqual(ast.enums[0].name, "Mode")
+        self.assertEqual([item.name for item in ast.enums[0].enumerators], ["MODE_A", "MODE_B"])
+        self.assertEqual(ast.callbacks[0].name, "DoneCallback")
+        self.assertEqual(ast.typedefs[0].name, "Handle")
 
     def test_comments_and_inline_body_are_not_mistaken_for_api(self):
         source = """
