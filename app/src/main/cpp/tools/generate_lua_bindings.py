@@ -7183,11 +7183,20 @@ def generate_manifest_ast_inventory() -> None:
         generated = render_manifest_library_binding(
             library, headers, root, inventory_root
         )
-        if set(generated["function_names"]) != all_functions:
+        excluded_functions = library.get("excluded_functions", {})
+        expected_generated_functions = all_functions - set(excluded_functions)
+        generated_function_names = set(generated["function_names"])
+        if generated_function_names != expected_generated_functions:
+            missing = sorted(expected_generated_functions - generated_function_names)
+            unexpected = sorted(generated_function_names - expected_generated_functions)
             fail(
                 f"Generated {library['id']} function inventory mismatch: "
-                f"headers={len(all_functions)}, generated={generated['function_count']}"
+                f"headers={len(all_functions)}, excluded={len(excluded_functions)}, "
+                f"expected={len(expected_generated_functions)}, "
+                f"generated={generated['function_count']}, "
+                f"missing={missing[:12]}, unexpected={unexpected[:12]}"
             )
+        library_report["excluded_function_names"] = sorted(excluded_functions)
         library_report.update(generated)
         summary["libraries"].append(library_report)
         print(
