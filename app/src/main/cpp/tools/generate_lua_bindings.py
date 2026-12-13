@@ -2892,9 +2892,13 @@ def generate_ffi_types_module() -> None:
         "return true\n"
     )
     write_text(API_DIR / "ffi_types.lua", lua_source)
+    # The C compiler already provides these standard typedefs. Do not
+    # replay LuaJIT's portable FFI aliases here: va_list and fixed-width
+    # integer types differ by target ABI (notably MinGW).
     write_text(
         API_DIR / "ffi_types_ffi_validate.c",
-        "#include <stdbool.h>\n#include <stddef.h>\n" + declarations + "\n",
+        "#include <stdbool.h>\\n#include <stddef.h>\\n"
+        "#include <stdint.h>\\n#include <stdarg.h>\\n",
     )
 
 
@@ -6698,6 +6702,21 @@ def render_manifest_library_binding(
         if enumerator.name and enumerator.name not in {"true", "false"}
     })
     type_declarations = split_manifest_declarations(expanded)
+    # Keep incomplete struct/union typedefs in the FFI preamble. They are
+    # required when public callbacks refer to opaque types that have no
+    # complete definition in the selected header set (e.g. b3DebugShape).
+    opaque_typedefs = [
+        item.declaration.strip()
+        for item in ast.typedefs
+        if re.fullmatch(
+            r"typedef\\s+(?:struct|union)\\s+[A-Za-z_][A-Za-z0-9_]*"
+            r"\\s+\\*?\\s*[A-Za-z_][A-Za-z0-9_]*\\s*;",
+            item.declaration.strip(),
+        )
+    ]
+    for declaration in opaque_typedefs:
+        if declaration not in type_declarations:
+            type_declarations.insert(0, declaration)
     parsed_aggregate_declarations = {
         " ".join(item.declaration.split())
         for item in (*ast.types, *ast.enums)
@@ -6936,7 +6955,8 @@ def render_manifest_library_binding(
             "/* AUTO-GENERATED C syntax validation for LuaJIT FFI declarations. */",
             "#include <stdbool.h>",
             "#include <stddef.h>",
-            *build_ffi_base_types(),
+            "#include <stdint.h>",
+            "#include <stdarg.h>",
             cdef,
             "",
         ]),
