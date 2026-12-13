@@ -6519,12 +6519,12 @@ def strip_doxygen_internal_sections(source: str) -> str:
     for line in source.splitlines(keepends=True):
         if re.match(r"^\s*//!\s*@cond\b", line):
             hidden = True
-            output.append("\\n" if line.endswith("\\n") else "")
+            output.append("\n" if line.endswith("\n") else "")
             continue
         if hidden:
             if re.match(r"^\s*//!\s*@endcond\b", line):
                 hidden = False
-            output.append("\\n" if line.endswith("\\n") else "")
+            output.append("\n" if line.endswith("\n") else "")
             continue
         output.append(line)
     if hidden:
