@@ -8,7 +8,7 @@
   5) Executa main.lua via VFS
   6) Se main.lua realmente não existir, mostra a tela "No Game"
 
-  As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`,
+  As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`, `box2d`, `box3d`,
   são sempre read-only.  As tabelas `selene`, `sel` e `rl`
   são graváveis por padrão e podem ser protegidas em runtime com
   `selene.set_readonly(...)`.
