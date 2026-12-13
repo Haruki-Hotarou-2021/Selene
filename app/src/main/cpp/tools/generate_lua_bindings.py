@@ -6160,7 +6160,7 @@ def manifest_numeric_macros(source: str) -> dict[str, str]:
     values: dict[str, str] = {}
     pattern = re.compile(
         r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)"
-        r"(?![ \t]*\\()[ \t]+([^\\\n]+)"
+        r"(?![ \t]*\()[ \t]+([^\\\n]+)"
     )
     for match in pattern.finditer(source):
         name, raw = match.groups()
