@@ -13,9 +13,12 @@ Supported backends, in preference order, are:
 - KDialog
 - YAD
 - Qarma
+- Python 3 with Tkinter (fallback)
 
-Install at least one of these desktop dialog utilities on the target Linux
-system. If none is available, the picker request will fail instead of silently
-pretending that a folder was selected.
+Selene detects an installed backend before accepting the request. If none is
+available, it reports the missing dependency in the application log and on
+the No Game screen. The picker runs in its own process group so cancellation
+also terminates helper processes. The folder selection remains asynchronous
+and is mounted as the VFS `external` storage.
 
 The picker contract remains asynchronous and is shared with NoGame.lua.

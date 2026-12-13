@@ -345,13 +345,26 @@ package.loaded["rl"] = rl
 -- 4b) Launcher: gerenciador de cenas e proteção do ciclo de vida Raylib
 ------------------------------------------------------------------------
 
--- O bootstrap é dono da janela principal. Inicializamos uma única janela
--- com dimensões automáticas (0, 0 = resolução do monitor/tela) antes de
--- executar main.lua ou a tela NoGame. Chamadas posteriores a InitWindow()
--- feitas pelo jogo são virtualizadas pelo Launcher e não recriam a janela.
--- A Raylib inicializa a janela diretamente; o Launcher só é carregado
--- depois que a janela principal já existe.
-InitWindow(0, 0, "Selene")
+-- O bootstrap é dono da janela principal. Todas as telas iniciais
+-- (jogo, NoGame e Error) compartilham esta janela.
+-- Desktop: resolução fixa 1280x720.
+-- Android: 0x0 para a Raylib usar a superfície nativa do dispositivo.
+-- Web: tela cheia para ocupar o viewport do navegador.
+local selene_platform = rawget(_G, "__selene_platform") or ""
+local window_width, window_height = 1280, 720
+
+if selene_platform == "android" or selene_platform == "web" then
+    window_width, window_height = 0, 0
+end
+
+if selene_platform == "web" then
+    local fullscreen_flag = rawget(_G, "FLAG_FULLSCREEN_MODE")
+    if type(fullscreen_flag) == "number" and type(SetConfigFlags) == "function" then
+        SetConfigFlags(fullscreen_flag)
+    end
+end
+
+InitWindow(window_width, window_height, "Selene")
 
 local launcher = require("selene.launcher")
 launcher.set_main("main.lua")
