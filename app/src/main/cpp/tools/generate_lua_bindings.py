@@ -6823,7 +6823,7 @@ def render_manifest_library_binding(
         "#if defined(_WIN32)",
         "#define SELENE_FFI_EXPORT __declspec(dllexport)",
         "#else",
-        "#define SELENE_FFI_EXPORT __attribute__((visibility(\\"default\\")))",
+        '#define SELENE_FFI_EXPORT __attribute__((visibility("default")))',
         "#endif",
         "",
         "#if defined(_MSC_VER)",
