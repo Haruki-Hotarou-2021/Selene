@@ -167,6 +167,8 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
         "${CMAKE_SOURCE_DIR}/deps/api/raylib"
         "${CMAKE_SOURCE_DIR}/deps/api/selene"
         "${CMAKE_SOURCE_DIR}/deps/box2d/include"
+        "${CMAKE_SOURCE_DIR}/deps/box3d/include"
+        "${CMAKE_SOURCE_DIR}/deps/box2d/include"
         "${CMAKE_SOURCE_DIR}/deps/box3d/include")
 
     target_compile_definitions(selene PRIVATE PLATFORM_DESKTOP)
@@ -704,6 +706,8 @@ target_link_libraries(
     # Raylib (force inclusion of symbols required by LuaJIT FFI).
     "-Wl,--whole-archive"
     raylib
+    box2d
+    box3d
     "-Wl,--no-whole-archive"
 
     # LuaJIT
