@@ -166,6 +166,11 @@ local function poll_events()
     if type(IsWindowFocused) == "function" then
         local focused = not not IsWindowFocused()
         if last_focus ~= nil and focused ~= last_focus then
+            local callback = rawget(_G, "focus")
+            if type(callback) == "function" then
+                local ok, err = pcall(callback, focused)
+                if not ok then pcall(print, "[Selene focus] " .. tostring(err)) end
+            end
             emit_event("focus", focused)
             if focused then emit_event("resume") else emit_event("blur"); emit_event("pause") end
         end
@@ -361,6 +366,12 @@ if selene_platform == "web" then
     local fullscreen_flag = rawget(_G, "FLAG_FULLSCREEN_MODE")
     if type(fullscreen_flag) == "number" and type(SetConfigFlags) == "function" then
         SetConfigFlags(fullscreen_flag)
+    end
+elseif selene_platform ~= "android" then
+    -- Desktop windows should be resizable from the first frame.
+    local resizable_flag = rawget(_G, "FLAG_WINDOW_RESIZABLE")
+    if type(resizable_flag) == "number" and type(SetConfigFlags) == "function" then
+        SetConfigFlags(resizable_flag)
     end
 end
 
