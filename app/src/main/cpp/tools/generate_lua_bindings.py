@@ -6126,14 +6126,258 @@ def get_registered_library(manifest: dict, library_id: str) -> dict:
     return matches[0]
 
 
-def generate_manifest_ast_inventory() -> None:
-    """Build AST inventories only for third-party libraries.
+def expand_manifest_header(header: Path, root: Path, seen: set[Path] | None = None) -> str:
+    """Expand quoted includes for one public library header, preserving order."""
+    if seen is None:
+        seen = set()
+    header = header.resolve()
+    if header in seen:
+        return ""
+    try:
+        header.relative_to(root.resolve())
+    except ValueError:
+        fail(f"Quoted include escapes library root: {header}")
+    seen.add(header)
+    source = read_text(header)
 
-    Platform APIs are deliberately excluded: they are implementation details
-    consumed by the Selene Core through its platform connector interface.
-    They must never become LuaJIT FFI modules or generated Lua bindings.
-    This stage remains inventory-only until each library has ABI-equivalence
-    tests for its FFI lowering.
+    include_pattern = re.compile(
+        r'(?m)^[ \t]*#[ \t]*include[ \t]+"([^"]+)"[^\n]*$'
+    )
+
+    def replace_include(match):
+        name = match.group(1)
+        candidates = (header.parent / name, root / name)
+        included = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+        if included is None:
+            fail(f"Unable to resolve quoted include {name!r} from {header}")
+        return expand_manifest_header(included, root, seen)
+
+    return include_pattern.sub(replace_include, source)
+
+
+def manifest_numeric_macros(source: str) -> dict[str, str]:
+    """Collect simple numeric object-like macros for array bounds and constants."""
+    values: dict[str, str] = {}
+    pattern = re.compile(
+        r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)"
+        r"(?![ \t]*\\()[ \t]+([^\\\n]+)"
+    )
+    for match in pattern.finditer(source):
+        name, raw = match.groups()
+        normalized = normalize_c_numeric_literal(raw.strip())
+        if normalized is not None:
+            values[name] = normalized
+    return values
+
+
+def split_manifest_declarations(source: str) -> list[str]:
+    """Split expanded C headers into complete top-level type/typedef declarations."""
+    from selene_c_parser.lexer import tokenize
+
+    tokens = tokenize(source)
+    declarations: list[str] = []
+    current: list[str] = []
+    paren = bracket = brace = 0
+
+    for token in tokens:
+        value = token.value
+        current.append(value)
+        if value == "(":
+            paren += 1
+        elif value == ")":
+            paren -= 1
+        elif value == "[":
+            bracket += 1
+        elif value == "]":
+            bracket -= 1
+        elif value == "{":
+            brace += 1
+        elif value == "}":
+            brace -= 1
+            if brace == 0 and current:
+                first = current[0]
+                if first not in ("typedef", "struct", "union", "enum"):
+                    # Inline/static function bodies are not FFI declarations.
+                    current = []
+                    paren = bracket = 0
+                    continue
+
+        if value == ";" and brace == 0 and paren == 0 and bracket == 0:
+            if current:
+                first = current[0]
+                if first in ("typedef", "struct", "union", "enum"):
+                    declarations.append(" ".join(current))
+            current = []
+
+    if brace != 0 or paren != 0 or bracket != 0:
+        fail("Unbalanced declaration while collecting manifest C headers.")
+    return declarations
+
+
+def render_manifest_library_binding(
+    library: dict,
+    headers: list[Path],
+    root: Path,
+    inventory_root: Path,
+) -> dict:
+    """Generate an FFI module for a manifest C library from its public headers."""
+    library_id = library["id"]
+    export_macro = library.get("export_macro")
+    expanded_parts = [
+        expand_manifest_header(header, root)
+        for header in headers
+    ]
+    expanded = "\n".join(expanded_parts)
+    if not expanded.strip():
+        fail(f"Library '{library_id}' produced an empty expanded public header.")
+
+    if re.search(r"(?m)^[ \t]*#[ \t]*pragma[ \t]+pack", expanded):
+        fail(f"Library '{library_id}' uses pragma pack; ABI lowering must handle it explicitly.")
+
+    ast = parse_header(expanded, export_macro)
+    if export_macro and not ast.functions:
+        fail(f"Library '{library_id}' has no parsed exported functions.")
+
+    macro_values = manifest_numeric_macros(expanded)
+    type_declarations = split_manifest_declarations(expanded)
+    rendered_types: list[str] = []
+    seen_types: dict[str, str] = {}
+
+    for declaration in type_declarations:
+        if any(marker in declaration for marker in (
+            "B2_ALIGN_AS", "B3_ALIGN_AS", "__attribute__", "__declspec",
+            "_Alignas", "alignas",
+        )):
+            fail(
+                f"Library '{library_id}' contains an ABI attribute that the "
+                f"LuaJIT FFI lowerer does not yet support: {declaration[:180]}"
+            )
+        normalized = declaration
+        for name, value in sorted(macro_values.items(), key=lambda item: -len(item[0])):
+            normalized = re.sub(rf"\b{re.escape(name)}\b", value, normalized)
+        normalized = re.sub(r"\s+", " ", normalized).strip()
+        # Keep both forward declarations and definitions when they differ;
+        # duplicate identical declarations are harmless but need not be emitted.
+        type_name = None
+        match = re.match(
+            r"(?:typedef\s+)?(?:struct|union|enum)\s+([A-Za-z_][A-Za-z0-9_]*)",
+            normalized,
+        )
+        if match:
+            type_name = match.group(1)
+        if type_name and type_name in seen_types:
+            previous = seen_types[type_name]
+            previous_is_definition = "{" in previous
+            current_is_definition = "{" in normalized
+            if previous_is_definition and current_is_definition and previous != normalized:
+                fail(f"Conflicting definitions for {library_id} type {type_name}.")
+            if previous == normalized or previous_is_definition:
+                continue
+            if current_is_definition:
+                rendered_types = [item for item in rendered_types if item != previous]
+        if type_name:
+            seen_types[type_name] = normalized
+        if normalized not in rendered_types:
+            rendered_types.append(normalized)
+
+    cdef_lines = [
+        "typedef unsigned char uint8_t;",
+        "typedef unsigned short uint16_t;",
+        "typedef unsigned int uint32_t;",
+        "typedef unsigned long long uint64_t;",
+        "typedef signed char int8_t;",
+        "typedef short int16_t;",
+        "typedef int int32_t;",
+        "typedef long long int64_t;",
+        "",
+        *rendered_types,
+        "",
+    ]
+
+    function_names: list[str] = []
+    for function in ast.functions:
+        parameters = [
+            parameter.declaration.strip()
+            for parameter in function.parameters
+            if parameter.declaration.strip()
+        ]
+        if not parameters:
+            parameters = ["void"]
+        cdecl = (
+            f"{function.return_type.strip()} {function.name}"
+            f"({', '.join(parameters)});"
+        )
+        if any(marker in cdecl for marker in (
+            "__attribute__", "__declspec", "_Alignas", "alignas",
+        )):
+            fail(f"Unsupported function ABI attribute in {library_id}: {cdecl}")
+        cdef_lines.append(cdecl)
+        function_names.append(function.name)
+
+    if len(function_names) != len(set(function_names)):
+        fail(f"Duplicate function names in generated {library_id} binding.")
+
+    cdef = "\n".join(cdef_lines)
+    # Catch declarations that the FFI backend cannot safely interpret rather
+    # than emitting a partial module.
+    unsupported_tokens = ("B2_API", "B3_API", "B2_INLINE", "B3_INLINE", "B2_ALIGN_AS", "B3_ALIGN_AS")
+    for token in unsupported_tokens:
+        if re.search(rf"\b{token}\b", cdef):
+            fail(f"Unlowered macro {token} remains in {library_id} FFI declarations.")
+
+    module_dir = API_DIR / library_id
+    module_path = module_dir / f"{library_id}.lua"
+    lua_lines = [
+        "-- AUTO-GENERATED FILE. Do not edit manually.",
+        f"-- Library: {library_id}",
+        f"-- Binding generator: {GENERATOR_VERSION}",
+        'local ffi = require("ffi")',
+        "",
+        "ffi.cdef[[",
+        cdef,
+        "]]",
+        "",
+        "local M = {}",
+        "M.new = function(ctype, ...) return ffi.new(ctype, ...) end",
+    ]
+    for name in function_names:
+        lua_lines.append(f"M[{lua_string(name)}] = ffi.C[{lua_string(name)}]")
+    for name, value in sorted(macro_values.items()):
+        if is_valid_lua_identifier(name):
+            lua_lines.append(f"M[{lua_string(name)}] = {value}")
+    lua_lines.extend([
+        "",
+        "return setmetatable(M, {",
+        "    __index = function(_, name)",
+        "        local ok, value = pcall(function() return ffi.C[name] end)",
+        "        if ok then return value end",
+        "        return nil",
+        "    end,",
+        "    __newindex = function() error('Library binding is read-only', 2) end,",
+        "})",
+        "",
+    ])
+    write_text(module_path, "\n".join(lua_lines))
+
+    ast_path = inventory_root / library_id / "umbrella.ast.json"
+    ast_path.parent.mkdir(parents=True, exist_ok=True)
+    write_text(ast_path, json.dumps(asdict(ast), indent=2) + "\n")
+    return {
+        "id": library_id,
+        "function_count": len(function_names),
+        "function_names": sorted(function_names),
+        "type_count": len(rendered_types),
+        "header_count": len(headers),
+        "binding": str(module_path.relative_to(CPP_DIR)).replace("\\", "/"),
+        "abi_validation": "declarations-generated-layout-validation-pending",
+    }
+
+
+def generate_manifest_ast_inventory() -> None:
+    """Generate AST inventories and LuaJIT FFI modules for every C library.
+
+    Platform connector APIs remain private to the Core and are intentionally
+    excluded from this library binding pipeline.
     """
     manifest = load_binding_manifest()
     inventory_root = WORK_DIR / "manifest-ast"
@@ -6142,7 +6386,6 @@ def generate_manifest_ast_inventory() -> None:
 
     for library in manifest["libraries"]:
         if library.get("id") == "raylib":
-            # Raylib family headers are parsed and audited by generate_raylib.
             continue
         if library.get("kind") != "c":
             fail(f"Unsupported manifest library kind: {library.get('kind')!r}")
@@ -6179,7 +6422,7 @@ def generate_manifest_ast_inventory() -> None:
             "callback_count": 0,
             "typedef_count": 0,
         }
-        all_functions = set()
+        all_functions: set[str] = set()
         for header in headers:
             try:
                 relative = header.relative_to(root)
@@ -6211,14 +6454,23 @@ def generate_manifest_ast_inventory() -> None:
         if export_macro and not all_functions:
             fail(f"No exported functions found for library '{library['id']}'.")
         library_report["function_names"] = sorted(all_functions)
+
+        generated = render_manifest_library_binding(
+            library, headers, root, inventory_root
+        )
+        if set(generated["function_names"]) != all_functions:
+            fail(
+                f"Generated {library['id']} function inventory mismatch: "
+                f"headers={len(all_functions)}, generated={generated['function_count']}"
+            )
+        library_report.update(generated)
         summary["libraries"].append(library_report)
         print(
             f"  {library['id']}: {len(headers)} headers, "
             f"{library_report['function_count']} functions, "
-            f"{library_report['type_count']} structs/unions, "
-            f"{library_report['enum_count']} enums"
+            f"{library_report['type_count']} parsed types -> "
+            f"{library_report['binding']}"
         )
-
 
     write_text(
         inventory_root / "summary.json",
