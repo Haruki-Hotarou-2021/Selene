@@ -6554,6 +6554,23 @@ def render_manifest_library_binding(
                 fail(f"Conflicting enum value for {enumerator.name} in {library_id}.")
             enum_constants[enumerator.name] = current_value
     type_declarations = split_manifest_declarations(expanded)
+    parsed_aggregate_declarations = {
+        " ".join(item.declaration.split())
+        for item in (*ast.types, *ast.enums)
+        if "{" in item.declaration
+    }
+    missing_aggregate_declarations = [
+        declaration
+        for declaration in type_declarations
+        if "{" in declaration
+        and re.match(r"^(?:typedef\\s+)?(?:struct|union|enum)\\b", declaration)
+        and " ".join(declaration.split()) not in parsed_aggregate_declarations
+    ]
+    if missing_aggregate_declarations:
+        fail(
+            f"Selene C parser omitted aggregate declarations from {library_id}: "
+            + "; ".join(item[:160] for item in missing_aggregate_declarations[:5])
+        )
     rendered_types: list[str] = []
     seen_types: dict[str, str] = {}
 
