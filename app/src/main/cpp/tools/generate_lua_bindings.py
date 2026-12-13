@@ -5212,6 +5212,23 @@ def generate_core_lua_binding(parser: Path) -> None:
     data = sanitize_api_data(
         run_rlparser(parser, CORE_FLAT_HEADER, CORE_JSON, "SELENE_API")
     )
+    core_ast = parse_header(expanded, "SELENE_API")
+    core_ast_functions = ast_functions_for_ffi(core_ast)
+    core_ast_names = {item["name"] for item in core_ast_functions}
+    core_legacy_names = {
+        item.get("name") for item in data.get("functions", [])
+        if item.get("name")
+    }
+    if core_ast_names != core_legacy_names:
+        fail(
+            "Selene Core AST/legacy function inventory mismatch: "
+            f"AST={len(core_ast_names)}, legacy={len(core_legacy_names)}"
+        )
+    data["functions"] = core_ast_functions
+    write_text(
+        CORE_JSON.with_suffix(".ast.json"),
+        json.dumps(asdict(core_ast), indent=2) + "\\n",
+    )
     (
         declarations,
         defines,
