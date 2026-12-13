@@ -196,6 +196,50 @@ int SelenePlatformVFSInitialize(void)
 {
     if(s_vfs_initialized)return 1;
     if(!PHYSFS_init(NULL))return 0;
+#if defined(__linux__)
+    /*
+     * Linux storage follows XDG. Never create writable directories beside
+     * the executable or in the caller's current working directory.
+     */
+    char data_root[SVFS_PATH_MAX];
+    const char *xdg_data = getenv("XDG_DATA_HOME");
+    const char *home = getenv("HOME");
+    if (xdg_data && xdg_data[0] == '/')
+        snprintf(data_root, sizeof(data_root), "%s/selene", xdg_data);
+    else if (home && home[0] == '/')
+        snprintf(data_root, sizeof(data_root), "%s/.local/share/selene", home);
+    else {
+        PHYSFS_deinit();
+        return 0;
+    }
+    if (snprintf(s_storage_paths[0],sizeof(s_storage_paths[0]),"%s/internal",data_root) >= (int)sizeof(s_storage_paths[0]) ||
+        snprintf(s_storage_paths[1],sizeof(s_storage_paths[1]),"%s/external",data_root) >= (int)sizeof(s_storage_paths[1]) ||
+        snprintf(s_storage_paths[2],sizeof(s_storage_paths[2]),"%s/user",data_root) >= (int)sizeof(s_storage_paths[2])) {
+        PHYSFS_deinit();
+        return 0;
+    }
+    s_storage_paths[3][0] = '\\0';
+    for(int i=0;i<3;i++){
+        if(!svfs_make_dirs_physical(s_storage_paths[i]) ||
+           !PHYSFS_mount(s_storage_paths[i],s_storage_names[i],1)){
+            PHYSFS_deinit();
+            for(int j=0;j<4;j++)s_storage_paths[j][0]=0;
+            return 0;
+        }
+    }
+    /* Bundle assets are optional and read-only; discover beside the binary. */
+    char executable[SVFS_PATH_MAX];
+    ssize_t executable_len = readlink("/proc/self/exe", executable, sizeof(executable)-1);
+    if (executable_len > 0) {
+        executable[executable_len] = '\\0';
+        char *slash = strrchr(executable, '/');
+        if (slash) {
+            *slash = '\\0';
+            if (snprintf(s_storage_paths[3],sizeof(s_storage_paths[3]),"%s/assets",executable) < (int)sizeof(s_storage_paths[3]))
+                (void)PHYSFS_mount(s_storage_paths[3],s_storage_names[3],1);
+        }
+    }
+#else
     snprintf(s_storage_paths[0],sizeof(s_storage_paths[0]),"internal");
     snprintf(s_storage_paths[1],sizeof(s_storage_paths[1]),"external");
     snprintf(s_storage_paths[2],sizeof(s_storage_paths[2]),"user");
@@ -208,11 +252,21 @@ int SelenePlatformVFSInitialize(void)
             return 0;
         }
     }
-    snprintf(s_user_path,sizeof(s_user_path),"%s","user");
+#endif
+    snprintf(s_user_path,sizeof(s_user_path),"%s",s_storage_paths[2]);
     s_default_storage=0;
     s_default_storage_locked=0;
     s_game_root_valid=0;
     s_game_root_dir[0]=0;
+#if defined(__linux__)
+    const char *launch_root = getenv("SELENE_GAME_ROOT");
+    if (launch_root && launch_root[0] == '/' && PHYSFS_mount(launch_root,"external",1)) {
+        snprintf(s_storage_paths[1],sizeof(s_storage_paths[1]),"%s",launch_root);
+        s_game_root_storage=1;
+        s_game_root_valid=1;
+        s_game_root_dir[0]=0;
+    }
+#endif
 
     /* Do not publish an initialized VFS until its writable mount is usable. */
     if(!svfs_set_write(0)){
