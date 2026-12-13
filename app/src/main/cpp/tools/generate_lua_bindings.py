@@ -543,6 +543,38 @@ def extract_api_function_names(source: str, api_define: str) -> list[str]:
     ]
 
 
+def ast_functions_for_ffi(header_ast) -> list[dict]:
+    """Lower parsed function declarations directly to LuaJIT FFI cdecls.
+
+    Parameter declarations are retained verbatim because splitting C
+    declarators into a base type and identifier is not ABI-safe for arrays,
+    callbacks, and nested pointer declarators.
+    """
+    lowered = []
+    for function in header_ast.functions:
+        parameters = [
+            parameter.declaration.strip()
+            for parameter in function.parameters
+            if parameter.declaration.strip()
+        ]
+        if not parameters:
+            parameters = ["void"]
+        elif parameters == ["void"]:
+            pass
+        cdecl = (
+            f"{function.return_type.strip()} {function.name}"
+            f"({', '.join(parameters)});"
+        )
+        lowered.append({
+            "name": function.name,
+            "returnType": function.return_type.strip(),
+            "params": [],
+            "description": "",
+            "_ast_cdecl": cdecl,
+        })
+    return lowered
+
+
 def validate_header_function_inventory(
     source: str,
     data: dict,
@@ -2692,6 +2724,13 @@ def render_function_cdecl(
     function: dict,
     alias_map: dict[str, str] | None = None,
 ) -> str:
+
+    # Selene's parser preserves complete C parameter declarators. Prefer that
+    # representation over reconstructing types from split type/name fields:
+    # reconstruction loses arrays, qualifiers and function-pointer syntax.
+    ast_cdecl = function.get("_ast_cdecl")
+    if ast_cdecl:
+        return ast_cdecl
 
     alias_map = alias_map or {}
 
@@ -5681,6 +5720,21 @@ def generate_single_header_binding(
     validate_header_function_inventory(
         inventory_source, data, api_define, header.name
     )
+    # The independent parser is now the source of truth for exported function
+    # declarations. The legacy parser remains temporarily responsible for
+    # non-function type/enum/define lowering only.
+    ast_functions = ast_functions_for_ffi(header_ast)
+    ast_names = {item["name"] for item in ast_functions}
+    legacy_names = {
+        item.get("name") for item in data.get("functions", [])
+        if item.get("name")
+    }
+    if ast_names != legacy_names:
+        fail(
+            f"AST/legacy function inventory mismatch for {header.name}: "
+            f"AST={len(ast_names)}, legacy={len(legacy_names)}"
+        )
+    data["functions"] = ast_functions
     ast_path = json_path.with_suffix(".ast.json")
     write_text(ast_path, json.dumps(asdict(header_ast), indent=2) + "\n")
     print(
