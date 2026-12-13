@@ -142,6 +142,9 @@ FFI_BASE_ALIASES = {
     "int16_t",
     "int32_t",
     "int64_t",
+    "uintptr_t",
+    "intptr_t",
+    "va_list",
 }
 
 
