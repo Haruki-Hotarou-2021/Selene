@@ -20,7 +20,7 @@ from selene_c_parser import parse_exported_functions, parse_header
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "2.4.0"
+GENERATOR_VERSION = "2.4.1"
 
 
 # ============================================================
@@ -6127,15 +6127,18 @@ def get_registered_library(manifest: dict, library_id: str) -> dict:
 
 
 def generate_manifest_ast_inventory() -> None:
-    """Parse every manifest-registered C library/platform header into AST.
+    """Build AST inventories only for third-party libraries.
 
-    This stage is deliberately inventory-only: the existing validated ABI
-    lowering remains in place until each library has ABI-equivalence tests.
+    Platform APIs are deliberately excluded: they are implementation details
+    consumed by the Selene Core through its platform connector interface.
+    They must never become LuaJIT FFI modules or generated Lua bindings.
+    This stage remains inventory-only until each library has ABI-equivalence
+    tests for its FFI lowering.
     """
     manifest = load_binding_manifest()
     inventory_root = WORK_DIR / "manifest-ast"
     inventory_root.mkdir(parents=True, exist_ok=True)
-    summary = {"schema_version": 1, "libraries": [], "platform_headers": []}
+    summary = {"schema_version": 1, "libraries": []}
 
     for library in manifest["libraries"]:
         if library.get("id") == "raylib":
@@ -6216,45 +6219,6 @@ def generate_manifest_ast_inventory() -> None:
             f"{library_report['enum_count']} enums"
         )
 
-    seen_platform_headers = set()
-    for platform in manifest["platforms"]:
-        public_headers = platform.get("public_headers")
-        if not public_headers:
-            single_header = platform.get("public_header")
-            public_headers = [single_header] if single_header else []
-        if not public_headers:
-            fail(f"Platform '{platform['id']}' has no public headers.")
-
-        for public_header in public_headers:
-            header = (CPP_DIR / public_header).resolve()
-            try:
-                relative = header.relative_to(CPP_DIR.resolve())
-            except ValueError:
-                fail(f"Platform public header escapes the C++ source tree: {header}")
-            if header in seen_platform_headers:
-                continue
-            seen_platform_headers.add(header)
-            if not header.is_file():
-                fail(f"Platform public header not found: {header}")
-
-            ast = parse_header(read_text(header))
-            output = inventory_root / "platform" / relative
-            output = output.with_suffix(output.suffix + ".ast.json")
-            output.parent.mkdir(parents=True, exist_ok=True)
-            write_text(output, json.dumps(asdict(ast), indent=2) + "\n")
-            summary["platform_headers"].append({
-                "path": str(relative).replace("\\", "/"),
-                "function_names": sorted(function.name for function in ast.functions),
-                "function_count": len(ast.functions),
-                "type_count": len(ast.types),
-                "enum_count": len(ast.enums),
-                "callback_count": len(ast.callbacks),
-                "typedef_count": len(ast.typedefs),
-            })
-            print(
-                f"  platform/{relative}: {len(ast.functions)} functions, "
-                f"{len(ast.types)} structs/unions, {len(ast.enums)} enums"
-            )
 
     write_text(
         inventory_root / "summary.json",
