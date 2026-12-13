@@ -6092,18 +6092,28 @@ def validate_generated_library_modules() -> None:
             fail(f"Manifest library binding was not generated: {module_path}")
         source = read_text(module_path)
         names_path = module_path.with_suffix(".functions.json")
+        constants_path = module_path.with_suffix(".constants.json")
         abi_source_path = API_DIR / library_id / f"{library_id}_abi.c"
         ffi_validation_path = API_DIR / library_id / f"{library_id}_ffi_validate.c"
         if not names_path.is_file():
             fail(f"{library_id} function inventory was not written: {names_path}")
+        if not constants_path.is_file():
+            fail(f"{library_id} constant inventory was not written: {constants_path}")
         if not abi_source_path.is_file():
             fail(f"{library_id} target ABI probe was not generated: {abi_source_path}")
         if not ffi_validation_path.is_file():
             fail(f"{library_id} FFI syntax validation source was not generated: {ffi_validation_path}")
         function_names = json.loads(read_text(names_path))
+        constant_names = json.loads(read_text(constants_path))
+        for constant_name in constant_names:
+            if f'records[{constant_names.index(constant_name)}].name = "{constant_name}"' not in read_text(abi_source_path):
+                fail(f"{library_id} constant probe omits {constant_name}.")
         abi_function = f"Selene{library_id.title()}GetAbiRecords"
+        constant_function = f"Selene{library_id.title()}GetConstants"
         if f"ffi.C[{lua_string(abi_function)}](count)" not in source:
             fail(f"{library_id} binding omits runtime ABI validation.")
+        if f"ffi.C[{lua_string(constant_function)}](count)" not in source:
+            fail(f"{library_id} binding omits public constant loading.")
         if 'require("ffi_types")' not in source:
             fail(f"{library_id} binding does not load shared FFI primitive typedefs.")
         for name in function_names:
@@ -6939,6 +6949,10 @@ def render_manifest_library_binding(
         module_path.with_suffix(".functions.json"),
         json.dumps(sorted(function_names), indent=2) + "\n",
     )
+    write_text(
+        module_path.with_suffix(".constants.json"),
+        json.dumps(constant_names, indent=2) + "\n",
+    )
 
     ast_path = inventory_root / library_id / "umbrella.ast.json"
     ast_path.parent.mkdir(parents=True, exist_ok=True)
@@ -6950,6 +6964,7 @@ def render_manifest_library_binding(
         "type_count": len(rendered_types),
         "abi_type_count": len(abi_types),
         "abi_field_count": len(probe_records) - len(abi_types),
+        "constant_count": len(constant_names),
         "header_count": len(headers),
         "binding": str(module_path.relative_to(CPP_DIR)).replace("\\", "/"),
         "abi_validation": "target-size-alignof-and-parsed-field-offset-probes",
