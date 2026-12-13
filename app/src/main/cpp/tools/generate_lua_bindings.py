@@ -21,7 +21,7 @@ from selene_c_parser import parse_exported_functions, parse_header
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "2.9.0"
+GENERATOR_VERSION = "3.0.0"
 
 
 # ============================================================
