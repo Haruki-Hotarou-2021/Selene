@@ -103,6 +103,9 @@ jobs:
           Categories=Game;Development;
           EOF
           cp AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg AppDir/Selene.svg
+          # AppImage desktop integration and file managers look for .DirIcon
+          # at the AppDir root; the themed icon alone is not enough.
+          cp AppDir/Selene.svg AppDir/.DirIcon
       - name: Download linuxdeploy
         run: |
           curl -L --fail -o linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
