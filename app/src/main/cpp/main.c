@@ -24,7 +24,11 @@
 #include <limits.h>
 #include <signal.h>
 #include <setjmp.h>
-#include <time.h>\n#include <sys/stat.h>\n#if defined(__linux__)\n#include <unistd.h>\n#endif
+#include <time.h>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 
 
