@@ -96,6 +96,12 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
     while i<len(tokens):
         if tokens[i].value != export_macro:
             i+=1; continue
+        # Ignore the macro's own #define, e.g. RLAPI -> __declspec(dllexport).
+        # Otherwise the attribute's opening parenthesis is mistaken for the
+        # exported function's parameter list.
+        if i >= 2 and tokens[i - 1].line == tokens[i].line and tokens[i - 1].value == "define" and tokens[i - 2].line == tokens[i].line and tokens[i - 2].value == "#":
+            i += 1
+            continue
         start=i; line=tokens[i].line; i+=1
         # Skip declaration specifiers/attributes until the first top-level
         # opening parenthesis; in exported APIs this is the function declarator.
