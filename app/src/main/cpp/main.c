@@ -2292,6 +2292,25 @@ static int SeleneLuaVFSGetDirectoryFileCount(lua_State *L)
     return 1;
 }
 
+static int SeleneLuaVFSMakeDirectory(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSMakeDirectory(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSDeleteFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSDeleteFile(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSRenameFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSRenameFile(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSCopyFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSCopyFile(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSMoveFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSMoveFile(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSGetFileLength(lua_State *L)
+{ lua_pushinteger(L, SeleneVFSGetFileLength(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSGetFileModTime(lua_State *L)
+{ lua_pushnumber(L, (lua_Number)SeleneVFSGetFileModTime(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSFileTextFindIndex(lua_State *L)
+{ lua_pushinteger(L, SeleneVFSFileTextFindIndex(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSFileTextReplace(lua_State *L)
+{ lua_pushinteger(L, SeleneVFSFileTextReplace(luaL_checkstring(L, 1), luaL_checkstring(L, 2), luaL_checkstring(L, 3))); return 1; }
+
 static int SeleneLuaOpenVFSModule(lua_State *L)
 {
     lua_newtable(L);
@@ -2313,6 +2332,24 @@ static int SeleneLuaOpenVFSModule(lua_State *L)
     lua_setfield(L, -2, "ListDirectory");
     lua_pushcfunction(L, SeleneLuaVFSGetDirectoryFileCount);
     lua_setfield(L, -2, "GetDirectoryFileCount");
+    lua_pushcfunction(L, SeleneLuaVFSMakeDirectory);
+    lua_setfield(L, -2, "MakeDirectory");
+    lua_pushcfunction(L, SeleneLuaVFSDeleteFile);
+    lua_setfield(L, -2, "DeleteFile");
+    lua_pushcfunction(L, SeleneLuaVFSRenameFile);
+    lua_setfield(L, -2, "RenameFile");
+    lua_pushcfunction(L, SeleneLuaVFSCopyFile);
+    lua_setfield(L, -2, "CopyFile");
+    lua_pushcfunction(L, SeleneLuaVFSMoveFile);
+    lua_setfield(L, -2, "MoveFile");
+    lua_pushcfunction(L, SeleneLuaVFSGetFileLength);
+    lua_setfield(L, -2, "GetFileLength");
+    lua_pushcfunction(L, SeleneLuaVFSGetFileModTime);
+    lua_setfield(L, -2, "GetFileModTime");
+    lua_pushcfunction(L, SeleneLuaVFSFileTextFindIndex);
+    lua_setfield(L, -2, "FileTextFindIndex");
+    lua_pushcfunction(L, SeleneLuaVFSFileTextReplace);
+    lua_setfield(L, -2, "FileTextReplace");
     return 1;
 }
 
