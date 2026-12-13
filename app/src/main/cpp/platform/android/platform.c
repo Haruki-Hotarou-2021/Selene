@@ -112,6 +112,21 @@ static void SeleneLifeFocus(int focused)
 {
     if (!s_lifecycle_L) return;
 
+    lua_getglobal(s_lifecycle_L, "focus");
+    if (lua_isfunction(s_lifecycle_L, -1))
+    {
+        lua_pushboolean(s_lifecycle_L, focused != 0);
+        if (lua_pcall(s_lifecycle_L, 1, 0, 0) != LUA_OK)
+        {
+            TraceLog(LOG_WARNING, "focus(): %s", lua_tostring(s_lifecycle_L, -1));
+            lua_pop(s_lifecycle_L, 1);
+        }
+    }
+    else
+    {
+        lua_pop(s_lifecycle_L, 1);
+    }
+
     lua_getglobal(s_lifecycle_L, "emit_event");
     if (!lua_isfunction(s_lifecycle_L, -1))
     {
