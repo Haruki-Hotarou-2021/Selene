@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 from pathlib import Path
+from dataclasses import asdict
 import hashlib
 import json
 import os
@@ -12,14 +13,14 @@ import sys
 import tempfile
 import unittest
 
-from selene_c_parser import parse_exported_functions
+from selene_c_parser import parse_exported_functions, parse_header
 
 
 # ============================================================
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "2.2.0"
+GENERATOR_VERSION = "2.3.0"
 
 
 # ============================================================
@@ -5664,8 +5665,19 @@ def generate_single_header_binding(
     inventory_source = source
     if truncate_after and truncate_after in inventory_source:
         inventory_source = inventory_source.split(truncate_after, 1)[0]
+    # Parse the complete public declaration surface into Selene's AST.
+    # rlparser remains a temporary legacy lowering backend while AST-to-FFI
+    # lowering is completed; the AST is independently persisted for auditing.
+    header_ast = parse_header(inventory_source, api_define)
     validate_header_function_inventory(
         inventory_source, data, api_define, header.name
+    )
+    ast_path = json_path.with_suffix(".ast.json")
+    write_text(ast_path, json.dumps(asdict(header_ast), indent=2) + "\\n")
+    print(
+        f"  Selene AST: {len(header_ast.functions)} functions, "
+        f"{len(header_ast.types)} structs/unions, {len(header_ast.enums)} enums, "
+        f"{len(header_ast.callbacks)} callbacks, {len(header_ast.typedefs)} typedefs"
     )
 
     # Supplement defines from source for the primary module
