@@ -10,6 +10,16 @@ cmake_minimum_required(VERSION 3.22.1)
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_STANDARD 11)
 
+# Generated ABI and FFI validation units use the C17 mode of Box2D/Box3D.
+set_source_files_properties(
+    "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
+    "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_abi.c"
+    "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_ffi_validate.c"
+    "${CMAKE_SOURCE_DIR}/deps/api/box3d/box3d_ffi_validate.c"
+    "${CMAKE_SOURCE_DIR}/deps/api/ffi_types_ffi_validate.c"
+    PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON
+)
+
 # -----------------------------------------------------------------------------
 # Project
 # -----------------------------------------------------------------------------
