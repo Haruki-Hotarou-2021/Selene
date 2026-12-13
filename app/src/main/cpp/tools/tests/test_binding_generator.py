@@ -43,6 +43,43 @@ B2_API b2Vec2 b2World_GetPosition(void);
         )
         self.assertEqual(value, 16)
 
+    def test_preprocessor_selects_single_abi_branch(self):
+        source = """
+#ifndef HEADER_GUARD
+#define HEADER_GUARD
+#ifdef __cplusplus
+extern "C" {
+#else
+#define API
+#endif
+#if defined(BOX2D_DOUBLE_PRECISION)
+typedef struct b2Pos { double x; double y; } b2Pos;
+#else
+typedef float b2Pos;
+#endif
+#endif
+"""
+        library = {
+            "id": "box2d",
+            "preprocessor_defines": {"__GNUC__": 1, "NDEBUG": 1},
+            "preprocessor_undefines": ["__cplusplus", "BOX2D_DOUBLE_PRECISION"],
+        }
+        prepared = generator.prepare_manifest_header(source, library)
+        self.assertIn("typedef float b2Pos;", prepared)
+        self.assertNotIn("double x", prepared)
+        self.assertNotIn('extern "C"', prepared)
+
+    def test_preprocessor_removes_doxygen_internal_declarations(self):
+        source = """
+//! @cond
+B2_API void b2InternalAssert(void);
+//! @endcond
+B2_API void b2PublicFunction(void);
+"""
+        prepared = generator.prepare_manifest_header(source, {"id": "box2d"})
+        self.assertNotIn("b2InternalAssert", prepared)
+        self.assertIn("b2PublicFunction", prepared)
+
 
 if __name__ == "__main__":
     unittest.main()
