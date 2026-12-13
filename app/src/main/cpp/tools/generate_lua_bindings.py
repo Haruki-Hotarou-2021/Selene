@@ -5931,9 +5931,9 @@ def validate_generated_raylib_modules() -> None:
         source = read_text(module_path)
         missing = [
             name for name in functions
-            if not re.search(
-                rf"rawset\\(raylib, ['\\"]{re.escape(name)}['\\"]",
-                source
+            if (
+                f"rawset(raylib, '{name}'" not in source
+                and f'rawset(raylib, "{name}"' not in source
             )
         ]
         if missing:
