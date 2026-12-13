@@ -21,6 +21,16 @@ class ParserTests(unittest.TestCase):
             ["Actual"],
         )
 
+    def test_compiler_attributes_are_not_mistaken_for_function_parameters(self):
+        source = """
+        API __attribute__((visibility("default"))) int Visible(int value);
+        API __declspec(dllexport) void Exported(void);
+        """
+        self.assertEqual(
+            [item.name for item in parse_exported_functions(source, "API")],
+            ["Visible", "Exported"],
+        )
+
     def test_multiline_and_nested_function_pointer(self):
         source = """
         API int First(
