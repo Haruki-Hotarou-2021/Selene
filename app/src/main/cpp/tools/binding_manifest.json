@@ -52,7 +52,9 @@
         "__GNUC__": 1,
         "__clang__": 1,
         "NDEBUG": 1,
-        "BOX2D_VALIDATE": 1
+        "BOX2D_VALIDATE": 1,
+        "__STDC__": 1,
+        "__STDC_VERSION__": 201710
       },
       "preprocessor_undefines": [
         "__cplusplus",
@@ -76,7 +78,9 @@
         "__GNUC__": 1,
         "__clang__": 1,
         "NDEBUG": 1,
-        "BOX3D_VALIDATE": 1
+        "BOX3D_VALIDATE": 1,
+        "__STDC__": 1,
+        "__STDC_VERSION__": 201710
       },
       "preprocessor_undefines": [
         "__cplusplus",
