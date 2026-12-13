@@ -538,8 +538,8 @@ def extract_api_function_names(source: str, api_define: str) -> list[str]:
     # parser's supported ABI is deliberately restricted to single-line
     # prototypes; this inventory check ensures none silently disappear.
     pattern = re.compile(
-        r"(?m)^[ \\t]*" + re.escape(api_define) +
-        r"[ \\t]+[^;{}\\n]*?\\b([A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;"
+        r"(?m)^[ \t]*" + re.escape(api_define) +
+        r"[ \t]+[^;{}\n]*?\b([A-Za-z_][A-Za-z0-9_]*)[ \t]*\([^;{}\n]*\)[ \t]*;"
     )
     names = []
     for match in pattern.finditer(source):
@@ -575,7 +575,7 @@ def validate_header_function_inventory(
         if extra:
             details.append("Not declared by header:")
             details.extend(f"  - {name}" for name in extra)
-        fail("\\n".join(details))
+        fail("\n".join(details))
 
 
 def validate_raylib_function_count(
