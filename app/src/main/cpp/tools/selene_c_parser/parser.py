@@ -258,4 +258,62 @@ def parse_header(source: str, export_macro: str | None = None) -> HeaderAST:
             if identifiers:
                 typedefs.append(TypeDeclaration(identifiers[-1], "typedef", _tokens_text(segment), line))
         i = end + 1
+    # Also collect named aggregate definitions that are not introduced by
+    # typedef (a common pattern in C APIs and platform headers). Only inspect
+    # file-scope declarations; braces inside function bodies are ignored.
+    existing_types = {item.name for item in types}
+    existing_enums = {item.name for item in enums if item.name}
+    depth = 0
+    i = 0
+    while i < len(tokens):
+        value = tokens[i].value
+        if depth == 0 and value in ("struct", "union", "enum"):
+            kind = value
+            if i + 2 < len(tokens):
+                tag_token = tokens[i + 1]
+                if (tag_token.value not in ("{", ";")
+                        and tokens[i + 2].value == "{"):
+                    opening = i + 2
+                    closing = _find_matching_brace(tokens, opening)
+                    declaration_end = closing + 1
+                    if declaration_end < len(tokens) and tokens[declaration_end].value == ";":
+                        declaration_end += 1
+                    declaration = _tokens_text(tokens[i:declaration_end])
+                    if kind == "enum":
+                        if tag_token.value not in existing_enums:
+                            enumerators = []
+                            for item in _split_top_level(tokens[opening + 1:closing]):
+                                if not item:
+                                    continue
+                                equals = next((n for n, t in enumerate(item) if t.value == "="), None)
+                                enumerators.append(Enumerator(
+                                    item[0].value,
+                                    _tokens_text(item[equals + 1:]) if equals is not None else None,
+                                ))
+                            enums.append(EnumDeclaration(
+                                tag_token.value, tuple(enumerators), declaration,
+                                tokens[i].line,
+                            ))
+                            existing_enums.add(tag_token.value)
+                    elif tag_token.value not in existing_types:
+                        fields = tuple(
+                            _parameter(part)
+                            for part in _split_top_level(
+                                tokens[opening + 1:closing], delimiter=";"
+                            )
+                            if part
+                        )
+                        types.append(TypeDeclaration(
+                            tag_token.value, kind, declaration, tokens[i].line,
+                            fields,
+                        ))
+                        existing_types.add(tag_token.value)
+                    i = declaration_end
+                    continue
+        if value == "{":
+            depth += 1
+        elif value == "}":
+            depth = max(0, depth - 1)
+        i += 1
+
     return HeaderAST(tuple(functions), tuple(types), tuple(enums), tuple(callbacks), tuple(typedefs))
