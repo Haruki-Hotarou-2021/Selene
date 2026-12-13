@@ -144,7 +144,6 @@ FFI_BASE_ALIASES = {
     "int64_t",
     "uintptr_t",
     "intptr_t",
-    "va_list",
 }
 
 
@@ -2875,10 +2874,6 @@ def build_ffi_base_types() -> list[str]:
 
         "",
 
-        "/* stdarg */",
-        "typedef struct __va_list_tag* va_list;",
-
-        "",
     ]
 
 
@@ -6714,6 +6709,11 @@ def render_manifest_library_binding(
             item.declaration.strip(),
         )
     ]
+    opaque_typedefs.extend(
+        f"typedef struct {name} {name};"
+        for name in library.get("opaque_types", [])
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
+    )
     for declaration in opaque_typedefs:
         if declaration not in type_declarations:
             type_declarations.insert(0, declaration)
