@@ -5919,138 +5919,145 @@ def generate_single_header_binding(
 
 
 def generate_raylib_multi_header(raylib_version: str) -> None:
-    """Embed every *.lua under deps/api/raylib/ into raylib-lua.h
-    (same pattern as generate_selene_header for the selene folder).
-    """
+    """Embed Raylib and manifest-library Lua modules into raylib-lua.h."""
+    module_files: list[tuple[Path, str]] = [
+        (path, path.stem)
+        for path in sorted(RAYLIB_API_DIR.glob("*.lua"))
+        if path.name != "raylib-lua.lua"
+    ]
 
-    lua_files = sorted(
-        p for p in RAYLIB_API_DIR.glob("*.lua")
-        if p.name != "raylib-lua.lua"  # legacy combined name, if present
-    )
+    # Third-party C libraries use the same embedded-module loader as Raylib.
+    # The first invocation (inside generate_raylib) may happen before their
+    # files are emitted; main() invokes this again after manifest generation.
+    manifest = load_binding_manifest()
+    for library in manifest["libraries"]:
+        library_id = library.get("id")
+        if not library_id or library_id == "raylib":
+            continue
+        module_path = API_DIR / library_id / f"{library_id}.lua"
+        if module_path.is_file():
+            module_files.append((module_path, library_id))
 
     output: list[str] = []
-    output.append("#ifndef RAYLIB_LUA_H")
-    output.append("#define RAYLIB_LUA_H")
-    output.append("")
-    output.append("#include <stddef.h>")
-    output.append("#include <string.h>")
-    output.append('#include "lua.h"')
-    output.append('#include "lauxlib.h"')
-    output.append("")
-    output.append("/*")
-    output.append(" * AUTO-GENERATED FILE.")
-    output.append(f" * Source directory: {RAYLIB_API_DIR}")
-    output.append(" * Embedded Raylib Lua modules (one per public header).")
-    output.append(f" * Raylib version: {raylib_version}")
-    output.append(f" * Binding generator: {GENERATOR_VERSION}")
-    output.append(" * DO NOT EDIT MANUALLY.")
-    output.append(" */")
-    output.append("")
+    output.extend([
+        "#ifndef RAYLIB_LUA_H",
+        "#define RAYLIB_LUA_H",
+        "",
+        "#include <stddef.h>",
+        "#include <string.h>",
+        '#include "lua.h"',
+        '#include "lauxlib.h"',
+        "",
+        "/*",
+        " * AUTO-GENERATED FILE.",
+        f" * Source directory: {API_DIR}",
+        " * Embedded public library Lua modules.",
+        f" * Raylib version: {raylib_version}",
+        f" * Binding generator: {GENERATOR_VERSION}",
+        " * DO NOT EDIT MANUALLY.",
+        " */",
+        "",
+    ])
 
-    print("Generating raylib-lua.h from per-header Lua modules...")
-
+    print("Generating embedded public library Lua modules...")
     modules = []
-
-    for lua_file in lua_files:
+    for lua_file, module_name in module_files:
         source = read_text(lua_file)
-        module_path = lua_file.stem  # raylib, raymath, rlgl, rcamera
-        module_name = module_path
-
-        safe_name = re.sub(r"[^A-Za-z0-9_]", "_", module_path)
+        safe_name = re.sub(r"[^A-Za-z0-9_]", "_", module_name)
         variable_name = f"raylib_mod_{safe_name}_source"
         size_name = f"{variable_name}_size"
-
-        output.append(f"/* Module: {module_name} */")
-        output.append(f"static const char {variable_name}[] =")
-        output.append(c_escape(source))
-        output.append(";")
-        output.append("")
-        output.append(
-            f"static const size_t {size_name} = sizeof({variable_name}) - 1;"
-        )
-        output.append("")
-
-        modules.append(
-            {
-                "name": module_name,
-                "source": variable_name,
-                "size": size_name,
-            }
-        )
+        output.extend([
+            f"/* Module: {module_name} */",
+            f"static const char {variable_name}[] =",
+            c_escape(source),
+            ";",
+            "",
+            f"static const size_t {size_name} = sizeof({variable_name}) - 1;",
+            "",
+        ])
+        modules.append({
+            "name": module_name,
+            "source": variable_name,
+            "size": size_name,
+        })
         print(f"  embed {module_name}")
 
-    # Back-compat symbols expected by main.c (raylib_lua_source)
-    primary = next((m for m in modules if m["name"] == "raylib"), None)
+    primary = next((item for item in modules if item["name"] == "raylib"), None)
     if primary is None and modules:
         primary = modules[0]
     if primary is not None:
-        output.append("/* Back-compat aliases used by main.c */")
-        output.append(
-            f"#define raylib_lua_source {primary['source']}"
-        )
-        output.append(
-            f"#define raylib_lua_source_size {primary['size']}"
-        )
-        output.append("")
+        output.extend([
+            "/* Back-compat symbols used by main.c */",
+            f"#define raylib_lua_source {primary['source']}",
+            f"#define raylib_lua_source_size {primary['size']}",
+            "",
+        ])
 
-    # Multi-module table (mirrors SeleneEmbeddedModule)
-    output.append("typedef struct RaylibEmbeddedModule {")
-    output.append("    const char *name;")
-    output.append("    const char *source;")
-    output.append("    size_t size;")
-    output.append("} RaylibEmbeddedModule;")
-    output.append("")
-
-    output.append(
-        "static const RaylibEmbeddedModule raylib_embedded_modules[] = {"
-    )
-    for m in modules:
-        output.append("    {")
-        output.append(f'        "{m["name"]}",')
-        output.append(f'        {m["source"]},')
-        output.append(f'        {m["size"]}')
-        output.append("    },")
-    output.append("};")
-    output.append("")
-    output.append(
+    output.extend([
+        "typedef struct RaylibEmbeddedModule {",
+        "    const char *name;",
+        "    const char *source;",
+        "    size_t size;",
+        "} RaylibEmbeddedModule;",
+        "",
+        "static const RaylibEmbeddedModule raylib_embedded_modules[] = {",
+    ])
+    for item in modules:
+        output.extend([
+            "    {",
+            f'        "{item["name"]}",',
+            f'        {item["source"]},',
+            f'        {item["size"]}',
+            "    },",
+        ])
+    output.extend([
+        "};",
+        "",
         "static const size_t raylib_embedded_module_count = "
-        "sizeof(raylib_embedded_modules) / sizeof(raylib_embedded_modules[0]);"
-    )
-    output.append("")
-
-    # Searcher: installs all modules into package.preload
-    output.append("static int RegisterRaylibEmbeddedModules(lua_State *L)")
-    output.append("{")
-    output.append("    if (L == NULL) return 0;")
-    output.append('    lua_getglobal(L, "package");')
-    output.append("    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }")
-    output.append('    lua_getfield(L, -1, "preload");')
-    output.append("    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 0; }")
-    output.append("")
-    output.append("    for (size_t i = 0; i < raylib_embedded_module_count; ++i)")
-    output.append("    {")
-    output.append("        const RaylibEmbeddedModule *mod = &raylib_embedded_modules[i];")
-    output.append("        if (mod->name == NULL || mod->source == NULL) continue;")
-    output.append("")
-    output.append("        if (luaL_loadbufferx(L, mod->source, mod->size, mod->name, NULL) != LUA_OK)")
-    output.append("        {")
-    output.append("            /* leave error on stack for caller */")
-    output.append("            return lua_error(L);")
-    output.append("        }")
-    output.append("        /* package.preload[name] = loader function (the chunk itself) */")
-    output.append("        lua_setfield(L, -2, mod->name);")
-    output.append("    }")
-    output.append("")
-    output.append("    lua_pop(L, 2); /* preload, package */")
-    output.append("    return 1;")
-    output.append("}")
-    output.append("")
-    output.append("#endif /* RAYLIB_LUA_H */")
-    output.append("")
-
+        "sizeof(raylib_embedded_modules) / sizeof(raylib_embedded_modules[0]);",
+        "",
+        "static int RegisterRaylibEmbeddedModules(lua_State *L)",
+        "{",
+        "    if (L == NULL) return 0;",
+        '    lua_getglobal(L, "package");',
+        '    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }',
+        '    lua_getfield(L, -1, "preload");',
+        '    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 0; }',
+        "",
+        "    for (size_t i = 0; i < raylib_embedded_module_count; ++i)",
+        "    {",
+        "        const RaylibEmbeddedModule *mod = &raylib_embedded_modules[i];",
+        "        if (mod->name == NULL || mod->source == NULL) continue;",
+        "        if (luaL_loadbufferx(L, mod->source, mod->size, mod->name, NULL) != LUA_OK)",
+        "            return lua_error(L);",
+        "        lua_setfield(L, -2, mod->name);",
+        "    }",
+        "",
+        "    lua_pop(L, 2);",
+        "    return 1;",
+        "}",
+        "",
+        "#endif /* RAYLIB_LUA_H */",
+        "",
+    ])
     write_text(RAYLIB_H, "\n".join(output))
     print(f"  C header: {RAYLIB_H}")
 
+
+def validate_generated_library_modules() -> None:
+    """Require every manifest library to have a complete generated FFI module."""
+    manifest = load_binding_manifest()
+    for library in manifest["libraries"]:
+        library_id = library.get("id")
+        if not library_id or library_id == "raylib":
+            continue
+        module_path = API_DIR / library_id / f"{library_id}.lua"
+        if not module_path.is_file():
+            fail(f"Manifest library binding was not generated: {module_path}")
+        source = read_text(module_path)
+        for name in library.get("_generated_function_names", []):
+            if f'M[{lua_string(name)}] = ffi.C[{lua_string(name)}]' not in source:
+                fail(f"{library_id} binding omits generated function {name}.")
 
 def validate_generated_raylib_modules() -> None:
     """
@@ -7317,6 +7324,9 @@ def main() -> None:
     # after each inventory has ABI/layout validation.
     print("Manifest C API inventory:")
     generate_manifest_ast_inventory()
+    validate_generated_library_modules()
+    # Regenerate the embedded registry after Box2D/Box3D modules exist.
+    generate_raylib_multi_header(raylib_version)
 
     print()
 
