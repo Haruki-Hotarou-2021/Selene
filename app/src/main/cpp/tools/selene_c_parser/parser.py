@@ -186,7 +186,8 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
         params_tokens=tokens[paren+1:j-1]
         params=tuple(_parameter(p) for p in _split_top_level(params_tokens))
         if len(params)==1 and params[0].declaration=="void": params=()
-        return_tokens = _without_compiler_attributes(tokens[start+1:name_index])\n        return_type=" ".join(t.value for t in return_tokens)
+        return_tokens = _without_compiler_attributes(tokens[start+1:name_index])
+        return_type=" ".join(t.value for t in return_tokens)
         if not return_type:
             raise ValueError(f"Missing return type for {name} at line {line}")
         if name not in seen:
