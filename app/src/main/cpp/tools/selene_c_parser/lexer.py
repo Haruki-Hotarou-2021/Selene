@@ -5,6 +5,7 @@ not a preprocessor: callers must provide the header/configuration used by the
 target build when conditional APIs differ.
 """
 from dataclasses import dataclass
+import re
 
 @dataclass(frozen=True)
 class Token:
@@ -12,6 +13,9 @@ class Token:
     line: int
 
 def tokenize(source: str) -> list[Token]:
+    # Remove preprocessing directive lines (including continuations), but keep
+    # their newlines so diagnostics retain original source locations.
+    source = re.sub(r"(?m)^[ \\t]*#.*(?:\\\\\\n[ \\t]*.*)*", lambda m: "\\n" * m.group(0).count("\\n"), source)
     tokens: list[Token] = []
     i = 0
     line = 1

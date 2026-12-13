@@ -45,8 +45,8 @@ def _parameter(tokens):
     # Function pointer declarator: (*callback), otherwise final identifier
     name=None
     for i,t in enumerate(tokens):
-        if t.value=="*" and i+2<len(tokens) and tokens[i+1].value=="(" and tokens[i+2].value=="*":
-            if i+3<len(tokens): name=tokens[i+3].value
+        if t.value=="(" and i+3<len(tokens) and tokens[i+1].value=="*" and tokens[i+2].value not in ("const", "volatile") and tokens[i+3].value==")":
+            name=tokens[i+2].value
             break
     if name is None:
         identifiers=[t.value for t in tokens if t.value and (t.value[0].isalpha() or t.value[0]=="_")]
@@ -88,7 +88,7 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
         # Require a declaration terminator; skip attributes between ')' and ';'.
         k=j
         while k<len(tokens) and tokens[k].value not in (";","{","}"): k+=1
-        if k>=len(tokens) or tokens[k].value!=";":
+        if k>=len(tokens) or tokens[k].value not in (";", "{"):
             i=max(j,k+1); continue
         declaration_tokens=tokens[start:k+1]
         params_tokens=tokens[paren+1:j-1]
