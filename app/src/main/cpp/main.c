@@ -4972,7 +4972,7 @@ static int SeleneShowLuaErrorScreen(
  * Main Entry Point Diagnóstico
  * ============================================================ */
 
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
 static void SeleneLinuxConfigureLaunchArgument(int argc, char **argv)
 {
     if (argc < 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\\0') return;
@@ -4998,7 +4998,7 @@ static void SeleneLinuxConfigureLaunchArgument(int argc, char **argv)
 
 int main(int argc, char *argv[])
 {
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
     SeleneLinuxConfigureLaunchArgument(argc, argv);
 #else
     (void)argc;
