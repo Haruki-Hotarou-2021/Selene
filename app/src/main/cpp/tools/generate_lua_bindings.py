@@ -6648,7 +6648,7 @@ def render_manifest_library_binding(
             else:
                 expression = enumerator.value.strip()
                 for macro_name, macro_value in sorted(macro_values.items(), key=lambda item: -len(item[0])):
-                    expression = expression.replace(macro_name, macro_value)
+                    expression = re.sub(rf"\b{re.escape(macro_name)}\b", macro_value, expression)
                 symbols = {}
                 for macro_name, macro_value in macro_values.items():
                     try:
