@@ -17,6 +17,32 @@ class BindingGeneratorTests(unittest.TestCase):
         self.assertEqual(values["B2_COMMENTED"], "8")
         self.assertNotIn("B2_FUNCTION", values)
 
+    def test_numeric_macro_inventory_resolves_integer_expressions(self):
+        source = """
+#define B3_SHAPE_POWER 5
+#define B3_CHILD_POWER (64 - 2 * B3_SHAPE_POWER)
+#define B3_MAX_CHILD_SHAPES (1 << B3_CHILD_POWER)
+"""
+        values = generator.manifest_numeric_macros(source)
+        self.assertEqual(values["B3_SHAPE_POWER"], "5")
+        self.assertEqual(values["B3_CHILD_POWER"], "54")
+        self.assertEqual(values["B3_MAX_CHILD_SHAPES"], str(1 << 54))
+
+    def test_object_macro_inventory_excludes_code_macros(self):
+        source = """
+#define B2_HUGE (100000.0f * b2_lengthUnitsPerMeter)
+#define B2_NULL_INDEX (-1)
+#define B2_NULL_ID { 0 }
+#define B2_IS_NULL(id) ((id).index1 == 0)
+#define B2_API BOX2D_EXPORT
+"""
+        values = generator.manifest_object_macros(source)
+        self.assertIn("B2_HUGE", values)
+        self.assertIn("B2_NULL_INDEX", values)
+        self.assertNotIn("B2_NULL_ID", values)
+        self.assertNotIn("B2_IS_NULL", values)
+        self.assertNotIn("B2_API", values)
+
     def test_declaration_splitter_keeps_types_and_drops_inline_bodies(self):
         source = """
 typedef struct b2Vec2 { float x; float y; } b2Vec2;
