@@ -7,11 +7,15 @@ declarations are reported instead of silently omitted.
 """
 from dataclasses import dataclass
 from .lexer import tokenize
+from .declarations import parse_declaration
+from .declarators import CDeclarator
 
 @dataclass(frozen=True)
 class Parameter:
     declaration: str
     name: str | None
+    type_specifiers: tuple[str, ...] = ()
+    declarator: CDeclarator | None = None
 
 @dataclass(frozen=True)
 class Function:
@@ -76,10 +80,18 @@ def _split_top_level(tokens, delimiter=","):
     if current: result.append(current)
     return result
 
+def _make_parameter(text: str, name: str | None) -> Parameter:
+    try:
+        parsed = parse_declaration(text)
+    except ValueError:
+        return _make_parameter(text, name)
+    return Parameter(text, name, parsed.specifiers, parsed.declarator)
+
+
 def _parameter(tokens):
     text = " ".join(t.value for t in tokens).strip()
     if not text or text == "void":
-        return Parameter(text, None)
+        return _make_parameter(text, None)
 
     values = [token.value for token in tokens]
     keywords = {
@@ -93,7 +105,7 @@ def _parameter(tokens):
         if (values[i] == "(" and values[i + 1] == "*"
                 and values[i + 2] not in ("const", "volatile")
                 and values[i + 3] == ")"):
-            return Parameter(text, values[i + 2])
+            return _make_parameter(text, values[i + 2])
 
     # Abstract function-pointer declarator: (*) (...). Do not mistake a
     # nested callback parameter name for the outer parameter's name.
