@@ -78,16 +78,19 @@ jobs:
           name: Selene-linux-x86_64
           path: package
       - name: Install AppImage runtime dependencies
-        run: sudo apt-get update && sudo apt-get install -y libfuse2
+        run: sudo apt-get update && sudo apt-get install -y libfuse2 zenity
       - name: Prepare AppDir
         run: |
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
           install -m 0755 package/selene AppDir/usr/bin/selene
+          # Bundle Zenity so the AppImage always has a native folder chooser.
+          install -m 0755 /usr/bin/zenity AppDir/usr/bin/zenity
           install -m 0644 package/share/applications/Selene.desktop AppDir/usr/share/applications/Selene.desktop
           install -m 0644 package/share/icons/hicolor/scalable/apps/Selene.svg AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg
           cat > AppDir/AppRun <<'EOF'
           #!/bin/sh
           HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+          export PATH="$HERE/usr/bin:$PATH"
           exec "$HERE/usr/bin/selene" "$@"
           EOF
           chmod +x AppDir/AppRun
