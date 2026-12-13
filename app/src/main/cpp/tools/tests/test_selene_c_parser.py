@@ -33,10 +33,9 @@ class ParserTests(unittest.TestCase):
         API __attribute__((visibility("default"))) int Visible(int value);
         API __declspec(dllexport) void Exported(void);
         """
-        self.assertEqual(
-            [item.name for item in parse_exported_functions(source, "API")],
-            ["Visible", "Exported"],
-        )
+        parsed = parse_exported_functions(source, "API")
+        self.assertEqual([item.name for item in parsed], ["Visible", "Exported"])
+        self.assertEqual([item.return_type for item in parsed], ["int", "void"])
 
     def test_multiline_and_nested_function_pointer(self):
         source = """
