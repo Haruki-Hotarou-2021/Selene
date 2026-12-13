@@ -6303,6 +6303,29 @@ def manifest_numeric_macros(source: str) -> dict[str, str]:
 
 
 
+def is_c_string_literal(expression: str) -> bool:
+    return bool(re.fullmatch(
+        r'\s*"(?:\\.|[^"\\])*"(?:\s*"(?:\\.|[^"\\])*")*\s*',
+        expression,
+    ))
+
+
+def manifest_string_macro_names(macros: dict[str, str]) -> set[str]:
+    """Find string-valued macros, including simple aliases to other strings."""
+    names = {name for name, value in macros.items() if is_c_string_literal(value)}
+    changed = True
+    while changed:
+        changed = False
+        for name, value in macros.items():
+            candidate = value.strip()
+            while candidate.startswith("(") and candidate.endswith(")"):
+                candidate = candidate[1:-1].strip()
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", candidate) and candidate in names and name not in names:
+                names.add(name)
+                changed = True
+    return names
+
+
 def manifest_object_macros(source: str) -> dict[str, str]:
     """Collect public object-like B2_/B3_ macros that represent C expressions."""
     excluded_suffixes = (
@@ -6324,7 +6347,9 @@ def manifest_object_macros(source: str) -> dict[str, str]:
         expression = raw.split("//", 1)[0].split("/*", 1)[0].strip()
         if not expression:
             continue
-        if any(token in expression for token in ("{", "}", ";", '"', "'", "#")):
+        if any(token in expression for token in ("{", "}", ";", "'", "#")):
+            continue
+        if '"' in expression and not is_c_string_literal(expression):
             continue
         if re.search(
             r"\b(?:static|inline|extern|__attribute__|__declspec|"
@@ -6611,6 +6636,7 @@ def render_manifest_library_binding(
     macro_values = manifest_numeric_macros(expanded)
     constant_macros = manifest_object_macros(expanded)
     constant_names = sorted(constant_macros)
+    string_constant_names = manifest_string_macro_names(constant_macros)
     if not constant_names:
         fail(f"Library '{library_id}' has no exportable object-like constants.")
     enum_constants: dict[str, int] = {}
@@ -6799,7 +6825,7 @@ def render_manifest_library_binding(
         f"typedef struct {constant_record_type} {{",
         "    const char *name;",
         "    int kind;",
-        "    union { int64_t signed_value; uint64_t unsigned_value; double float_value; } value;",
+        "    union { int64_t signed_value; uint64_t unsigned_value; double float_value; const char *string_value; } value;",
         f"}} {constant_record_type};",
         "",
         "#define SELENE_CONSTANT_KIND(V) _Generic((V), float: 2, double: 2, long double: 2, unsigned char: 1, unsigned short: 1, unsigned int: 1, unsigned long: 1, unsigned long long: 1, default: 0)",
@@ -6811,10 +6837,19 @@ def render_manifest_library_binding(
     for index, name in enumerate(constant_names):
         constant_c_source.extend([
             f'    records[{index}].name = "{name}";',
-            f"    records[{index}].kind = SELENE_CONSTANT_KIND(({name}));",
-            f"    if (records[{index}].kind == 2) records[{index}].value.float_value = (double)({name});",
-            f"    else if (records[{index}].kind == 1) records[{index}].value.unsigned_value = (uint64_t)({name});",
-            f"    else records[{index}].value.signed_value = (int64_t)({name});",
+            *(
+                [
+                    f"    records[{index}].kind = 3;",
+                    f"    records[{index}].value.string_value = (const char *)({name});",
+                ]
+                if name in string_constant_names
+                else [
+                    f"    records[{index}].kind = SELENE_CONSTANT_KIND(({name}));",
+                    f"    if (records[{index}].kind == 2) records[{index}].value.float_value = (double)({name});",
+                    f"    else if (records[{index}].kind == 1) records[{index}].value.unsigned_value = (uint64_t)({name});",
+                    f"    else records[{index}].value.signed_value = (int64_t)({name});",
+                ]
+            ),
         ])
     constant_c_source.extend([
         f"    if (count != NULL) *count = {len(constant_names)};",
@@ -6829,7 +6864,7 @@ def render_manifest_library_binding(
     cdef_lines = [
         f"typedef struct {abi_record_type} {{ const char *type_name; const char *field_name; size_t size; size_t alignment; size_t offset; }} {abi_record_type};",
         f"const {abi_record_type} *{abi_function}(size_t *count);",
-        f"typedef struct {constant_record_type} {{ const char *name; int kind; union {{ int64_t signed_value; uint64_t unsigned_value; double float_value; }} value; }} {constant_record_type};",
+        f"typedef struct {constant_record_type} {{ const char *name; int kind; union {{ int64_t signed_value; uint64_t unsigned_value; double float_value; const char *string_value; }} value; }} {constant_record_type};",
         f"const {constant_record_type} *{constant_function}(size_t *count);",
         "",
         *rendered_types,
@@ -6914,6 +6949,7 @@ def render_manifest_library_binding(
         lua_lines.append(f"M[{lua_string(name)}] = ffi.C[{lua_string(name)}]")
     lua_lines.extend([
         "local function decode_constant(constant)",
+        "    if constant.kind == 3 then return ffi.string(constant.value.string_value) end",
         "    if constant.kind == 2 then return constant.value.float_value end",
         "    if constant.kind == 1 then",
         "        local value = constant.value.unsigned_value",
