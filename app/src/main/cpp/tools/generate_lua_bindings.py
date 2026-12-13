@@ -6366,6 +6366,7 @@ def preprocess_manifest_conditionals(source: str, library: dict) -> str:
     index = 0
 
     def condition_value(expression: str) -> bool:
+        expression = expression.split("//", 1)[0].split("/*", 1)[0].strip()
         expression = re.sub(
             r"\bdefined\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)",
             lambda match: "1" if match.group(1) in definitions else "0",
