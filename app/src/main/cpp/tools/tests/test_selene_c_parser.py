@@ -53,6 +53,12 @@ class ParserTests(unittest.TestCase):
             ["void", "const char *", "int"],
         )
 
+    def test_array_field_name_is_not_confused_with_array_bound(self):
+        ast = parse_header(
+            "typedef struct Example { int values[MAX_ITEMS]; } Example;"
+        )
+        self.assertEqual(ast.types[0].fields[0].name, "values")
+
     def test_ast_preserves_forward_declared_opaque_types(self):
         ast = parse_header("struct NativeWindow; union NativePayload;")
         self.assertEqual(
