@@ -6098,6 +6098,11 @@ def validate_generated_library_modules() -> None:
         if not ffi_validation_path.is_file():
             fail(f"{library_id} FFI syntax validation source was not generated: {ffi_validation_path}")
         function_names = json.loads(read_text(names_path))
+        abi_function = f"Selene{library_id.title()}GetAbiRecords"
+        if f"ffi.C[{lua_string(abi_function)}](count)" not in source:
+            fail(f"{library_id} binding omits runtime ABI validation.")
+        if 'require("ffi_types")' not in source:
+            fail(f"{library_id} binding does not load shared FFI primitive typedefs.")
         for name in function_names:
             if f'M[{lua_string(name)}] = ffi.C[{lua_string(name)}]' not in source:
                 fail(f"{library_id} binding omits generated function {name}.")
