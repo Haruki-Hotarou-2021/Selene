@@ -2,6 +2,10 @@ import unittest
 from selene_c_parser import parse_exported_functions, parse_header
 
 class ParserTests(unittest.TestCase):
+    def test_export_macro_definition_is_not_a_function(self):
+        source = "#define API __declspec(dllexport)\nAPI void Actual(void);"
+        self.assertEqual([item.name for item in parse_exported_functions(source, "API")], ["Actual"])
+
     def test_multiline_and_nested_function_pointer(self):
         source = """
         API int First(
