@@ -6414,6 +6414,7 @@ def render_manifest_library_binding(
 
     abi_c_path = API_DIR / library_id / f"{library_id}_abi.c"
     abi_function = f"Selene{library_id.title()}GetAbiRecords"
+    abi_record_type = f"Selene{library_id.title()}FFIAbiRecord"
     umbrella_header = library.get("umbrella_header") or f"{library_id}/{library_id}.h"
     abi_c_source = [
         "/* AUTO-GENERATED ABI probe. Do not edit. */",
@@ -6426,7 +6427,7 @@ def render_manifest_library_binding(
         "#define SELENE_ABI_ALIGNOF(T) offsetof(struct { char c; T value; }, value)",
         "#endif",
         "",
-        "typedef struct SeleneFFIAbiRecord {",
+        f"typedef struct {abi_record_type} {{",
         "    const char *type_name;",
         "    const char *field_name;",
         "    size_t size;",
@@ -6458,8 +6459,8 @@ def render_manifest_library_binding(
         "typedef long long int64_t;",
         "typedef size_t uintptr_t;",
         "typedef ptrdiff_t intptr_t;",
-        "typedef struct SeleneFFIAbiRecord { const char *type_name; const char *field_name; size_t size; size_t alignment; size_t offset; } SeleneFFIAbiRecord;",
-        f"const SeleneFFIAbiRecord *{abi_function}(size_t *count);",
+        f"typedef struct {abi_record_type} {{ const char *type_name; const char *field_name; size_t size; size_t alignment; size_t offset; }} {abi_record_type};",
+        f"const {abi_record_type} *{abi_function}(size_t *count);",
         "",
         *rendered_types,
         "",
