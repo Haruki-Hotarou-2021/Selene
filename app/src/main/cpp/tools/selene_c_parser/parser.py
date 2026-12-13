@@ -263,6 +263,123 @@ def _find_matching_brace(tokens, opening_index):
 def _tokens_text(tokens):
     return " ".join(token.value for token in tokens)
 
+def parse_unmarked_functions(source: str) -> list[Function]:
+    """Extract ordinary file-scope C prototypes from headers without export macros."""
+    tokens = tokenize(source)
+    found = []
+    seen = set()
+    brace_depth = 0
+    linkage_depth = 0
+    i = 0
+    control_names = {"if", "while", "for", "switch", "sizeof", "return"}
+
+    while i < len(tokens):
+        value = tokens[i].value
+
+        if value == "{":
+            is_c_linkage = (
+                i >= 2
+                and tokens[i - 2].value == "extern"
+                and tokens[i - 1].value == '"C"'
+            )
+            if is_c_linkage and brace_depth == 0:
+                linkage_depth += 1
+            else:
+                brace_depth += 1
+            i += 1
+            continue
+
+        if value == "}":
+            if brace_depth:
+                brace_depth -= 1
+            elif linkage_depth:
+                linkage_depth -= 1
+            i += 1
+            continue
+
+        if value != "(" or brace_depth:
+            i += 1
+            continue
+
+        name_index = i - 1
+        if name_index < 0:
+            i += 1
+            continue
+        name = tokens[name_index].value
+        if (not name or name in control_names
+                or not (name[0].isalpha() or name[0] == "_")):
+            i += 1
+            continue
+
+        start = name_index - 1
+        while start >= 0 and tokens[start].value not in (";", "{", "}"):
+            start -= 1
+        start += 1
+        prefix = tokens[start:name_index]
+        if not prefix or any(token.value in ("typedef", "=", "return") for token in prefix):
+            i += 1
+            continue
+
+        depth = 1
+        close = i + 1
+        while close < len(tokens) and depth:
+            if tokens[close].value == "(":
+                depth += 1
+            elif tokens[close].value == ")":
+                depth -= 1
+            close += 1
+        if depth:
+            raise ValueError(f"Unterminated parameter list for {name} at line {tokens[i].line}")
+
+        terminator = close
+        while terminator < len(tokens):
+            current = tokens[terminator].value
+            if current == "__attribute__" and terminator + 1 < len(tokens) and tokens[terminator + 1].value == "(":
+                terminator += 2
+                attribute_depth = 1
+                while terminator < len(tokens) and attribute_depth:
+                    if tokens[terminator].value == "(":
+                        attribute_depth += 1
+                    elif tokens[terminator].value == ")":
+                        attribute_depth -= 1
+                    terminator += 1
+                continue
+            if current in (";", "{", "}"):
+                break
+            terminator += 1
+        if terminator >= len(tokens) or tokens[terminator].value != ";":
+            i = max(close, terminator + 1)
+            continue
+
+        return_tokens = [
+            token for token in _without_compiler_attributes(prefix)
+            if token.value not in ("extern", "static", "inline", "register")
+        ]
+        if not return_tokens:
+            i = terminator + 1
+            continue
+
+        parameters = tuple(
+            _parameter(part)
+            for part in _split_top_level(tokens[i + 1:close - 1])
+        )
+        if len(parameters) == 1 and parameters[0].declaration == "void":
+            parameters = ()
+
+        if name not in seen:
+            found.append(Function(
+                name,
+                " ".join(token.value for token in return_tokens),
+                parameters,
+                " ".join(token.value for token in tokens[start:terminator + 1]),
+                tokens[start].line,
+            ))
+            seen.add(name)
+        i = terminator + 1
+
+    return found
+
+
 def parse_header(source: str, export_macro: str | None = None) -> HeaderAST:
     """Build a declaration AST for public C headers.
 
@@ -270,7 +387,7 @@ def parse_header(source: str, export_macro: str | None = None) -> HeaderAST:
     does not guess layouts or silently discard constructs it cannot classify.
     """
     tokens = tokenize(source)
-    functions = tuple(parse_exported_functions(source, export_macro)) if export_macro else ()
+    functions = tuple(parse_exported_functions(source, export_macro)) if export_macro else tuple(parse_unmarked_functions(source))
     types = []
     enums = []
     callbacks = []
