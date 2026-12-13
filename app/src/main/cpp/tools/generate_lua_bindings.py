@@ -16,7 +16,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.6.1"
+GENERATOR_VERSION = "1.6.2"
 
 
 # ============================================================
@@ -529,6 +529,53 @@ def extract_rlapi_function_names(
             names.append(name)
 
     return names
+
+
+def extract_api_function_names(source: str, api_define: str) -> list[str]:
+    """Return every public function declared with the selected export macro."""
+    source = strip_c_comments(source)
+    # Exported prototypes in these public headers are declaration-only. The
+    # parser's supported ABI is deliberately restricted to single-line
+    # prototypes; this inventory check ensures none silently disappear.
+    pattern = re.compile(
+        r"(?m)^[ \\t]*" + re.escape(api_define) +
+        r"[ \\t]+[^;{}\\n]*?\\b([A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;"
+    )
+    names = []
+    for match in pattern.finditer(source):
+        name = match.group(1)
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def validate_header_function_inventory(
+    source: str,
+    data: dict,
+    api_define: str,
+    header_name: str,
+) -> None:
+    expected = set(extract_api_function_names(source, api_define))
+    parsed = {
+        item.get("name")
+        for item in data.get("functions", [])
+        if item.get("name")
+    }
+    missing = sorted(expected - parsed)
+    extra = sorted(parsed - expected)
+    if missing or extra:
+        details = [
+            f"Public API inventory mismatch for {header_name} ({api_define}).",
+            f"  Header declarations: {len(expected)}",
+            f"  rlparser functions:  {len(parsed)}",
+        ]
+        if missing:
+            details.append("Missing from rlparser:")
+            details.extend(f"  - {name}" for name in missing)
+        if extra:
+            details.append("Not declared by header:")
+            details.extend(f"  - {name}" for name in extra)
+        fail("\\n".join(details))
 
 
 def validate_raylib_function_count(
@@ -5619,12 +5666,20 @@ def generate_single_header_binding(
     )
     data = sanitize_api_data(data)
 
+    # Validate every header independently before de-duplicating functions
+    # across modules. A successful parser exit is not proof of completeness.
+    inventory_source = source
+    if truncate_after and truncate_after in inventory_source:
+        inventory_source = inventory_source.split(truncate_after, 1)[0]
+    validate_header_function_inventory(
+        inventory_source, data, api_define, header.name
+    )
+
     # Supplement defines from source for the primary module
     if is_primary:
         parser_defines = filter_defines(data.get("defines", []))
         source_defines = filter_defines(extract_source_defines(source))
         data["defines"] = merge_defines(parser_defines, source_defines)
-        validate_raylib_function_count(source, data)
 
     if known_function_names is None:
         known_function_names = set()
