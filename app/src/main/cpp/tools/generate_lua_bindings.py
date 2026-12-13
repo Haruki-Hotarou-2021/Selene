@@ -6251,6 +6251,39 @@ def manifest_numeric_macros(source: str) -> dict[str, str]:
     return values
 
 
+def manifest_object_macros(source: str) -> dict[str, str]:
+    """Collect public object-like B2_/B3_ macros that represent C expressions."""
+    excluded_suffixes = (
+        "_API", "_INLINE", "_ALIGN_AS", "_FORCE_INLINE", "_LITERAL",
+        "_ZERO_INIT", "_BREAKPOINT", "_ASSERT", "_VALIDATE",
+        "_NULL_ID", "_ID_INLINE", "_IS_NULL", "_IS_NON_NULL",
+        "_ID_EQUALS", "_PRINTF_FORMAT", "_ENABLE_VALIDATION",
+    )
+    values: dict[str, str] = {}
+    pattern = re.compile(
+        r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)(?![ \t]*\()(.*)$"
+    )
+    for match in pattern.finditer(source):
+        name, raw = match.groups()
+        if not (name.startswith("B2_") or name.startswith("B3_")):
+            continue
+        if name.endswith(excluded_suffixes):
+            continue
+        expression = raw.split("//", 1)[0].split("/*", 1)[0].strip()
+        if not expression:
+            continue
+        if any(token in expression for token in ("{", "}", ";", '"', "'", "#")):
+            continue
+        if re.search(
+            r"\b(?:static|inline|extern|__attribute__|__declspec|"
+            r"__builtin_trap|__debugbreak|assert)\b",
+            expression,
+        ):
+            continue
+        values[name] = expression
+    return values
+
+
 def split_manifest_declarations(source: str) -> list[str]:
     """Split expanded C headers into complete top-level type/typedef declarations."""
     from selene_c_parser.lexer import tokenize
