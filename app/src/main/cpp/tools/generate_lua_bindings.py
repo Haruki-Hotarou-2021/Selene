@@ -5911,6 +5911,38 @@ def generate_raylib_multi_header(raylib_version: str) -> None:
     print(f"  C header: {RAYLIB_H}")
 
 
+def validate_generated_raylib_modules() -> None:
+    """
+    Fail generation if a public Raylib family module is missing or if its
+    representative API surface was not emitted. Audio is part of raylib.h:
+    upstream Raylib ships raudio.c as an implementation unit, not raudio.h.
+    """
+    required = {
+        RAYLIB_MOD_LUA: ("InitAudioDevice", "LoadSound", "LoadMusicStream", "LoadDirectoryFiles"),
+        RAYMATH_MOD_LUA: ("Vector2Add", "MatrixMultiply"),
+        RLGL_MOD_LUA: ("rlBegin", "rlDrawRenderBatchActive"),
+        RCAMERA_MOD_LUA: ("CameraYaw", "GetCameraViewMatrix"),
+    }
+
+    for module_path, functions in required.items():
+        if not module_path.is_file():
+            fail(f"Raylib binding module was not generated: {module_path}")
+
+        source = read_text(module_path)
+        missing = [
+            name for name in functions
+            if not re.search(
+                rf"rawset\\(raylib, ['\\"]{re.escape(name)}['\\"]",
+                source
+            )
+        ]
+        if missing:
+            fail(
+                f"Incomplete Raylib binding module {module_path.name}; "
+                f"missing generated functions: {', '.join(missing)}"
+            )
+
+
 def generate_raylib(
     parser: Path
 ) -> tuple[
@@ -5997,11 +6029,16 @@ def generate_raylib(
         RCAMERA_MOD_LUA.unlink(missing_ok=True)
         print("WARNING: rcamera.h not found")
 
+    # Validate the full public Raylib module family before embedding.
+    # raudio.c is compiled into Raylib; its public API is declared in raylib.h
+    # and therefore emitted in raylib.lua rather than a separate raudio.lua.
+    validate_generated_raylib_modules()
+
     # Embed all generated Lua modules into raylib-lua.h
     generate_raylib_multi_header(raylib_version)
 
     print("Raylib family:")
-    print(f"  Modules: raylib, raymath, rlgl, rcamera")
+    print(f"  Modules: raylib (including audio), raymath, rlgl, rcamera")
     print(f"  C header: {RAYLIB_H}")
 
     return (
