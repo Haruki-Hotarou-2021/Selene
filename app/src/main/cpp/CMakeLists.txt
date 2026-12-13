@@ -69,6 +69,9 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     set(BOX3D_BUILD_SHADERS OFF CACHE BOOL "" FORCE)
     add_subdirectory(${CMAKE_SOURCE_DIR}/deps/box2d ${CMAKE_CURRENT_BINARY_DIR}/box2d)
     add_subdirectory(${CMAKE_SOURCE_DIR}/deps/box3d ${CMAKE_CURRENT_BINARY_DIR}/box3d)
+    # Override upstream hidden visibility so ffi.C can resolve public C symbols.
+    set_target_properties(box2d PROPERTIES C_VISIBILITY_PRESET default)
+    set_target_properties(box3d PROPERTIES C_VISIBILITY_PRESET default)
 
     # PhysicsFS: same archive/storage support as Android.
     set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "" FORCE)
@@ -321,6 +324,9 @@ add_subdirectory(
     ${CMAKE_SOURCE_DIR}/deps/box3d
     ${CMAKE_CURRENT_BINARY_DIR}/box3d
 )
+# Override upstream hidden visibility for LuaJIT ffi.C symbol lookup.
+set_target_properties(box2d PROPERTIES C_VISIBILITY_PRESET default)
+set_target_properties(box3d PROPERTIES C_VISIBILITY_PRESET default)
 
 
 # -----------------------------------------------------------------------------
