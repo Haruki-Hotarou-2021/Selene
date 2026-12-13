@@ -189,7 +189,7 @@ for i = 1, #modules do
     local mod = modules[i]
     if type(mod) == "table" then
         for key, value in pairs(mod) do
-            if type(key) == "string" and key:sub(1, 1) ~= "_" then
+            if type(key) == "string" and key ~= "get_constant" and key:sub(1, 1) ~= "_" then
                 if selene[key] == nil then
                     rawset(selene, key, value)
                 end
