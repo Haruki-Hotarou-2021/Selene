@@ -75,6 +75,9 @@
       "output": "deps/api/box3d",
       "requires_abi_validation": true,
       "umbrella_header": "box3d/box3d.h",
+      "opaque_types": [
+        "b3DebugShape"
+      ],
       "preprocessor_defines": {
         "__GNUC__": 1,
         "__clang__": 1,
