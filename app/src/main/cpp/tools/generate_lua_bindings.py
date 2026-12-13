@@ -5673,7 +5673,7 @@ def generate_single_header_binding(
         inventory_source, data, api_define, header.name
     )
     ast_path = json_path.with_suffix(".ast.json")
-    write_text(ast_path, json.dumps(asdict(header_ast), indent=2) + "\\n")
+    write_text(ast_path, json.dumps(asdict(header_ast), indent=2) + "\n")
     print(
         f"  Selene AST: {len(header_ast.functions)} functions, "
         f"{len(header_ast.types)} structs/unions, {len(header_ast.enums)} enums, "
