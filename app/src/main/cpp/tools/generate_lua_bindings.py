@@ -6218,29 +6218,43 @@ def generate_manifest_ast_inventory() -> None:
 
     seen_platform_headers = set()
     for platform in manifest["platforms"]:
-        public_header = platform.get("public_header")
-        if not public_header:
-            fail(f"Platform '{platform['id']}' has no public_header.")
-        header = (CPP_DIR / public_header).resolve()
-        try:
-            header.relative_to(CPP_DIR.resolve())
-        except ValueError:
-            fail(f"Platform public header escapes the C++ source tree: {header}")
-        if header in seen_platform_headers:
-            continue
-        seen_platform_headers.add(header)
-        if not header.is_file():
-            fail(f"Platform public header not found: {header}")
-        ast = parse_header(read_text(header))
-        output = inventory_root / "platform" / (header.stem + ".ast.json")
-        output.parent.mkdir(parents=True, exist_ok=True)
-        write_text(output, json.dumps(asdict(ast), indent=2) + "\n")
-        summary["platform_headers"].append({
-            "path": str(header.relative_to(CPP_DIR)).replace("\\", "/"),
-            "type_count": len(ast.types),
-            "enum_count": len(ast.enums),
-            "typedef_count": len(ast.typedefs),
-        })
+        public_headers = platform.get("public_headers")
+        if not public_headers:
+            single_header = platform.get("public_header")
+            public_headers = [single_header] if single_header else []
+        if not public_headers:
+            fail(f"Platform '{platform['id']}' has no public headers.")
+
+        for public_header in public_headers:
+            header = (CPP_DIR / public_header).resolve()
+            try:
+                relative = header.relative_to(CPP_DIR.resolve())
+            except ValueError:
+                fail(f"Platform public header escapes the C++ source tree: {header}")
+            if header in seen_platform_headers:
+                continue
+            seen_platform_headers.add(header)
+            if not header.is_file():
+                fail(f"Platform public header not found: {header}")
+
+            ast = parse_header(read_text(header))
+            output = inventory_root / "platform" / relative
+            output = output.with_suffix(output.suffix + ".ast.json")
+            output.parent.mkdir(parents=True, exist_ok=True)
+            write_text(output, json.dumps(asdict(ast), indent=2) + "\n")
+            summary["platform_headers"].append({
+                "path": str(relative).replace("\\", "/"),
+                "function_names": sorted(function.name for function in ast.functions),
+                "function_count": len(ast.functions),
+                "type_count": len(ast.types),
+                "enum_count": len(ast.enums),
+                "callback_count": len(ast.callbacks),
+                "typedef_count": len(ast.typedefs),
+            })
+            print(
+                f"  platform/{relative}: {len(ast.functions)} functions, "
+                f"{len(ast.types)} structs/unions, {len(ast.enums)} enums"
+            )
 
     write_text(
         inventory_root / "summary.json",
