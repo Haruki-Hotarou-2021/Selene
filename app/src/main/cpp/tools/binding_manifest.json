@@ -78,5 +78,23 @@
     "source": "tools/rlparser.c",
     "must_remain_unmodified": true,
     "role": "legacy-raylib-binding-lowering"
-  }
+  },
+  "platforms": [
+    {
+      "id": "android",
+      "role": "core-internal-connector"
+    },
+    {
+      "id": "linux",
+      "role": "core-internal-connector"
+    },
+    {
+      "id": "windows",
+      "role": "core-internal-connector"
+    },
+    {
+      "id": "web",
+      "role": "core-internal-connector"
+    }
+  ]
 }
