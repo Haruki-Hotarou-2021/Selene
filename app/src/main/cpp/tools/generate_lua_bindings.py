@@ -6175,7 +6175,8 @@ def manifest_numeric_macros(source: str) -> dict[str, str]:
     )
     for match in pattern.finditer(source):
         name, raw = match.groups()
-        normalized = normalize_c_numeric_literal(raw.strip())
+        raw = raw.split("//", 1)[0].split("/*", 1)[0].strip()
+        normalized = normalize_c_numeric_literal(raw)
         if normalized is not None:
             values[name] = normalized
     return values
@@ -6280,12 +6281,20 @@ def render_manifest_library_binding(
             previous = seen_types[type_name]
             previous_is_definition = "{" in previous
             current_is_definition = "{" in normalized
+            previous_is_typedef = previous.startswith("typedef ")
+            current_is_typedef = normalized.startswith("typedef ")
             if previous_is_definition and current_is_definition and previous != normalized:
                 fail(f"Conflicting definitions for {library_id} type {type_name}.")
-            if previous == normalized or previous_is_definition:
+            if previous == normalized:
                 continue
-            if current_is_definition:
-                rendered_types = [item for item in rendered_types if item != previous]
+            if previous_is_definition:
+                if current_is_typedef and not previous_is_typedef:
+                    pass
+                else:
+                    continue
+            elif current_is_definition:
+                if not (previous_is_typedef and not current_is_typedef):
+                    rendered_types = [item for item in rendered_types if item != previous]
         if type_name:
             seen_types[type_name] = normalized
         if normalized not in rendered_types:
@@ -6338,7 +6347,7 @@ def render_manifest_library_binding(
     abi_c_source = [
         "/* AUTO-GENERATED ABI probe. Do not edit. */",
         "#include <stddef.h>",
-        f"#include <{library_id}/{library_id}.h>",
+        f"#include <{library.get("umbrella_header", library_id + "/" + library_id + ".h")}>",
         "",
         "#if defined(_MSC_VER)",
         "#define SELENE_ABI_ALIGNOF(T) __alignof(T)",
@@ -6477,7 +6486,7 @@ def render_manifest_library_binding(
         "type_count": len(rendered_types),
         "header_count": len(headers),
         "binding": str(module_path.relative_to(CPP_DIR)).replace("\\", "/"),
-        "abi_validation": "declarations-generated-layout-validation-pending",
+        "abi_validation": "target-size-alignof-and-parsed-field-offset-probes",
     }
 
 
