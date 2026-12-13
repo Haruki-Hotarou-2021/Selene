@@ -11,12 +11,14 @@ import subprocess
 import sys
 import tempfile
 
+from selene_c_parser import parse_exported_functions
+
 
 # ============================================================
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "2.0.0"
+GENERATOR_VERSION = "2.1.0"
 
 
 # ============================================================
@@ -532,60 +534,11 @@ def extract_rlapi_function_names(
 
 
 def extract_api_function_names(source: str, api_define: str) -> list[str]:
-    """Extract exported C functions from prototypes OR function definitions.
-
-    Raylib's raymath.h is intentionally header-only and declares RMAPI
-    functions with bodies, while most other APIs use prototypes ending in
-    semicolons. A declaration inventory must support both forms.
-    """
-    source = strip_c_comments(source)
-    marker = re.compile(
-        r"(?m)^[ \t]*" + re.escape(api_define) +
-        r"[ \t]+[^\n]*?\b([A-Za-z_][A-Za-z0-9_]*)[ \t]*\("
-    )
-    names = []
-    for match in marker.finditer(source):
-        name = match.group(1)
-        # Balance the parameter list so nested function-pointer parameters
-        # and commas do not confuse the declaration boundary.
-        pos = match.end() - 1
-        depth = 0
-        in_string = False
-        in_char = False
-        escaped = False
-        while pos < len(source):
-            ch = source[pos]
-            if in_string or in_char:
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif in_string and ch == '"':
-                    in_string = False
-                elif in_char and ch == "'":
-                    in_char = False
-            else:
-                if ch == '"':
-                    in_string = True
-                elif ch == "'":
-                    in_char = True
-                elif ch == "(":
-                    depth += 1
-                elif ch == ")":
-                    depth -= 1
-                    if depth == 0:
-                        pos += 1
-                        break
-            pos += 1
-        if depth != 0:
-            continue
-        # Accept qualifiers/attributes between ')' and ';' or '{'.
-        while pos < len(source) and source[pos].isspace():
-            pos += 1
-        if pos < len(source) and source[pos] in ";{":
-            if name not in names:
-                names.append(name)
-    return names
+    """Use Selene's independent C declaration parser for public API inventory."""
+    return [
+        declaration.name
+        for declaration in parse_exported_functions(source, api_define)
+    ]
 
 
 def validate_header_function_inventory(
@@ -6064,8 +6017,11 @@ def load_binding_manifest() -> dict:
         if len(ids) != len(set(ids)):
             fail(f"Duplicate id in binding manifest '{collection}'.")
     parser = manifest.get("parser", {})
-    if parser.get("implementation") != "raylib-rlparser" or parser.get("must_remain_unmodified") is not True:
-        fail("The manifest must select the original, unmodified Raylib rlparser.")
+    if parser.get("implementation") != "selene-c-parser":
+        fail("The manifest must select the generic Selene C parser.")
+    compatibility = manifest.get("compatibility_parser", {})
+    if compatibility.get("implementation") != "raylib-rlparser" or compatibility.get("must_remain_unmodified") is not True:
+        fail("The original Raylib rlparser must remain an unmodified compatibility backend.")
     return manifest
 
 
