@@ -91,6 +91,35 @@ def _parameter(tokens):
         if candidates: name=candidates[-1]
     return Parameter(text,name)
 
+def _without_compiler_attributes(tokens):
+    """Remove compiler-only attributes from a declaration token sequence."""
+    attribute_names = {
+        "__attribute__", "__attribute", "__declspec", "__asm__",
+        "__asm", "asm", "_Alignas", "alignas",
+    }
+    result = []
+    i = 0
+    while i < len(tokens):
+        if (tokens[i].value in attribute_names and i + 1 < len(tokens)
+                and tokens[i + 1].value == "("):
+            i += 2
+            depth = 1
+            while i < len(tokens) and depth:
+                if tokens[i].value == "(":
+                    depth += 1
+                elif tokens[i].value == ")":
+                    depth -= 1
+                i += 1
+            if depth:
+                raise ValueError(
+                    f"Unterminated compiler attribute at line {tokens[i - 1].line}"
+                )
+            continue
+        result.append(tokens[i])
+        i += 1
+    return result
+
+
 def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
     tokens=tokenize(source)
     found=[]; seen=set(); i=0
@@ -157,7 +186,7 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
         params_tokens=tokens[paren+1:j-1]
         params=tuple(_parameter(p) for p in _split_top_level(params_tokens))
         if len(params)==1 and params[0].declaration=="void": params=()
-        return_type=" ".join(t.value for t in tokens[start+1:name_index])
+        return_tokens = _without_compiler_attributes(tokens[start+1:name_index])\n        return_type=" ".join(t.value for t in return_tokens)
         if not return_type:
             raise ValueError(f"Missing return type for {name} at line {line}")
         if name not in seen:
