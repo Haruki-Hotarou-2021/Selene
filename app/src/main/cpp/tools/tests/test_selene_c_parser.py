@@ -194,5 +194,23 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trailing tokens"):
             parse_declarator("value unexpected")
 
+
+    def test_lexer_matches_compound_c_punctuators(self):
+        from selene_c_parser.lexer import tokenize
+        values = [token.value for token in tokenize("a->b && c <<= 2 ... d ## e")]
+        self.assertEqual(values, ["a", "->", "b", "&&", "c", "<<=", "2", "...", "d", "##", "e"])
+
+    def test_lexer_tracks_lines_after_escaped_newline_in_literal(self):
+        from selene_c_parser.lexer import tokenize
+        tokens = tokenize('"first\\\\\\nsecond"\\nAPI void Next(void);')
+        self.assertEqual(tokens[-5].value, "API")
+        self.assertEqual(tokens[-5].line, 3)
+
+    def test_lexer_does_not_treat_hash_after_code_as_directive(self):
+        from selene_c_parser.lexer import tokenize
+        values = [token.value for token in tokenize("int value; # not_a_directive\\n")]
+        self.assertIn("#", values)
+        self.assertIn("not_a_directive", values)
+
 if __name__ == "__main__":
     unittest.main()
