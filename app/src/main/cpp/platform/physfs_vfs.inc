@@ -260,7 +260,7 @@ int SelenePlatformVFSInitialize(void)
     s_game_root_dir[0]=0;
 #if defined(__linux__) && !defined(__ANDROID__)
     const char *launch_root = getenv("SELENE_GAME_ROOT");
-    if (launch_root && launch_root[0] == '/' && PHYSFS_mount(launch_root,"external",1)) {
+    if (launch_root && launch_root[0] == '/' && PHYSFS_mount(launch_root,"external",0)) {
         snprintf(s_storage_paths[1],sizeof(s_storage_paths[1]),"%s",launch_root);
         s_game_root_storage=1;
         s_game_root_valid=1;
