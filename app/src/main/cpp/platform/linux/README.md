@@ -22,3 +22,23 @@ also terminates helper processes. The folder selection remains asynchronous
 and is mounted as the VFS `external` storage.
 
 The picker contract remains asynchronous and is shared with NoGame.lua.
+
+## Storage and launch behavior
+
+Linux desktop builds keep writable data under `$XDG_DATA_HOME/selene` when
+`XDG_DATA_HOME` is an absolute path, or under
+`~/.local/share/selene` otherwise:
+
+- `internal`: private application data
+- `external`: the selected or explicitly launched game directory
+- `user`: persistent user data, kept separate from the game directory
+- `assets`: bundled, read-only application assets
+
+The executable accepts a game directory or Lua file as its first argument.
+For example: `selene /path/to/game` or `selene /path/to/game/main.lua`.
+The AppImage package stores its bundled assets under
+`usr/share/selene/assets`; unpackaged desktop builds keep them beside the
+executable in `assets/`.
+
+The x86_64 workflow publishes a standalone `Selene-x86_64.AppImage` artifact.
+It can be launched directly and forwards file or directory arguments to Selene.
