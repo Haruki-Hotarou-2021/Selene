@@ -5282,7 +5282,8 @@ def generate_core_lua_binding(parser: Path) -> None:
     lua = (
         "-- AUTO-GENERATED FILE. Do not edit manually.\n"
         "-- Parsed by rlparser from core.h and its quoted includes.\n"
-        'local ffi = require("ffi")\n\n'
+        'local ffi = require("ffi")\n'
+        'require("ffi_types")\n\n'
         "ffi.cdef[[\n" + declarations.strip() + "\n]]\n\n"
         "local C = ffi.C\n"
         "local M = {}\n"
@@ -5359,6 +5360,7 @@ def generate_lua_binding(
     # ========================================================
 
     output.append('local ffi = require("ffi")')
+    output.append('require("ffi_types")')
     output.append("")
 
     # ========================================================
@@ -5938,11 +5940,15 @@ def generate_single_header_binding(
 
 def generate_raylib_multi_header(raylib_version: str) -> None:
     """Embed Raylib and manifest-library Lua modules into raylib-lua.h."""
-    module_files: list[tuple[Path, str]] = [
+    ffi_types_module = API_DIR / "ffi_types.lua"
+    if not ffi_types_module.is_file():
+        fail(f"Shared FFI typedef module was not generated: {ffi_types_module}")
+    module_files: list[tuple[Path, str]] = [(ffi_types_module, "ffi_types")]
+    module_files.extend(
         (path, path.stem)
         for path in sorted(RAYLIB_API_DIR.glob("*.lua"))
         if path.name != "raylib-lua.lua"
-    ]
+    )
 
     # Third-party C libraries use the same embedded-module loader as Raylib.
     # The first invocation (inside generate_raylib) may happen before their
@@ -7480,6 +7486,9 @@ def main() -> None:
         parents=True,
         exist_ok=True
     )
+
+    # Shared primitive typedefs must be generated before any module cdef.
+    generate_ffi_types_module()
 
     # ========================================================
     # Detect Raylib version
