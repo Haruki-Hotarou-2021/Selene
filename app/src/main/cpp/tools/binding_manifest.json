@@ -46,7 +46,8 @@
       ],
       "export_macro": "B2_API",
       "output": "deps/api/box2d",
-      "requires_abi_validation": true
+      "requires_abi_validation": true,
+      "umbrella_header": "box2d/box2d.h"
     },
     {
       "id": "box3d",
@@ -57,7 +58,8 @@
       ],
       "export_macro": "B3_API",
       "output": "deps/api/box3d",
-      "requires_abi_validation": true
+      "requires_abi_validation": true,
+      "umbrella_header": "box3d/box3d.h"
     }
   ],
   "policy": {
