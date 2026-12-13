@@ -13,8 +13,6 @@ class Token:
     line: int
 
 
-# C punctuators are matched longest-first. Keeping compound operators intact is
-# important for expressions in array bounds, enum values and attributes.
 _PUNCTUATORS = (
     "%:%:", ">>=", "<<=", "...", "->*", "##", "->", "++", "--",
     "<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "*=", "/=",
@@ -32,12 +30,12 @@ def tokenize(source: str) -> list[Token]:
 
     while i < n:
         c = source[i]
-        if c == "\\n":
+        if c == "\n":
             line += 1
             line_has_code = False
             i += 1
             continue
-        if c in (" ", "\\t", "\\r", "\\f", "\\v"):
+        if c in (" ", "\t", "\r", "\f", "\v"):
             i += 1
             continue
 
@@ -45,21 +43,21 @@ def tokenize(source: str) -> list[Token]:
         # position of a logical line. Continued lines remain part of it.
         if c == "#" and not line_has_code:
             while i < n:
-                newline = source.find("\\n", i)
+                newline = source.find("\n", i)
                 if newline < 0:
                     i = n
                     break
-                tail = source[i:newline].rstrip("\\r\\t ")
+                tail = source[i:newline].rstrip("\r\t ")
                 line += 1
                 i = newline + 1
-                if tail.endswith("\\\\"):
+                if tail.endswith("\\"):
                     continue
                 line_has_code = False
                 break
             continue
 
         if source.startswith("//", i):
-            newline = source.find("\\n", i)
+            newline = source.find("\n", i)
             i = n if newline < 0 else newline
             continue
 
@@ -69,7 +67,7 @@ def tokenize(source: str) -> list[Token]:
             if end < 0:
                 raise ValueError(f"Unterminated block comment at line {start_line}")
             comment = source[i:end + 2]
-            newlines = comment.count("\\n")
+            newlines = comment.count("\n")
             if newlines:
                 line += newlines
                 line_has_code = False
@@ -83,14 +81,12 @@ def tokenize(source: str) -> list[Token]:
             i += 1
             while i < n:
                 current = source[i]
-                if current == "\\\\":
-                    # Escaped newlines are part of the literal but still
-                    # advance the physical source line counter.
-                    if i + 1 < n and source[i + 1] == "\\n":
+                if current == "\\":
+                    if i + 1 < n and source[i + 1] == "\n":
                         line += 1
                     i += 2
                     continue
-                if current == "\\n":
+                if current == "\n":
                     line += 1
                 if current == quote:
                     i += 1
