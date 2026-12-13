@@ -6489,7 +6489,7 @@ def render_manifest_library_binding(
         expand_manifest_header(header, root)
         for header in headers
     ]
-    expanded = "\n".join(expanded_parts)
+    expanded = prepare_manifest_header("\n".join(expanded_parts), library)
     if not expanded.strip():
         fail(f"Library '{library_id}' produced an empty expanded public header.")
 
@@ -6842,7 +6842,7 @@ def generate_manifest_ast_inventory() -> None:
                 relative = header.relative_to(root)
             except ValueError:
                 fail(f"Header escaped library root: {header}")
-            source = read_text(header)
+            source = prepare_manifest_header(read_text(header), library)
             ast = parse_header(source, export_macro)
             names = [function.name for function in ast.functions]
             duplicate_names = sorted(set(names) & all_functions)
