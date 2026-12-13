@@ -5227,7 +5227,7 @@ def generate_core_lua_binding(parser: Path) -> None:
     # Keep legacy ABI lowering until AST output has full ABI-equivalence coverage.
     write_text(
         CORE_JSON.with_suffix(".ast.json"),
-        json.dumps(asdict(core_ast), indent=2) + "\\n",
+        json.dumps(asdict(core_ast), indent=2) + "\n",
     )
     (
         declarations,
@@ -6195,7 +6195,7 @@ def generate_manifest_ast_inventory() -> None:
             output = inventory_root / library["id"] / relative
             output = output.with_suffix(output.suffix + ".ast.json")
             output.parent.mkdir(parents=True, exist_ok=True)
-            write_text(output, json.dumps(asdict(ast), indent=2) + "\\n")
+            write_text(output, json.dumps(asdict(ast), indent=2) + "\n")
 
             library_report["headers"].append(str(relative).replace("\\", "/"))
             library_report["function_count"] += len(ast.functions)
@@ -6233,7 +6233,7 @@ def generate_manifest_ast_inventory() -> None:
         ast = parse_header(read_text(header))
         output = inventory_root / "platform" / (header.stem + ".ast.json")
         output.parent.mkdir(parents=True, exist_ok=True)
-        write_text(output, json.dumps(asdict(ast), indent=2) + "\\n")
+        write_text(output, json.dumps(asdict(ast), indent=2) + "\n")
         summary["platform_headers"].append({
             "path": str(header.relative_to(CPP_DIR)).replace("\\", "/"),
             "type_count": len(ast.types),
@@ -6243,7 +6243,7 @@ def generate_manifest_ast_inventory() -> None:
 
     write_text(
         inventory_root / "summary.json",
-        json.dumps(summary, indent=2) + "\\n",
+        json.dumps(summary, indent=2) + "\n",
     )
 
 def generate_raylib(
