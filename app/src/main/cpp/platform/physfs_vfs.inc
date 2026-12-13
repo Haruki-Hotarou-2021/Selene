@@ -196,7 +196,7 @@ int SelenePlatformVFSInitialize(void)
 {
     if(s_vfs_initialized)return 1;
     if(!PHYSFS_init(NULL))return 0;
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
     /*
      * Linux storage follows XDG. Never create writable directories beside
      * the executable or in the caller's current working directory.
@@ -258,7 +258,7 @@ int SelenePlatformVFSInitialize(void)
     s_default_storage_locked=0;
     s_game_root_valid=0;
     s_game_root_dir[0]=0;
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
     const char *launch_root = getenv("SELENE_GAME_ROOT");
     if (launch_root && launch_root[0] == '/' && PHYSFS_mount(launch_root,"external",1)) {
         snprintf(s_storage_paths[1],sizeof(s_storage_paths[1]),"%s",launch_root);
