@@ -6146,9 +6146,9 @@ def validate_generated_library_modules() -> None:
             fail(f"{library_id} FFI syntax validation source was not generated: {ffi_validation_path}")
         function_names = json.loads(read_text(names_path))
         constant_names = json.loads(read_text(constants_path))
-        enum_constants = json.loads(read_text(enum_constants_path))
-        for enum_name, enum_value in enum_constants.items():
-            expected = f"M[{lua_string(enum_name)}] = {enum_value}"
+        enum_constant_names = json.loads(read_text(enum_constants_path))
+        for enum_name in enum_constant_names:
+            expected = f"M[{lua_string(enum_name)}] = ffi.C[{lua_string(enum_name)}]"
             if expected not in source:
                 fail(f"{library_id} binding omits enum constant {enum_name}.")
         for constant_name in constant_names:
@@ -7031,9 +7031,11 @@ def render_manifest_library_binding(
         "    return nil",
         "end",
     ])
-    for name, value in sorted(enum_constants.items()):
+    for name in enum_constant_names:
         if is_valid_lua_identifier(name):
-            lua_lines.append(f"M[{lua_string(name)}] = {value}")
+            lua_lines.append(
+                f"M[{lua_string(name)}] = ffi.C[{lua_string(name)}]"
+            )
     lua_lines.extend([
         "",
         "return setmetatable(M, {",
@@ -7057,7 +7059,7 @@ def render_manifest_library_binding(
     )
     write_text(
         module_path.with_suffix(".enum_constants.json"),
-        json.dumps(enum_constants, indent=2, sort_keys=True) + "\n",
+        json.dumps(enum_constant_names, indent=2) + "\n",
     )
 
     ast_path = inventory_root / library_id / "umbrella.ast.json"
@@ -7071,7 +7073,7 @@ def render_manifest_library_binding(
         "abi_type_count": len(abi_types),
         "abi_field_count": len(probe_records) - len(abi_types),
         "constant_count": len(constant_names),
-        "enum_constant_count": len(enum_constants),
+        "enum_constant_count": len(enum_constant_names),
         "header_count": len(headers),
         "binding": str(module_path.relative_to(CPP_DIR)).replace("\\", "/"),
         "abi_validation": "target-size-alignof-and-parsed-field-offset-probes",
