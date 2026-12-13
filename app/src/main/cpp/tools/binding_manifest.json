@@ -64,22 +64,39 @@
     {
       "id": "android",
       "source_root": "platform/android",
-      "public_header": "platform/platform.h"
+      "public_header": "platform/platform.h",
+      "public_headers": [
+        "platform/platform.h",
+        "platform/vfs_backend.h",
+        "platform/android/saf.h"
+      ]
     },
     {
       "id": "linux",
       "source_root": "platform/linux",
-      "public_header": "platform/platform.h"
+      "public_header": "platform/platform.h",
+      "public_headers": [
+        "platform/platform.h",
+        "platform/vfs_backend.h"
+      ]
     },
     {
       "id": "windows",
       "source_root": "platform/windows",
-      "public_header": "platform/platform.h"
+      "public_header": "platform/platform.h",
+      "public_headers": [
+        "platform/platform.h",
+        "platform/vfs_backend.h"
+      ]
     },
     {
       "id": "web",
       "source_root": "platform/web",
-      "public_header": "platform/platform.h"
+      "public_header": "platform/platform.h",
+      "public_headers": [
+        "platform/platform.h",
+        "platform/vfs_backend.h"
+      ]
     }
   ],
   "policy": {
