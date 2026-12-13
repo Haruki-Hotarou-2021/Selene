@@ -235,5 +235,24 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_declaration("int value = 3")
 
+
+    def test_function_parameters_include_structured_declarator_ast(self):
+        function = parse_exported_functions(
+            "API void Register(const unsigned char *bytes, void (*callback)(int code));",
+            "API",
+        )[0]
+        self.assertEqual(function.parameters[0].type_specifiers, ("const", "unsigned", "char"))
+        self.assertEqual(function.parameters[0].declarator.name, "bytes")
+        self.assertEqual(
+            [item.kind for item in function.parameters[0].declarator.derived],
+            ["pointer"],
+        )
+        self.assertEqual(function.parameters[1].type_specifiers, ("void",))
+        self.assertEqual(function.parameters[1].declarator.name, "callback")
+        self.assertEqual(
+            [item.kind for item in function.parameters[1].declarator.derived],
+            ["pointer", "function"],
+        )
+
 if __name__ == "__main__":
     unittest.main()
