@@ -41,6 +41,20 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     set(PLATFORM "Desktop" CACHE STRING "" FORCE)
     add_subdirectory(${CMAKE_SOURCE_DIR}/deps/raylib)
 
+    # Physics APIs are linked into the host executable so LuaJIT FFI can
+    # resolve their exported C symbols through ffi.C on every desktop target.
+    set(BOX2D_SAMPLES OFF CACHE BOOL "" FORCE)
+    set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+    set(BOX2D_DOCS OFF CACHE BOOL "" FORCE)
+    set(BOX2D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+    set(BOX3D_SAMPLES OFF CACHE BOOL "" FORCE)
+    set(BOX3D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+    set(BOX3D_DOCS OFF CACHE BOOL "" FORCE)
+    set(BOX3D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+    set(BOX3D_BUILD_SHADERS OFF CACHE BOOL "" FORCE)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/deps/box2d ${CMAKE_CURRENT_BINARY_DIR}/box2d)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/deps/box3d ${CMAKE_CURRENT_BINARY_DIR}/box3d)
+
     # PhysicsFS: same archive/storage support as Android.
     set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "" FORCE)
     set(PHYSFS_BUILD_STATIC ON CACHE BOOL "" FORCE)
@@ -151,13 +165,15 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
         "${LUAJIT_SRC_DIR}"
         "${CMAKE_SOURCE_DIR}/deps/physfs/src"
         "${CMAKE_SOURCE_DIR}/deps/api/raylib"
-        "${CMAKE_SOURCE_DIR}/deps/api/selene")
+        "${CMAKE_SOURCE_DIR}/deps/api/selene"
+        "${CMAKE_SOURCE_DIR}/deps/box2d/include"
+        "${CMAKE_SOURCE_DIR}/deps/box3d/include")
 
     target_compile_definitions(selene PRIVATE PLATFORM_DESKTOP)
     set_target_properties(selene PROPERTIES ENABLE_EXPORTS TRUE)
 
     target_link_libraries(selene PRIVATE
-        "-Wl,--whole-archive" raylib "-Wl,--no-whole-archive"
+        "-Wl,--whole-archive" raylib box2d box3d "-Wl,--no-whole-archive"
         luajit PhysFS::PhysFS-static)
 
     if(WIN32)
@@ -256,6 +272,25 @@ message(STATUS "========================================")
 
 add_subdirectory(
     ${CMAKE_SOURCE_DIR}/deps/raylib
+)
+
+# Box2D and Box3D public C APIs are exposed to LuaJIT through FFI.
+set(BOX2D_SAMPLES OFF CACHE BOOL "" FORCE)
+set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BOX2D_DOCS OFF CACHE BOOL "" FORCE)
+set(BOX2D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX3D_SAMPLES OFF CACHE BOOL "" FORCE)
+set(BOX3D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BOX3D_DOCS OFF CACHE BOOL "" FORCE)
+set(BOX3D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX3D_BUILD_SHADERS OFF CACHE BOOL "" FORCE)
+add_subdirectory(
+    ${CMAKE_SOURCE_DIR}/deps/box2d
+    ${CMAKE_CURRENT_BINARY_DIR}/box2d
+)
+add_subdirectory(
+    ${CMAKE_SOURCE_DIR}/deps/box3d
+    ${CMAKE_CURRENT_BINARY_DIR}/box3d
 )
 
 
