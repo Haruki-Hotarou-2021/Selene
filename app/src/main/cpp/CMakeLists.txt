@@ -76,7 +76,7 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     # GCC/Clang targets do not enable SSE by default, unlike x86_64.
     if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND (MINGW OR UNIX))
         target_compile_options(box2d PRIVATE
-            $<$<C_COMPILER_ID:GNU,Clang>:-msse>)
+            $<$<C_COMPILER_ID:GNU,Clang>:-msse2>)
     endif()
 
     # PhysicsFS: same archive/storage support as Android.
