@@ -34,6 +34,20 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(len(parsed[0].parameters), 3)
         self.assertEqual(parsed[0].parameters[1].name, "callback")
 
+    def test_function_parameter_declarators_are_preserved(self):
+        source = """
+        API void Register(
+            void (*callback)(int code, void *user_data),
+            const unsigned char bytes[16],
+            ...
+        );
+        """
+        function = parse_exported_functions(source, "API")[0]
+        declarations = [parameter.declaration for parameter in function.parameters]
+        self.assertIn("void ( * callback ) ( int code , void * user_data )", declarations)
+        self.assertIn("const unsigned char bytes [ 16 ]", declarations)
+        self.assertEqual(declarations[-1], "...")
+
     def test_ast_extracts_struct_enum_callback_and_typedef(self):
         source = """
         typedef struct Thing { int value; } Thing;
