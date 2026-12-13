@@ -5926,8 +5926,10 @@ local raylib = require("raylib")
 local raudio = {}
 local prefixes = {
     "Audio", "Wave", "Sound", "Music", "InitAudio",
-    "CloseAudio", "IsAudio", "LoadWave", "ExportWave",
-    "PlaySound", "StopSound", "PauseSound", "ResumeSound",
+    "CloseAudio", "IsAudio", "LoadAudio", "UnloadAudio", "UpdateAudio",
+    "AttachAudio", "DetachAudio", "SetAudio", "GetAudio",
+    "PlayAudio", "StopAudio", "PauseAudio", "ResumeAudio",
+    "LoadWave", "ExportWave", "PlaySound", "StopSound", "PauseSound", "ResumeSound",
     "SetSound", "GetSound", "UpdateSound", "UnloadSound",
     "LoadMusic", "IsMusic", "UnloadMusic", "PlayMusic",
     "StopMusic", "PauseMusic", "ResumeMusic", "UpdateMusic",
