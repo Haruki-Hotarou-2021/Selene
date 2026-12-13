@@ -114,6 +114,14 @@ B2_API void b2PublicFunction(void);
         self.assertNotIn("b2InternalAssert", prepared)
         self.assertIn("b2PublicFunction", prepared)
 
+    def test_core_define_renderer_targets_module_table(self):
+        rendered = generator.render_define(
+            {"name": "SELENE_TEST_FLAG", "type": "INT", "value": "7"},
+            "M",
+        )
+        self.assertIn("M.SELENE_TEST_FLAG", rendered)
+        self.assertIn("7", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
