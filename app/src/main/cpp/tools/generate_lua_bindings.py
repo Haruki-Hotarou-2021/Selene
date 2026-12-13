@@ -6124,6 +6124,128 @@ def get_registered_library(manifest: dict, library_id: str) -> dict:
         fail(f"Library '{library_id}' must be registered exactly once.")
     return matches[0]
 
+
+def generate_manifest_ast_inventory() -> None:
+    """Parse every manifest-registered C library/platform header into AST.
+
+    This stage is deliberately inventory-only: the existing validated ABI
+    lowering remains in place until each library has ABI-equivalence tests.
+    """
+    manifest = load_binding_manifest()
+    inventory_root = WORK_DIR / "manifest-ast"
+    inventory_root.mkdir(parents=True, exist_ok=True)
+    summary = {"schema_version": 1, "libraries": [], "platform_headers": []}
+
+    for library in manifest["libraries"]:
+        if library.get("id") == "raylib":
+            # Raylib family headers are parsed and audited by generate_raylib.
+            continue
+        if library.get("kind") != "c":
+            fail(f"Unsupported manifest library kind: {library.get('kind')!r}")
+
+        root = Path(library.get("root", ""))
+        if not root.is_absolute():
+            root = CPP_DIR / root
+        root = root.resolve()
+        try:
+            root.relative_to(CPP_DIR.resolve())
+        except ValueError:
+            fail(f"Library header root escapes the C++ source tree: {root}")
+
+        patterns = library.get("public_header_globs", [])
+        if not patterns:
+            fail(f"Library '{library['id']}' has no public_header_globs.")
+        headers = sorted({
+            header.resolve()
+            for pattern in patterns
+            for header in root.glob(pattern)
+            if header.is_file()
+        })
+        if not headers:
+            fail(f"No public headers found for library '{library['id']}'.")
+
+        export_macro = library.get("export_macro")
+        library_report = {
+            "id": library["id"],
+            "headers": [],
+            "function_names": [],
+            "function_count": 0,
+            "type_count": 0,
+            "enum_count": 0,
+            "callback_count": 0,
+            "typedef_count": 0,
+        }
+        all_functions = set()
+        for header in headers:
+            try:
+                relative = header.relative_to(root)
+            except ValueError:
+                fail(f"Header escaped library root: {header}")
+            source = read_text(header)
+            ast = parse_header(source, export_macro)
+            names = [function.name for function in ast.functions]
+            duplicate_names = sorted(set(names) & all_functions)
+            if duplicate_names:
+                fail(
+                    f"Duplicate exported declarations in {library['id']}: "
+                    + ", ".join(duplicate_names)
+                )
+            all_functions.update(names)
+
+            output = inventory_root / library["id"] / relative
+            output = output.with_suffix(output.suffix + ".ast.json")
+            output.parent.mkdir(parents=True, exist_ok=True)
+            write_text(output, json.dumps(asdict(ast), indent=2) + "\\n")
+
+            library_report["headers"].append(str(relative).replace("\\", "/"))
+            library_report["function_count"] += len(ast.functions)
+            library_report["type_count"] += len(ast.types)
+            library_report["enum_count"] += len(ast.enums)
+            library_report["callback_count"] += len(ast.callbacks)
+            library_report["typedef_count"] += len(ast.typedefs)
+
+        if export_macro and not all_functions:
+            fail(f"No exported functions found for library '{library['id']}'.")
+        library_report["function_names"] = sorted(all_functions)
+        summary["libraries"].append(library_report)
+        print(
+            f"  {library['id']}: {len(headers)} headers, "
+            f"{library_report['function_count']} functions, "
+            f"{library_report['type_count']} structs/unions, "
+            f"{library_report['enum_count']} enums"
+        )
+
+    seen_platform_headers = set()
+    for platform in manifest["platforms"]:
+        public_header = platform.get("public_header")
+        if not public_header:
+            fail(f"Platform '{platform['id']}' has no public_header.")
+        header = (CPP_DIR / public_header).resolve()
+        try:
+            header.relative_to(CPP_DIR.resolve())
+        except ValueError:
+            fail(f"Platform public header escapes the C++ source tree: {header}")
+        if header in seen_platform_headers:
+            continue
+        seen_platform_headers.add(header)
+        if not header.is_file():
+            fail(f"Platform public header not found: {header}")
+        ast = parse_header(read_text(header))
+        output = inventory_root / "platform" / (header.stem + ".ast.json")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        write_text(output, json.dumps(asdict(ast), indent=2) + "\\n")
+        summary["platform_headers"].append({
+            "path": str(header.relative_to(CPP_DIR)).replace("\\", "/"),
+            "type_count": len(ast.types),
+            "enum_count": len(ast.enums),
+            "typedef_count": len(ast.typedefs),
+        })
+
+    write_text(
+        inventory_root / "summary.json",
+        json.dumps(summary, indent=2) + "\\n",
+    )
+
 def generate_raylib(
     parser: Path
 ) -> tuple[
@@ -6956,6 +7078,14 @@ def main() -> None:
     ) = generate_raylib(
         parser
     )
+
+    print()
+
+    # Parse Box2D, Box3D and shared platform declarations through the
+    # generic Selene parser. Their FFI lowering is enabled in later stages
+    # after each inventory has ABI/layout validation.
+    print("Manifest C API inventory:")
+    generate_manifest_ast_inventory()
 
     print()
 
