@@ -5951,8 +5951,6 @@ def generate_raylib_multi_header(raylib_version: str) -> None:
     )
 
     # Third-party C libraries use the same embedded-module loader as Raylib.
-    # The first invocation (inside generate_raylib) may happen before their
-    # files are emitted; main() invokes this again after manifest generation.
     manifest = load_binding_manifest()
     expected_library_modules = {
         library["id"] for library in manifest["libraries"]
@@ -6077,6 +6075,10 @@ def generate_raylib_multi_header(raylib_version: str) -> None:
 
 def validate_generated_library_modules() -> None:
     """Require every manifest library to have a complete generated FFI module."""
+    shared_types = API_DIR / "ffi_types.lua"
+    shared_types_probe = API_DIR / "ffi_types_ffi_validate.c"
+    if not shared_types.is_file() or not shared_types_probe.is_file():
+        fail("Shared FFI primitive typedef module or compiler validation source is missing.")
     manifest = load_binding_manifest()
     for library in manifest["libraries"]:
         library_id = library.get("id")
