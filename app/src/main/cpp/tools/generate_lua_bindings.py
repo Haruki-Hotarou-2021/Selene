@@ -6344,10 +6344,11 @@ def render_manifest_library_binding(
 
     abi_c_path = API_DIR / library_id / f"{library_id}_abi.c"
     abi_function = f"Selene{library_id.title()}GetAbiRecords"
+    umbrella_header = library.get("umbrella_header") or f"{library_id}/{library_id}.h"
     abi_c_source = [
         "/* AUTO-GENERATED ABI probe. Do not edit. */",
         "#include <stddef.h>",
-        f"#include <{library.get("umbrella_header", library_id + "/" + library_id + ".h")}>",
+        f"#include <{umbrella_header}>",
         "",
         "#if defined(_MSC_VER)",
         "#define SELENE_ABI_ALIGNOF(T) __alignof(T)",
