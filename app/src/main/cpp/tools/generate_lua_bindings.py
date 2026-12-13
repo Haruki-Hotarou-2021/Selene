@@ -6453,16 +6453,16 @@ def preprocess_manifest_conditionals(source: str, library: dict) -> str:
                                 definitions[name] = evaluate_manifest_integer_expression(value, definitions)
                             except (ValueError, SyntaxError, ZeroDivisionError):
                                 definitions[name] = 1
-                output.append(logical)
+                output.append(logical + "\n" * (physical_count - 1))
             elif command == "undef" and active:
                 definitions.pop(argument.split()[0], None)
                 output.append(blank)
             elif active:
-                output.append(logical)
+                output.append(logical + "\n" * (physical_count - 1))
             else:
                 output.append(blank)
         elif active:
-            output.append(logical)
+            output.append(logical + "\n" * (physical_count - 1))
         else:
             output.append("\n" * physical_count)
         index += 1
