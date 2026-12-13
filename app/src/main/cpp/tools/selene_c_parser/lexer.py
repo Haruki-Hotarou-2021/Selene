@@ -1,7 +1,8 @@
 """Small, dependency-free C lexer used by Selene's binding pipeline.
 
-It preserves source locations and treats comments and literals atomically. It
-removes directive lines but does not evaluate conditional compilation.
+It preserves source locations and treats comments and literals atomically.
+Preprocessor logical lines are skipped (including continuations), but
+conditional compilation is not evaluated.
 """
 from dataclasses import dataclass
 
@@ -11,8 +12,8 @@ class Token:
     line: int
 
 def tokenize(source: str) -> list[Token]:
-    # Keep preprocessor text in the token stream. Line-based removal can
-    # corrupt block comments containing lines beginning with '#'.
+    # Skip directives lexically, rather than preprocessing the source.
+    # This avoids treating '#' inside comments or literals as directives.
     tokens: list[Token] = []
     i = 0
     line = 1
