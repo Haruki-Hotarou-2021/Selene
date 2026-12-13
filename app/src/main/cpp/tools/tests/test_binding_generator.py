@@ -35,6 +35,8 @@ class BindingGeneratorTests(unittest.TestCase):
 #define B2_NULL_ID { 0 }
 #define B2_IS_NULL(id) ((id).index1 == 0)
 #define B2_API BOX2D_EXPORT
+#define B2_VERSION_STRING "3.1.0"
+#define B2_VERSION B2_VERSION_STRING
 """
         values = generator.manifest_object_macros(source)
         self.assertIn("B2_HUGE", values)
@@ -42,6 +44,9 @@ class BindingGeneratorTests(unittest.TestCase):
         self.assertNotIn("B2_NULL_ID", values)
         self.assertNotIn("B2_IS_NULL", values)
         self.assertNotIn("B2_API", values)
+        string_names = generator.manifest_string_macro_names(values)
+        self.assertIn("B2_VERSION_STRING", string_names)
+        self.assertIn("B2_VERSION", string_names)
 
     def test_declaration_splitter_keeps_types_and_drops_inline_bodies(self):
         source = """
