@@ -218,7 +218,7 @@ int SelenePlatformVFSInitialize(void)
         PHYSFS_deinit();
         return 0;
     }
-    s_storage_paths[3][0] = '\\0';
+    s_storage_paths[3][0] = '\0';
     for(int i=0;i<3;i++){
         if(!svfs_make_dirs_physical(s_storage_paths[i]) ||
            !PHYSFS_mount(s_storage_paths[i],s_storage_names[i],1)){
@@ -232,10 +232,10 @@ int SelenePlatformVFSInitialize(void)
     char executable[SVFS_PATH_MAX];
     ssize_t executable_len = readlink("/proc/self/exe", executable, sizeof(executable)-1);
     if (executable_len > 0) {
-        executable[executable_len] = '\\0';
+        executable[executable_len] = '\0';
         char *slash = strrchr(executable, '/');
         if (slash) {
-            *slash = '\\0';
+            *slash = '\0';
             int asset_len = snprintf(s_storage_paths[3],sizeof(s_storage_paths[3]),"%s/assets",executable);
             if (asset_len >= 0 && asset_len < (int)sizeof(s_storage_paths[3]) &&
                 PHYSFS_mount(s_storage_paths[3],s_storage_names[3],1)) {
@@ -501,7 +501,7 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
     {
         if (previous_external[0])
             (void)PHYSFS_mount(previous_external, "external", 1);
-        fprintf(stderr, "[Selene] Unable to mount selected game folder: %s\\n", selected);
+        fprintf(stderr, "[Selene] Unable to mount selected game folder: %s\n", selected);
         s_folder_picker_cancelled = 0;
         return 0;
     }
@@ -517,7 +517,7 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
             snprintf(s_storage_paths[1], sizeof(s_storage_paths[1]), "%s", previous_external);
         }
         fprintf(stderr,
-                "[Selene] Selected directory does not contain main.lua: %s\\n",
+                "[Selene] Selected directory does not contain main.lua: %s\n",
                 selected);
         s_folder_picker_cancelled = 0;
         return 0;

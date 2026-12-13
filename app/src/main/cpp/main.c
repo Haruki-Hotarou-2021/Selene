@@ -4979,24 +4979,24 @@ static int SeleneShowLuaErrorScreen(
 #if defined(__linux__) && !defined(__ANDROID__)
 static void SeleneLinuxConfigureLaunchArgument(int argc, char **argv)
 {
-    if (argc < 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\\0') return;
+    if (argc < 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\0') return;
     char resolved[PATH_MAX];
     struct stat info;
     if (realpath(argv[1], resolved) == NULL || stat(resolved, &info) != 0) {
-        fprintf(stderr, "[Selene] Ignoring invalid game path: %s\\n", argv[1]);
+        fprintf(stderr, "[Selene] Ignoring invalid game path: %s\n", argv[1]);
         return;
     }
     char *root = resolved;
     if (S_ISREG(info.st_mode)) {
         char *slash = strrchr(resolved, '/');
         if (!slash) return;
-        *slash = '\\0';
+        *slash = '\0';
         root = resolved;
     } else if (!S_ISDIR(info.st_mode)) {
         return;
     }
     if (setenv("SELENE_GAME_ROOT", root, 1) != 0)
-        fprintf(stderr, "[Selene] Unable to configure game path.\\n");
+        fprintf(stderr, "[Selene] Unable to configure game path.\n");
 }
 #endif
 

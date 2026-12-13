@@ -85,7 +85,7 @@ static PickerBackend find_backend(char *executable, size_t executable_size)
 }
 
 static void launch_picker(PickerBackend backend, const char *executable,
-                          SeleneFilePickerMode mode)
+                          SeleneFilePickerMode mode, const char *suggested_name)
 {
     char *folder_zenity[] = {(char *)executable, "--file-selection", "--directory",
                              "--title=Select game folder", NULL};
@@ -169,7 +169,7 @@ int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
                                  const char *suggested_name)
 {
     (void)filter;
-    (void)suggested_name;
+    
 
     if (s_child > 0 || s_pipe >= 0) return 0;
 
@@ -205,7 +205,7 @@ int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
         if (dup2(fds[1], STDOUT_FILENO) < 0) _exit(127);
         close(fds[0]);
         close(fds[1]);
-        launch_picker(backend, executable, mode);
+        launch_picker(backend, executable, mode, suggested_name);
         _exit(127);
     }
 
