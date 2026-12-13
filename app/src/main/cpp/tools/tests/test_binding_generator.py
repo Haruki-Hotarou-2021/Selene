@@ -43,6 +43,9 @@ B2_API b2Vec2 b2World_GetPosition(void);
         )
         self.assertEqual(value, 16)
 
+    def test_enum_expression_evaluator_preserves_negative_values(self):
+        self.assertEqual(generator.evaluate_manifest_integer_expression("-1", {}), -1)
+
     def test_preprocessor_selects_single_abi_branch(self):
         source = """
 #ifndef HEADER_GUARD
