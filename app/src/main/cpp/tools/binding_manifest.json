@@ -47,7 +47,19 @@
       "export_macro": "B2_API",
       "output": "deps/api/box2d",
       "requires_abi_validation": true,
-      "umbrella_header": "box2d/box2d.h"
+      "umbrella_header": "box2d/box2d.h",
+      "preprocessor_defines": {
+        "__GNUC__": 1,
+        "__clang__": 1,
+        "NDEBUG": 1,
+        "BOX2D_VALIDATE": 1
+      },
+      "preprocessor_undefines": [
+        "__cplusplus",
+        "_MSC_VER",
+        "_WIN32",
+        "BOX2D_DOUBLE_PRECISION"
+      ]
     },
     {
       "id": "box3d",
@@ -59,7 +71,19 @@
       "export_macro": "B3_API",
       "output": "deps/api/box3d",
       "requires_abi_validation": true,
-      "umbrella_header": "box3d/box3d.h"
+      "umbrella_header": "box3d/box3d.h",
+      "preprocessor_defines": {
+        "__GNUC__": 1,
+        "__clang__": 1,
+        "NDEBUG": 1,
+        "BOX3D_VALIDATE": 1
+      },
+      "preprocessor_undefines": [
+        "__cplusplus",
+        "_MSC_VER",
+        "_WIN32",
+        "BOX3D_DOUBLE_PRECISION"
+      ]
     }
   ],
   "policy": {
