@@ -92,7 +92,10 @@
         "_MSC_VER",
         "_WIN32",
         "BOX3D_DOUBLE_PRECISION"
-      ]
+      ],
+      "excluded_functions": {
+        "b3World_DumpShapeBounds": "Declared in Box3D's public header but has no implementation/export in the pinned Box3D submodule; exposing it makes LuaJIT FFI fail at module load."
+      }
     }
   ],
   "policy": {
