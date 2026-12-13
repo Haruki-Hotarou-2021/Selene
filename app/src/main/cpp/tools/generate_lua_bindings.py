@@ -2841,6 +2841,8 @@ def build_ffi_base_types() -> list[str]:
         "typedef short int16_t;",
         "typedef int int32_t;",
         "typedef long long int64_t;",
+        "typedef size_t uintptr_t;",
+        "typedef ptrdiff_t intptr_t;",
 
         "",
 
@@ -2849,6 +2851,22 @@ def build_ffi_base_types() -> list[str]:
 
         "",
     ]
+
+
+def generate_ffi_types_module() -> None:
+    """Generate the shared FFI primitive typedef module, loaded exactly once."""
+    declarations = "\\n".join(build_ffi_base_types())
+    lua_source = (
+        "-- AUTO-GENERATED FILE. Do not edit manually.\\n"
+        "local ffi = require(\\"ffi\\")\\n"
+        "ffi.cdef[[\\n" + declarations + "\\n]]\\n"
+        "return true\\n"
+    )
+    write_text(API_DIR / "ffi_types.lua", lua_source)
+    write_text(
+        API_DIR / "ffi_types_ffi_validate.c",
+        "#include <stdbool.h>\\n#include <stddef.h>\\n" + declarations + "\\n",
+    )
 
 
 def validate_ffi_declarations(declarations: str, module_name: str) -> None:
@@ -3068,7 +3086,6 @@ def build_ffi_declarations(
 
     lines = []
 
-    lines.extend(build_ffi_base_types())
     lines.extend(build_raylib_types())
 
     # --------------------------------------------------------
