@@ -6409,9 +6409,7 @@ def render_manifest_library_binding(
     abi_types = []
     seen_abi_types = set()
     for declaration in ast.types:
-        if "{" not in declaration.declaration:
-            continue
-        if declaration.name in seen_abi_types:
+        if "{" not in declaration.declaration or declaration.name in seen_abi_types:
             continue
         seen_abi_types.add(declaration.name)
         c_type = (
@@ -6419,17 +6417,27 @@ def render_manifest_library_binding(
             if declaration.declaration.lstrip().startswith("typedef ")
             else f"{declaration.kind} {declaration.name}"
         )
-        abi_types.append((declaration, c_type))
+        abi_types.append((declaration.name, c_type, declaration.fields))
+    for declaration in ast.enums:
+        if not declaration.name or "{" not in declaration.declaration or declaration.name in seen_abi_types:
+            continue
+        seen_abi_types.add(declaration.name)
+        c_type = (
+            declaration.name
+            if declaration.declaration.lstrip().startswith("typedef ")
+            else f"enum {declaration.name}"
+        )
+        abi_types.append((declaration.name, c_type, ()))
     if not abi_types:
-        fail(f"Library '{library_id}' has no complete aggregate types for ABI validation.")
+        fail(f"Library '{library_id}' has no complete aggregate or enum types for ABI validation.")
 
     probe_records = []
-    for declaration, c_type in abi_types:
+    for type_name, c_type, fields in abi_types:
         probe_records.append(
-            f'    {{ "{declaration.name}", NULL, sizeof({c_type}), '
+            f'    {{ "{type_name}", NULL, sizeof({c_type}), '
             f'SELENE_ABI_ALIGNOF({c_type}), 0 }},'
         )
-        for field in declaration.fields:
+        for field in fields:
             field_name = field.name
             field_text = field.declaration
             if (
@@ -6441,7 +6449,7 @@ def render_manifest_library_binding(
             ):
                 continue
             probe_records.append(
-                f'    {{ "{declaration.name}", "{field_name}", 0, 0, '
+                f'    {{ "{type_name}", "{field_name}", 0, 0, '
                 f'offsetof({c_type}, {field_name}) }},'
             )
 
