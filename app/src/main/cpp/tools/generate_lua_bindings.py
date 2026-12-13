@@ -6783,6 +6783,8 @@ def render_manifest_library_binding(
         "function_count": len(function_names),
         "function_names": sorted(function_names),
         "type_count": len(rendered_types),
+        "abi_type_count": len(abi_types),
+        "abi_field_count": len(probe_records) - len(abi_types),
         "header_count": len(headers),
         "binding": str(module_path.relative_to(CPP_DIR)).replace("\\", "/"),
         "abi_validation": "target-size-alignof-and-parsed-field-offset-probes",
