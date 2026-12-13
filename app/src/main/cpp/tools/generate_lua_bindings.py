@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 
 from selene_c_parser import parse_exported_functions
 
@@ -18,7 +19,7 @@ from selene_c_parser import parse_exported_functions
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "2.1.0"
+GENERATOR_VERSION = "2.2.0"
 
 
 # ============================================================
@@ -6750,6 +6751,18 @@ def generate_selene_header(
 # Main
 # ============================================================
 
+def run_parser_tests() -> None:
+    """Run parser regression tests as part of every binding/build invocation."""
+    suite = unittest.defaultTestLoader.discover(
+        str(TOOLS_DIR / "tests"),
+        pattern="test_*.py",
+        top_level_dir=str(TOOLS_DIR),
+    )
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if not result.wasSuccessful():
+        fail("Selene generic C parser regression tests failed.")
+
+
 def main() -> None:
 
     print(
@@ -6769,6 +6782,9 @@ def main() -> None:
     )
 
     print()
+
+    # Parser regression suite must pass before generating any bindings.
+    run_parser_tests()
 
     # ========================================================
     # Validate source files
