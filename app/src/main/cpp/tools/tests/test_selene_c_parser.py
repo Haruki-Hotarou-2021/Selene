@@ -6,6 +6,21 @@ class ParserTests(unittest.TestCase):
         source = "#define API __declspec(dllexport)\nAPI void Actual(void);"
         self.assertEqual([item.name for item in parse_exported_functions(source, "API")], ["Actual"])
 
+    def test_preprocessor_directives_do_not_create_false_api_functions(self):
+        source = """
+        #ifndef RLAPI
+        #define RLAPI
+        #endif
+        #ifndef DEG2RAD
+        #define DEG2RAD (PI/180.0f)
+        #endif
+        RLAPI void Actual(void);
+        """
+        self.assertEqual(
+            [item.name for item in parse_exported_functions(source, "RLAPI")],
+            ["Actual"],
+        )
+
     def test_multiline_and_nested_function_pointer(self):
         source = """
         API int First(
