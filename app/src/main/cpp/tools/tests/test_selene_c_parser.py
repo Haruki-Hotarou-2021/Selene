@@ -2,6 +2,10 @@ import unittest
 from selene_c_parser import parse_exported_functions, parse_header
 
 class ParserTests(unittest.TestCase):
+    def test_unsupported_exported_declarations_fail_loudly(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported exported declaration"):
+            parse_exported_functions("API extern int PublicVariable;", "API")
+
     def test_export_macro_definition_is_not_a_function(self):
         source = "#define API __declspec(dllexport)\nAPI void Actual(void);"
         self.assertEqual([item.name for item in parse_exported_functions(source, "API")], ["Actual"])
