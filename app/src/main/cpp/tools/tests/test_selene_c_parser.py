@@ -63,6 +63,28 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(ast.callbacks[0].name, "DoneCallback")
         self.assertEqual(ast.typedefs[0].name, "Handle")
 
+    def test_ast_extracts_standalone_struct_union_and_enum(self):
+        source = """
+        struct NativeHandle { void *value; int kind; };
+        union NativeValue { int integer; float real; };
+        enum NativeMode { NATIVE_OFF = 0, NATIVE_ON = 1 };
+        API void UseNative(struct NativeHandle *handle);
+        """
+        ast = parse_header(source, "API")
+        self.assertEqual(
+            [(item.name, item.kind) for item in ast.types],
+            [("NativeHandle", "struct"), ("NativeValue", "union")],
+        )
+        self.assertEqual(
+            [field.name for field in ast.types[0].fields],
+            ["value", "kind"],
+        )
+        self.assertEqual(ast.enums[0].name, "NativeMode")
+        self.assertEqual(
+            [item.name for item in ast.enums[0].enumerators],
+            ["NATIVE_OFF", "NATIVE_ON"],
+        )
+
     def test_comments_are_ignored_and_inline_functions_are_included(self):
         source = """
         // API void Fake(void);
