@@ -281,6 +281,9 @@ add_subdirectory(
     ${CMAKE_SOURCE_DIR}/deps/raylib
 )
 
+# Keep both physics libraries static; their symbols are force-linked into
+# the Android shared runtime for LuaJIT FFI lookup.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 # Box2D and Box3D public C APIs are exposed to LuaJIT through FFI.
 set(BOX2D_SAMPLES OFF CACHE BOOL "" FORCE)
 set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
