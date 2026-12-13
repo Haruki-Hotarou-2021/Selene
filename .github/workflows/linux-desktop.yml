@@ -81,9 +81,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libfuse2
       - name: Prepare AppDir
         run: |
-          mkdir -p AppDir/usr/bin AppDir/usr/share/selene AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
           install -m 0755 package/selene AppDir/usr/bin/selene
-          cp -a package/assets AppDir/usr/share/selene/assets
           install -m 0644 package/Selene.desktop AppDir/usr/share/applications/Selene.desktop
           install -m 0644 package/share/icons/hicolor/scalable/apps/Selene.svg AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg
           cat > AppDir/AppRun <<'EOF'
@@ -103,11 +102,10 @@ jobs:
           Categories=Game;Development;
           EOF
           cp AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg AppDir/Selene.svg
-      - name: Download AppImage tooling
+      - name: Download linuxdeploy
         run: |
           curl -L --fail -o linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          curl -L --fail -o appimagetool https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x linuxdeploy appimagetool
+          chmod +x linuxdeploy
       - name: Bundle runtime libraries and create AppImage
         env:
           ARCH: x86_64
