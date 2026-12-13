@@ -79,6 +79,16 @@ def tokenize(source: str) -> list[Token]:
             tokens.append(Token(source[start:i], start_line))
             line_has_code = True
             continue
+        # Keep C numeric preprocessing tokens intact (array bounds, enum
+        # values, integer suffixes, floating exponents, etc.).
+        if c.isdigit() or (c == "." and i + 1 < n and source[i + 1].isdigit()):
+            j = i + 1
+            while j < n and (source[j].isalnum() or source[j] in "._"):
+                j += 1
+            tokens.append(Token(source[i:j], line))
+            line_has_code = True
+            i = j
+            continue
         if c.isalpha() or c == "_":
             j = i + 1
             while j < n and (source[j].isalnum() or source[j] == "_"):
