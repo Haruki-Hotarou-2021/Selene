@@ -21,7 +21,7 @@ from selene_c_parser import parse_exported_functions, parse_header
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "2.4.1"
+GENERATOR_VERSION = "2.5.0"
 
 
 # ============================================================
@@ -7558,7 +7558,7 @@ def main() -> None:
     print("Manifest C API inventory:")
     generate_manifest_ast_inventory()
     validate_generated_library_modules()
-    # Regenerate the embedded registry after Box2D/Box3D modules exist.
+    # Embed Raylib, shared FFI types, Box2D, and Box3D modules.
     generate_raylib_multi_header(raylib_version)
 
     print()
