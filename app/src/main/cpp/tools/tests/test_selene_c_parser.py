@@ -1,5 +1,5 @@
 import unittest
-from selene_c_parser import parse_exported_functions, parse_header
+from selene_c_parser import parse_exported_functions, parse_header, parse_declarator
 
 class ParserTests(unittest.TestCase):
     def test_unsupported_exported_declarations_fail_loudly(self):
@@ -169,6 +169,30 @@ class ParserTests(unittest.TestCase):
         API void Next(void);
         """
         self.assertEqual([x.name for x in parse_exported_functions(source, "API")], ["Real", "Next"])
+
+
+    def test_declarator_precedence_function_returning_pointer(self):
+        parsed = parse_declarator("*factory(int count)")
+        self.assertEqual(parsed.name, "factory")
+        self.assertEqual([item.kind for item in parsed.derived], ["function", "pointer"])
+        self.assertEqual(parsed.derived[0].parameters, ("int count",))
+
+    def test_declarator_precedence_pointer_to_function(self):
+        parsed = parse_declarator("(*callback)(int code, void *data)")
+        self.assertEqual(parsed.name, "callback")
+        self.assertEqual([item.kind for item in parsed.derived], ["pointer", "function"])
+        self.assertEqual(parsed.derived[1].parameters, ("int code", "void * data"))
+
+    def test_declarator_arrays_and_qualified_pointers(self):
+        parsed = parse_declarator("* const values[16]")
+        self.assertEqual(parsed.name, "values")
+        self.assertEqual([item.kind for item in parsed.derived], ["array", "pointer"])
+        self.assertEqual(parsed.derived[0].extent, "16")
+        self.assertEqual(parsed.derived[1].qualifiers, ("const",))
+
+    def test_declarator_rejects_unconsumed_syntax(self):
+        with self.assertRaisesRegex(ValueError, "trailing tokens"):
+            parse_declarator("value unexpected")
 
 if __name__ == "__main__":
     unittest.main()
