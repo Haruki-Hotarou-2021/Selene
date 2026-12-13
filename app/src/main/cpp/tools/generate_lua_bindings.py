@@ -6925,7 +6925,24 @@ def render_manifest_library_binding(
     ]
 
     function_names: list[str] = []
+    excluded_functions = library.get("excluded_functions", {})
+    if not isinstance(excluded_functions, dict):
+        fail(f"Library '{library_id}' excluded_functions must be an object mapping names to reasons.")
+    declared_function_names = {function.name for function in ast.functions}
+    unknown_exclusions = sorted(set(excluded_functions) - declared_function_names)
+    if unknown_exclusions:
+        fail(
+            f"Library '{library_id}' excludes functions not declared by its public headers: "
+            + ", ".join(unknown_exclusions)
+        )
+    for name, reason in excluded_functions.items():
+        if not isinstance(reason, str) or not reason.strip():
+            fail(f"Library '{library_id}' exclusion for {name} must include a non-empty reason.")
+        print(f"  Explicitly excluding unavailable public symbol {name}: {reason}")
+
     for function in ast.functions:
+        if function.name in excluded_functions:
+            continue
         parameters = [
             parameter.declaration.strip()
             for parameter in function.parameters
