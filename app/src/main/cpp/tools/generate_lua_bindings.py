@@ -6107,18 +6107,26 @@ def validate_generated_library_modules() -> None:
         source = read_text(module_path)
         names_path = module_path.with_suffix(".functions.json")
         constants_path = module_path.with_suffix(".constants.json")
+        enum_constants_path = module_path.with_suffix(".enum_constants.json")
         abi_source_path = API_DIR / library_id / f"{library_id}_abi.c"
         ffi_validation_path = API_DIR / library_id / f"{library_id}_ffi_validate.c"
         if not names_path.is_file():
             fail(f"{library_id} function inventory was not written: {names_path}")
         if not constants_path.is_file():
             fail(f"{library_id} constant inventory was not written: {constants_path}")
+        if not enum_constants_path.is_file():
+            fail(f"{library_id} enum constant inventory was not written: {enum_constants_path}")
         if not abi_source_path.is_file():
             fail(f"{library_id} target ABI probe was not generated: {abi_source_path}")
         if not ffi_validation_path.is_file():
             fail(f"{library_id} FFI syntax validation source was not generated: {ffi_validation_path}")
         function_names = json.loads(read_text(names_path))
         constant_names = json.loads(read_text(constants_path))
+        enum_constants = json.loads(read_text(enum_constants_path))
+        for enum_name, enum_value in enum_constants.items():
+            expected = f"M[{lua_string(enum_name)}] = {enum_value}"
+            if expected not in source:
+                fail(f"{library_id} binding omits enum constant {enum_name}.")
         for constant_name in constant_names:
             if f'records[{constant_names.index(constant_name)}].name = "{constant_name}"' not in read_text(abi_source_path):
                 fail(f"{library_id} constant probe omits {constant_name}.")
@@ -7021,6 +7029,10 @@ def render_manifest_library_binding(
         module_path.with_suffix(".constants.json"),
         json.dumps(constant_names, indent=2) + "\n",
     )
+    write_text(
+        module_path.with_suffix(".enum_constants.json"),
+        json.dumps(enum_constants, indent=2, sort_keys=True) + "\n",
+    )
 
     ast_path = inventory_root / library_id / "umbrella.ast.json"
     ast_path.parent.mkdir(parents=True, exist_ok=True)
@@ -7033,6 +7045,7 @@ def render_manifest_library_binding(
         "abi_type_count": len(abi_types),
         "abi_field_count": len(probe_records) - len(abi_types),
         "constant_count": len(constant_names),
+        "enum_constant_count": len(enum_constants),
         "header_count": len(headers),
         "binding": str(module_path.relative_to(CPP_DIR)).replace("\\", "/"),
         "abi_validation": "target-size-alignof-and-parsed-field-offset-probes",
@@ -7135,7 +7148,8 @@ def generate_manifest_ast_inventory() -> None:
             f"  {library['id']}: {len(headers)} headers, "
             f"{library_report['function_count']} functions, "
             f"{library_report['type_count']} types, "
-            f"{library_report['constant_count']} constants, "
+            f"{library_report['constant_count']} macros, "
+            f"{library_report['enum_constant_count']} enum constants, "
             f"ABI {library_report['abi_type_count']} types/"
             f"{library_report['abi_field_count']} fields -> "
             f"{library_report['binding']}"
