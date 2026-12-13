@@ -20,6 +20,7 @@ class Function:
     parameters: tuple[Parameter, ...]
     declaration: str
     line: int
+    calling_convention: str | None = None
 
 @dataclass(frozen=True)
 class TypeDeclaration:
@@ -222,11 +223,27 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
         params=tuple(_parameter(p) for p in _split_top_level(params_tokens))
         if len(params)==1 and params[0].declaration=="void": params=()
         return_tokens = _without_compiler_attributes(tokens[start+1:name_index])
-        return_type=" ".join(t.value for t in return_tokens)
+        calling_conventions = {
+            "__cdecl": "cdecl", "_cdecl": "cdecl",
+            "__stdcall": "stdcall", "_stdcall": "stdcall",
+            "WINAPI": "stdcall", "APIENTRY": "stdcall",
+            "CALLBACK": "stdcall", "PASCAL": "stdcall",
+            "__fastcall": "fastcall", "_fastcall": "fastcall",
+            "__vectorcall": "vectorcall", "__thiscall": "thiscall",
+        }
+        convention = None
+        filtered_return_tokens = []
+        for token in return_tokens:
+            mapped = calling_conventions.get(token.value)
+            if mapped is not None:
+                convention = mapped
+            else:
+                filtered_return_tokens.append(token)
+        return_type = " ".join(t.value for t in filtered_return_tokens)
         if not return_type:
             raise ValueError(f"Missing return type for {name} at line {line}")
         if name not in seen:
-            found.append(Function(name,return_type,params," ".join(t.value for t in declaration_tokens),line))
+            found.append(Function(name,return_type,params," ".join(t.value for t in declaration_tokens),line,convention))
             seen.add(name)
         i=k+1
     return found
