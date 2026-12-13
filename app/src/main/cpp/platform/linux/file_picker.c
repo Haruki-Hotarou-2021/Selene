@@ -62,6 +62,27 @@ static int find_executable(const char *name, char *out, size_t out_size)
     return 0;
 }
 
+static int python_has_tkinter(const char *python)
+{
+    pid_t child = fork();
+    if (child < 0) return 0;
+    if (child == 0)
+    {
+        execl(python, python, "-c", "import tkinter", (char *)NULL);
+        _exit(127);
+    }
+
+    int status = 0;
+    pid_t result;
+    do
+    {
+        result = waitpid(child, &status, 0);
+    }
+    while (result < 0 && errno == EINTR);
+
+    return result == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 static PickerBackend find_backend(char *executable, size_t executable_size)
 {
     static const struct {
@@ -77,8 +98,17 @@ static PickerBackend find_backend(char *executable, size_t executable_size)
 
     for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i)
     {
-        if (find_executable(candidates[i].name, executable, executable_size))
-            return candidates[i].backend;
+        if (!find_executable(candidates[i].name, executable, executable_size))
+            continue;
+
+        /* Many Linux distributions ship Python without the optional Tk
+         * module. Do not select that backend unless its GUI toolkit loads;
+         * otherwise the picker silently exits without ever opening. */
+        if (candidates[i].backend == PICKER_TKINTER &&
+            !python_has_tkinter(executable))
+            continue;
+
+        return candidates[i].backend;
     }
 
     return PICKER_NONE;
