@@ -110,7 +110,7 @@ def _parameter(tokens):
     if candidates:
         candidate_index, candidate = candidates[-1]
         previous = values[candidate_index - 1] if candidate_index else ""
-        builtin_type_present = any(value in keywords for _, value in identifiers)
+        builtin_type_present = any(\n            value in {"void", "char", "short", "int", "long", "float", "double", "_Bool"}\n            for _, value in identifiers\n        )
         # A name immediately following a pointer star is unambiguous
         # (e.g. void *data or struct Handle *handle).
         if previous == "*":
