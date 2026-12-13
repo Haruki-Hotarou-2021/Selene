@@ -6274,7 +6274,7 @@ def split_manifest_declarations(source: str) -> list[str]:
 
 
 def evaluate_manifest_integer_expression(expression: str, symbols: dict[str, int]) -> int:
-    """Safely evaluate the integer-expression subset used by C enums."""
+    """Safely evaluate integer and boolean expressions used by C headers."""
     expression = expression.strip()
     for name, value in sorted(symbols.items(), key=lambda item: -len(item[0])):
         expression = re.sub(rf"\b{re.escape(name)}\b", str(value), expression)
@@ -6289,16 +6289,192 @@ def evaluate_manifest_integer_expression(expression: str, symbols: dict[str, int
         py_ast.BitOr: lambda a, b: a | b, py_ast.BitAnd: lambda a, b: a & b,
         py_ast.BitXor: lambda a, b: a ^ b,
     }
-    unary = {py_ast.UAdd: lambda a: a, py_ast.USub: lambda a: -a, py_ast.Invert: lambda a: ~a}
+    unary = {
+        py_ast.UAdd: lambda value: value,
+        py_ast.USub: lambda value: -value,
+        py_ast.Invert: lambda value: ~value,
+        py_ast.Not: lambda value: not value,
+    }
+    comparisons = {
+        py_ast.Eq: lambda a, b: a == b,
+        py_ast.NotEq: lambda a, b: a != b,
+        py_ast.Lt: lambda a, b: a < b,
+        py_ast.LtE: lambda a, b: a <= b,
+        py_ast.Gt: lambda a, b: a > b,
+        py_ast.GtE: lambda a, b: a >= b,
+    }
+
     def visit(node):
-        if isinstance(node, py_ast.Expression): return visit(node.body)
-        if isinstance(node, py_ast.Constant) and isinstance(node.value, int): return node.value
+        if isinstance(node, py_ast.Expression):
+            return visit(node.body)
+        if isinstance(node, py_ast.Constant) and isinstance(node.value, (int, bool)):
+            return node.value
         if isinstance(node, py_ast.BinOp) and type(node.op) in binary:
             return binary[type(node.op)](visit(node.left), visit(node.right))
         if isinstance(node, py_ast.UnaryOp) and type(node.op) in unary:
             return unary[type(node.op)](visit(node.operand))
-        raise ValueError("unsupported C enum expression: " + expression)
-    return int(visit(tree))
+        if isinstance(node, py_ast.BoolOp):
+            values = [visit(value) for value in node.values]
+            if isinstance(node.op, py_ast.And):
+                return all(values)
+            if isinstance(node.op, py_ast.Or):
+                return any(values)
+        if isinstance(node, py_ast.Compare):
+            left = visit(node.left)
+            for operator, comparator in zip(node.ops, node.comparators):
+                if type(operator) not in comparisons:
+                    raise ValueError("unsupported comparison in C expression")
+                right = visit(comparator)
+                if not comparisons[type(operator)](left, right):
+                    return False
+                left = right
+            return True
+        raise ValueError("unsupported C integer expression: " + expression)
+
+    return int(bool(visit(tree))) if isinstance(tree.body, (py_ast.BoolOp, py_ast.Compare, py_ast.UnaryOp)) else int(visit(tree))
+
+
+def strip_doxygen_internal_sections(source: str) -> str:
+    """Remove declarations explicitly hidden inside Doxygen @cond blocks."""
+    output = []
+    hidden = False
+    for line in source.splitlines(keepends=True):
+        if re.match(r"^\s*//!\s*@cond\b", line):
+            hidden = True
+            continue
+        if hidden and re.match(r"^\s*//!\s*@endcond\b", line):
+            hidden = False
+            continue
+        if not hidden:
+            output.append(line)
+    if hidden:
+        fail("Unterminated Doxygen @cond section in public C header.")
+    return "".join(output)
+
+
+def preprocess_manifest_conditionals(source: str, library: dict) -> str:
+    """Resolve the supported public-header preprocessor conditions fail-closed."""
+    definitions = dict(library.get("preprocessor_defines", {}))
+    for name in library.get("preprocessor_undefines", []):
+        definitions.pop(name, None)
+
+    lines = source.splitlines(keepends=True)
+    output = []
+    stack = []
+    index = 0
+
+    def condition_value(expression: str) -> bool:
+        expression = re.sub(
+            r"\bdefined\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)",
+            lambda match: "1" if match.group(1) in definitions else "0",
+            expression,
+        )
+        expression = re.sub(
+            r"\bdefined\s+([A-Za-z_][A-Za-z0-9_]*)",
+            lambda match: "1" if match.group(1) in definitions else "0",
+            expression,
+        )
+        expression = expression.replace("&&", " and ").replace("||", " or ")
+        expression = re.sub(r"!(?!=)", " not ", expression)
+        expression = re.sub(r"\b[A-Za-z_][A-Za-z0-9_]*\b", lambda match: match.group(0) if match.group(0) in ("and", "or", "not") else str(definitions.get(match.group(0), 0)), expression)
+        try:
+            return bool(evaluate_manifest_integer_expression(expression, {}))
+        except (ValueError, SyntaxError, ZeroDivisionError) as exc:
+            fail(f"Unsupported preprocessor condition in {library['id']}: {expression} ({exc})")
+
+    while index < len(lines):
+        logical = lines[index]
+        physical_count = 1
+        while logical.rstrip("\r\n").endswith("\\") and index + 1 < len(lines):
+            logical = logical.rstrip("\r\n")[:-1] + " " + lines[index + 1]
+            index += 1
+            physical_count += 1
+
+        directive = re.match(r"^\s*#\s*([A-Za-z_]+)\b(.*)$", logical, re.S)
+        active = all(frame["active"] for frame in stack)
+        if directive:
+            command = directive.group(1)
+            argument = directive.group(2).strip()
+            blank = "\n" * physical_count
+
+            if command in ("if", "ifdef", "ifndef"):
+                parent_active = active
+                if not parent_active:
+                    result = False
+                elif command == "ifdef":
+                    result = argument.split()[0] in definitions
+                elif command == "ifndef":
+                    result = argument.split()[0] not in definitions
+                else:
+                    result = condition_value(argument)
+                stack.append({
+                    "parent": parent_active,
+                    "active": parent_active and result,
+                    "taken": parent_active and result,
+                    "else": False,
+                })
+                output.append(blank)
+            elif command == "elif":
+                if not stack or stack[-1]["else"]:
+                    fail(f"Unmatched #elif in {library['id']} header.")
+                frame = stack[-1]
+                result = condition_value(argument) if frame["parent"] and not frame["taken"] else False
+                frame["active"] = frame["parent"] and not frame["taken"] and result
+                frame["taken"] = frame["taken"] or frame["active"]
+                output.append(blank)
+            elif command == "else":
+                if not stack or stack[-1]["else"]:
+                    fail(f"Unmatched #else in {library['id']} header.")
+                frame = stack[-1]
+                frame["else"] = True
+                frame["active"] = frame["parent"] and not frame["taken"]
+                frame["taken"] = True
+                output.append(blank)
+            elif command == "endif":
+                if not stack:
+                    fail(f"Unmatched #endif in {library['id']} header.")
+                stack.pop()
+                output.append(blank)
+            elif command == "define" and active:
+                match = re.match(r"([A-Za-z_][A-Za-z0-9_]*)(.*)$", argument, re.S)
+                if match:
+                    name, tail = match.groups()
+                    if tail.startswith("("):
+                        definitions[name] = 1
+                    else:
+                        value = tail.split("//", 1)[0].split("/*", 1)[0].strip()
+                        if not value:
+                            definitions[name] = 1
+                        else:
+                            try:
+                                definitions[name] = evaluate_manifest_integer_expression(value, definitions)
+                            except (ValueError, SyntaxError, ZeroDivisionError):
+                                definitions[name] = 1
+                output.append(logical)
+            elif command == "undef" and active:
+                definitions.pop(argument.split()[0], None)
+                output.append(blank)
+            elif active:
+                output.append(logical)
+            else:
+                output.append(blank)
+        elif active:
+            output.append(logical)
+        else:
+            output.append("\n" * physical_count)
+        index += 1
+
+    if stack:
+        fail(f"Unterminated preprocessor conditional in {library['id']} headers.")
+    return "".join(output)
+
+
+def prepare_manifest_header(source: str, library: dict) -> str:
+    return strip_doxygen_internal_sections(
+        preprocess_manifest_conditionals(source, library)
+    )
+
+
 
 def render_manifest_library_binding(
     library: dict,
