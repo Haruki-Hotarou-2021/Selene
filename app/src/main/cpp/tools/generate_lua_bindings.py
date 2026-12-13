@@ -6291,6 +6291,82 @@ def render_manifest_library_binding(
         if normalized not in rendered_types:
             rendered_types.append(normalized)
 
+    # Generate target-compiled sizeof/alignof/offsetof probes. These are
+    # compiled into the host executable and checked by LuaJIT when the module
+    # loads, so the binding is validated against the actual target ABI.
+    abi_types = []
+    seen_abi_types = set()
+    for declaration in ast.types:
+        if "{" not in declaration.declaration:
+            continue
+        if declaration.name in seen_abi_types:
+            continue
+        seen_abi_types.add(declaration.name)
+        c_type = (
+            declaration.name
+            if declaration.declaration.lstrip().startswith("typedef ")
+            else f"{declaration.kind} {declaration.name}"
+        )
+        abi_types.append((declaration, c_type))
+    if not abi_types:
+        fail(f"Library '{library_id}' has no complete aggregate types for ABI validation.")
+
+    probe_records = []
+    for declaration, c_type in abi_types:
+        probe_records.append(
+            f'    {{ "{declaration.name}", NULL, sizeof({c_type}), '
+            f'SELENE_ABI_ALIGNOF({c_type}), 0 }},'
+        )
+        for field in declaration.fields:
+            field_name = field.name
+            field_text = field.declaration
+            if (
+                not field_name
+                or "," in field_text
+                or ":" in field_text
+                or "{" in field_text
+                or "}" in field_text
+            ):
+                continue
+            probe_records.append(
+                f'    {{ "{declaration.name}", "{field_name}", 0, 0, '
+                f'offsetof({c_type}, {field_name}) }},'
+            )
+
+    abi_c_path = API_DIR / library_id / f"{library_id}_abi.c"
+    abi_function = f"Selene{library_id.title()}GetAbiRecords"
+    abi_c_source = [
+        "/* AUTO-GENERATED ABI probe. Do not edit. */",
+        "#include <stddef.h>",
+        f"#include <{library_id}/{library_id}.h>",
+        "",
+        "#if defined(_MSC_VER)",
+        "#define SELENE_ABI_ALIGNOF(T) __alignof(T)",
+        "#else",
+        "#define SELENE_ABI_ALIGNOF(T) offsetof(struct { char c; T value; }, value)",
+        "#endif",
+        "",
+        "typedef struct SeleneFFIAbiRecord {",
+        "    const char *type_name;",
+        "    const char *field_name;",
+        "    size_t size;",
+        "    size_t alignment;",
+        "    size_t offset;",
+        "} SeleneFFIAbiRecord;",
+        "",
+        "static const SeleneFFIAbiRecord selene_ffi_abi_records[] = {",
+        *probe_records,
+        "};",
+        "",
+        f"const SeleneFFIAbiRecord *{abi_function}(size_t *count)",
+        "{",
+        "    if (count != NULL) *count = sizeof(selene_ffi_abi_records) / sizeof(selene_ffi_abi_records[0]);",
+        "    return selene_ffi_abi_records;",
+        "}",
+        "",
+    ]
+    write_text(abi_c_path, "\n".join(abi_c_source))
+
     cdef_lines = [
         "typedef unsigned char uint8_t;",
         "typedef unsigned short uint16_t;",
@@ -6300,6 +6376,8 @@ def render_manifest_library_binding(
         "typedef short int16_t;",
         "typedef int int32_t;",
         "typedef long long int64_t;",
+        "typedef struct SeleneFFIAbiRecord { const char *type_name; const char *field_name; size_t size; size_t alignment; size_t offset; } SeleneFFIAbiRecord;",
+        f"const SeleneFFIAbiRecord *{abi_function}(size_t *count);",
         "",
         *rendered_types,
         "",
@@ -6350,6 +6428,21 @@ def render_manifest_library_binding(
         "",
         "local M = {}",
         "M.new = function(ctype, ...) return ffi.new(ctype, ...) end",
+        "do",
+        "    local count = ffi.new(""size_t[1]"")",
+        "    local records = ffi.C[${lua_string(abi_function)}](count)",
+        "    for i = 0, tonumber(count[0]) - 1 do",
+        "        local record = records[i]",
+        "        local type_name = ffi.string(record.type_name)",
+        "        if record.field_name == nil then",
+        "            assert(ffi.sizeof(type_name) == tonumber(record.size), ""ABI sizeof mismatch: "" .. type_name)",
+        "            assert(ffi.alignof(type_name) == tonumber(record.alignment), ""ABI alignof mismatch: "" .. type_name)",
+        "        else",
+        "            local field_name = ffi.string(record.field_name)",
+        "            assert(ffi.offsetof(type_name, field_name) == tonumber(record.offset), ""ABI offsetof mismatch: "" .. type_name .. ""."" .. field_name)",
+        "        end",
+        "    end",
+        "end",
     ]
     for name in function_names:
         lua_lines.append(f"M[{lua_string(name)}] = ffi.C[{lua_string(name)}]")
