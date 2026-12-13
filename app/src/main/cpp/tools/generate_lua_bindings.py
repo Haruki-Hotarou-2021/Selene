@@ -5664,7 +5664,16 @@ def generate_single_header_binding(
     # across modules. A successful parser exit is not proof of completeness.
     inventory_source = source
     if truncate_after and truncate_after in inventory_source:
-        inventory_source = inventory_source.split(truncate_after, 1)[0]
+        marker_index = inventory_source.find(truncate_after)
+        # Some headers place the implementation marker inside a large
+        # banner comment. Cutting at the marker text leaves an unterminated
+        # comment, so remove the complete enclosing comment instead.
+        comment_start = inventory_source.rfind("/*", 0, marker_index)
+        comment_end = inventory_source.find("*/", comment_start, marker_index) if comment_start >= 0 else -1
+        if comment_start >= 0 and comment_end < 0:
+            inventory_source = inventory_source[:comment_start]
+        else:
+            inventory_source = inventory_source[:marker_index]
     # Parse the complete public declaration surface into Selene's AST.
     # rlparser remains a temporary legacy lowering backend while AST-to-FFI
     # lowering is completed; the AST is independently persisted for auditing.
