@@ -6210,7 +6210,9 @@ def expand_manifest_header(header: Path, root: Path, seen: set[Path] | None = No
             fail(f"Unable to resolve quoted include {name!r} from {header}")
         return expand_manifest_header(included, root, seen)
 
-    return include_pattern.sub(replace_include, source)
+    expanded = include_pattern.sub(replace_include, source)
+    seen.remove(header)
+    return expanded
 
 
 def manifest_numeric_macros(source: str) -> dict[str, str]:
