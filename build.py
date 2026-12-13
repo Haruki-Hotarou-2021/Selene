@@ -167,6 +167,12 @@ def build_desktop(platform_name, arch, args):
         shutil.rmtree(dist_dir)
     dist_dir.mkdir(parents=True)
     shutil.copy2(executable, dist_dir / executable.name)
+    # Ship the same source artwork with Linux and Windows desktop packages.
+    branding = ROOT / "app/src/main/cpp/resources"
+    for icon_name in ("Selene.svg", "Selene.ico", "Selene.desktop"):
+        icon_source = branding / icon_name
+        if icon_source.is_file():
+            shutil.copy2(icon_source, dist_dir / icon_name)
     assets = ROOT / "app/src/main/assets"
     if assets.is_dir():
         shutil.copytree(assets, dist_dir / "assets", dirs_exist_ok=True)
