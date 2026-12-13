@@ -21,6 +21,13 @@ class ParserTests(unittest.TestCase):
             ["Actual"],
         )
 
+    def test_ast_preserves_forward_declared_opaque_types(self):
+        ast = parse_header("struct NativeWindow; union NativePayload;")
+        self.assertEqual(
+            [(item.name, item.kind, item.fields) for item in ast.types],
+            [("NativeWindow", "struct", ()), ("NativePayload", "union", ())],
+        )
+
     def test_compiler_attributes_are_not_mistaken_for_function_parameters(self):
         source = """
         API __attribute__((visibility("default"))) int Visible(int value);
