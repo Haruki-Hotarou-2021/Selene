@@ -5282,14 +5282,28 @@ def generate_core_lua_binding(parser: Path) -> None:
     if not any(item.get("name") == "SeleneEventCallback" for item in callbacks):
         fail("rlparser did not return the SeleneEventCallback type.")
 
+    core_constant_lines: list[str] = []
+    for enum in enums:
+        for value in enum.get("values", []):
+            value_name = value.get("name")
+            if value_name and is_valid_lua_identifier(value_name):
+                core_constant_lines.append(
+                    f"M[{lua_string(value_name)}] = C[{lua_string(value_name)}]\\n"
+                )
+    for define in defines:
+        rendered = render_define(define, "M")
+        if rendered:
+            core_constant_lines.append(rendered + "\\n")
+
     lua = (
-        "-- AUTO-GENERATED FILE. Do not edit manually.\n"
-        "-- Parsed by rlparser from core.h and its quoted includes.\n"
-        'local ffi = require("ffi")\n'
-        'require("ffi_types")\n\n'
-        "ffi.cdef[[\n" + declarations.strip() + "\n]]\n\n"
-        "local C = ffi.C\n"
-        "local M = {}\n"
+        "-- AUTO-GENERATED FILE. Do not edit manually.\\n"
+        "-- Parsed by rlparser from core.h and its quoted includes.\\n"
+        'local ffi = require("ffi")\\n'
+        'require("ffi_types")\\n\\n'
+        "ffi.cdef[[\\n" + declarations.strip() + "\\n]]\\n\\n"
+        "local C = ffi.C\\n"
+        "local M = {}\\n"
+        + "".join(core_constant_lines)
         # Materialize exported functions so pairs() can merge them into the
         # global Selene namespace and its sel/rl aliases during init.lua.
         + "".join(
