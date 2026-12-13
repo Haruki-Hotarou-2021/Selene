@@ -7120,7 +7120,10 @@ def generate_manifest_ast_inventory() -> None:
         print(
             f"  {library['id']}: {len(headers)} headers, "
             f"{library_report['function_count']} functions, "
-            f"{library_report['type_count']} parsed types -> "
+            f"{library_report['type_count']} types, "
+            f"{library_report['constant_count']} constants, "
+            f"ABI {library_report['abi_type_count']} types/"
+            f"{library_report['abi_field_count']} fields -> "
             f"{library_report['binding']}"
         )
 
