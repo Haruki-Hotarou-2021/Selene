@@ -24,7 +24,7 @@
 #include <limits.h>
 #include <signal.h>
 #include <setjmp.h>
-#include <time.h>
+#include <time.h>\n#include <sys/stat.h>\n#if defined(__linux__)\n#include <unistd.h>\n#endif
 
 
 
@@ -4972,10 +4972,38 @@ static int SeleneShowLuaErrorScreen(
  * Main Entry Point Diagnóstico
  * ============================================================ */
 
+#if defined(__linux__)
+static void SeleneLinuxConfigureLaunchArgument(int argc, char **argv)
+{
+    if (argc < 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\\0') return;
+    char resolved[PATH_MAX];
+    struct stat info;
+    if (realpath(argv[1], resolved) == NULL || stat(resolved, &info) != 0) {
+        fprintf(stderr, "[Selene] Ignoring invalid game path: %s\\n", argv[1]);
+        return;
+    }
+    char *root = resolved;
+    if (S_ISREG(info.st_mode)) {
+        char *slash = strrchr(resolved, '/');
+        if (!slash) return;
+        *slash = '\\0';
+        root = resolved;
+    } else if (!S_ISDIR(info.st_mode)) {
+        return;
+    }
+    if (setenv("SELENE_GAME_ROOT", root, 1) != 0)
+        fprintf(stderr, "[Selene] Unable to configure game path.\\n");
+}
+#endif
+
 int main(int argc, char *argv[])
 {
+#if defined(__linux__)
+    SeleneLinuxConfigureLaunchArgument(argc, argv);
+#else
     (void)argc;
     (void)argv;
+#endif
 
     lua_State *L = NULL;
     char error_buffer[SELENE_ERROR_BUFFER];
