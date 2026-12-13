@@ -2854,18 +2854,18 @@ def build_ffi_base_types() -> list[str]:
 
 
 def generate_ffi_types_module() -> None:
-    """Generate the shared FFI primitive typedef module, loaded exactly once."""
-    declarations = "\\n".join(build_ffi_base_types())
+    """Generate the shared LuaJIT FFI primitive typedef module."""
+    declarations = "\n".join(build_ffi_base_types())
     lua_source = (
-        "-- AUTO-GENERATED FILE. Do not edit manually.\\n"
-        "local ffi = require(\\"ffi\\")\\n"
-        "ffi.cdef[[\\n" + declarations + "\\n]]\\n"
-        "return true\\n"
+        "-- AUTO-GENERATED FILE. Do not edit manually.\n"
+        "local ffi = require('ffi')\n"
+        "ffi.cdef[[\n" + declarations + "\n]]\n"
+        "return true\n"
     )
     write_text(API_DIR / "ffi_types.lua", lua_source)
     write_text(
         API_DIR / "ffi_types_ffi_validate.c",
-        "#include <stdbool.h>\\n#include <stddef.h>\\n" + declarations + "\\n",
+        "#include <stdbool.h>\n#include <stddef.h>\n" + declarations + "\n",
     )
 
 
