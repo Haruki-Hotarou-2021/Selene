@@ -134,7 +134,17 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
         list(FILTER SOURCES EXCLUDE REGEX "${CMAKE_SOURCE_DIR}/platform/(android|windows|web)/")
     endif()
 
-    add_executable(selene ${SOURCES})
+    if(WIN32)
+        # Embed the shared Selene brand icon in every Windows executable.
+        set(SELENE_ICON_FILE "${CMAKE_SOURCE_DIR}/resources/Selene.ico")
+        configure_file(
+            "${CMAKE_SOURCE_DIR}/resources/selene.rc.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/selene.rc"
+            @ONLY)
+        add_executable(selene ${SOURCES} "${CMAKE_CURRENT_BINARY_DIR}/selene.rc")
+    else()
+        add_executable(selene ${SOURCES})
+    endif()
     target_include_directories(selene PRIVATE
         "${CMAKE_SOURCE_DIR}/deps/raylib"
         "${CMAKE_SOURCE_DIR}/deps/raylib/src"
@@ -169,6 +179,12 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     endif()
 
     install(TARGETS selene RUNTIME DESTINATION .)
+    if(UNIX AND NOT APPLE)
+        install(FILES "${CMAKE_SOURCE_DIR}/resources/Selene.svg"
+            DESTINATION share/icons/hicolor/scalable/apps RENAME Selene.svg)
+        install(FILES "${CMAKE_SOURCE_DIR}/resources/Selene.desktop"
+            DESTINATION share/applications)
+    endif()
     return()
 endif()
 
