@@ -76,20 +76,52 @@ def _split_top_level(tokens, delimiter=","):
     return result
 
 def _parameter(tokens):
-    text=" ".join(t.value for t in tokens).strip()
-    if not text or text == "void": return Parameter(text, None)
-    # Function pointer declarator: (*callback), otherwise final identifier
-    name=None
-    for i,t in enumerate(tokens):
-        if t.value=="(" and i+3<len(tokens) and tokens[i+1].value=="*" and tokens[i+2].value not in ("const", "volatile") and tokens[i+3].value==")":
-            name=tokens[i+2].value
-            break
-    if name is None:
-        identifiers=[t.value for t in tokens if t.value and (t.value[0].isalpha() or t.value[0]=="_")]
-        keywords={"const","volatile","restrict","struct","union","enum","signed","unsigned","void","char","short","int","long","float","double","_Bool"}
-        candidates=[x for x in identifiers if x not in keywords]
-        if candidates: name=candidates[-1]
-    return Parameter(text,name)
+    text = " ".join(t.value for t in tokens).strip()
+    if not text or text == "void":
+        return Parameter(text, None)
+
+    values = [token.value for token in tokens]
+    keywords = {
+        "const", "volatile", "restrict", "struct", "union", "enum",
+        "signed", "unsigned", "void", "char", "short", "int", "long",
+        "float", "double", "_Bool", "_Atomic",
+    }
+
+    # Named function-pointer declarator: (*callback)(...).
+    for i in range(len(values) - 3):
+        if (values[i] == "(" and values[i + 1] == "*"
+                and values[i + 2] not in ("const", "volatile")
+                and values[i + 3] == ")"):
+            return Parameter(text, values[i + 2])
+
+    # Abstract function-pointer declarator: (*) (...). Do not mistake a
+    # nested callback parameter name for the outer parameter's name.
+    for i in range(len(values) - 2):
+        if values[i:i + 3] == ["(", "*", ")"]:
+            return Parameter(text, None)
+
+    identifiers = [
+        (i, value) for i, value in enumerate(values)
+        if value and (value[0].isalpha() or value[0] == "_")
+    ]
+    candidates = [(i, value) for i, value in identifiers if value not in keywords]
+    name = None
+
+    if candidates:
+        candidate_index, candidate = candidates[-1]
+        previous = values[candidate_index - 1] if candidate_index else ""
+        builtin_type_present = any(value in keywords for _, value in identifiers)
+        # A name immediately following a pointer star is unambiguous
+        # (e.g. void *data or struct Handle *handle).
+        if previous == "*":
+            name = candidate
+        # For ordinary declarators, require evidence of a type before the
+        # candidate. A lone user-defined identifier is an abstract type
+        # (Vector2), not a parameter name.
+        elif len(candidates) >= 2 or builtin_type_present:
+            name = candidate
+
+    return Parameter(text, name)
 
 def _without_compiler_attributes(tokens):
     """Remove compiler-only attributes from a declaration token sequence."""
