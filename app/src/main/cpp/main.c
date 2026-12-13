@@ -2249,6 +2249,49 @@ static int SeleneLuaVFSWasOpenFolderCancelled(lua_State *L)
     return 1;
 }
 
+/* Raylib filesystem compatibility: directory and metadata operations must
+ * observe the same mounted namespace as LoadFileData/LoadFileText. */
+static int SeleneLuaVFSFileExists(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    lua_pushboolean(L, SeleneVFSFileExists(path));
+    return 1;
+}
+
+static int SeleneLuaVFSDirectoryExists(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    lua_pushboolean(L, SeleneVFSIsDirectory(path));
+    return 1;
+}
+
+static int SeleneLuaVFSListDirectory(lua_State *L)
+{
+    const char *path = luaL_optstring(L, 1, ".");
+    const char *filter = lua_isnoneornil(L, 2) ? NULL : luaL_checkstring(L, 2);
+    int recursive = lua_toboolean(L, 3);
+    int count = 0;
+    char **files = SeleneVFSListDirectoryEx(path, filter, recursive, &count);
+
+    lua_createtable(L, count > 0 ? count : 0, 0);
+    for (int i = 0; i < count; ++i)
+    {
+        lua_pushstring(L, files[i] ? files[i] : "");
+        lua_rawseti(L, -2, i + 1);
+    }
+    SeleneVFSFreeDirectoryList(files, count);
+    return 1;
+}
+
+static int SeleneLuaVFSGetDirectoryFileCount(lua_State *L)
+{
+    const char *path = luaL_optstring(L, 1, ".");
+    const char *filter = lua_isnoneornil(L, 2) ? NULL : luaL_checkstring(L, 2);
+    int recursive = lua_toboolean(L, 3);
+    lua_pushinteger(L, SeleneVFSGetDirectoryFileCountEx(path, filter, recursive));
+    return 1;
+}
+
 static int SeleneLuaOpenVFSModule(lua_State *L)
 {
     lua_newtable(L);
@@ -2262,6 +2305,14 @@ static int SeleneLuaOpenVFSModule(lua_State *L)
     lua_setfield(L, -2, "IsOpenFolderPending");
     lua_pushcfunction(L, SeleneLuaVFSWasOpenFolderCancelled);
     lua_setfield(L, -2, "WasOpenFolderCancelled");
+    lua_pushcfunction(L, SeleneLuaVFSFileExists);
+    lua_setfield(L, -2, "FileExists");
+    lua_pushcfunction(L, SeleneLuaVFSDirectoryExists);
+    lua_setfield(L, -2, "DirectoryExists");
+    lua_pushcfunction(L, SeleneLuaVFSListDirectory);
+    lua_setfield(L, -2, "ListDirectory");
+    lua_pushcfunction(L, SeleneLuaVFSGetDirectoryFileCount);
+    lua_setfield(L, -2, "GetDirectoryFileCount");
     return 1;
 }
 
