@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "parser": {
+    "implementation": "raylib-rlparser",
+    "source": "tools/rlparser.c",
+    "must_remain_unmodified": true
+  },
+  "libraries": [
+    {
+      "id": "raylib",
+      "kind": "c",
+      "root": "deps/raylib/src",
+      "modules": [
+        {"id": "raylib", "header": "raylib.h", "export_macro": "RLAPI", "primary": true},
+        {"id": "raymath", "header": "raymath.h", "export_macro": "RMAPI"},
+        {"id": "rlgl", "header": "rlgl.h", "export_macro": "RLAPI", "truncate_after": "RLGL IMPLEMENTATION"},
+        {"id": "rcamera", "header": "rcamera.h", "export_macro": "RLAPI"}
+      ],
+      "output": "deps/api/raylib"
+    },
+    {
+      "id": "box2d",
+      "kind": "c",
+      "root": "deps/box2d/include",
+      "public_header_globs": ["box2d/*.h"],
+      "export_macro": "B2_API",
+      "output": "deps/api/box2d",
+      "requires_abi_validation": true
+    },
+    {
+      "id": "box3d",
+      "kind": "c",
+      "root": "deps/box3d/include",
+      "public_header_globs": ["box3d/*.h"],
+      "export_macro": "B3_API",
+      "output": "deps/api/box3d",
+      "requires_abi_validation": true
+    }
+  ],
+  "platforms": [
+    {"id": "android", "source_root": "platform/android", "public_header": "platform/platform.h"},
+    {"id": "linux", "source_root": "platform/linux", "public_header": "platform/platform.h"},
+    {"id": "windows", "source_root": "platform/windows", "public_header": "platform/platform.h"},
+    {"id": "web", "source_root": "platform/web", "public_header": "platform/platform.h"}
+  ],
+  "policy": {
+    "never_silently_skip_public_functions": true,
+    "fail_on_unparsed_public_declaration": true,
+    "fail_on_unsupported_abi_type": true,
+    "platforms_are_isolated": true,
+    "third_party_submodules_are_read_only": true
+  }
+}

@@ -16,7 +16,7 @@ import tempfile
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "1.6.2"
+GENERATOR_VERSION = "2.0.0"
 
 
 # ============================================================
@@ -532,20 +532,59 @@ def extract_rlapi_function_names(
 
 
 def extract_api_function_names(source: str, api_define: str) -> list[str]:
-    """Return every public function declared with the selected export macro."""
+    """Extract exported C functions from prototypes OR function definitions.
+
+    Raylib's raymath.h is intentionally header-only and declares RMAPI
+    functions with bodies, while most other APIs use prototypes ending in
+    semicolons. A declaration inventory must support both forms.
+    """
     source = strip_c_comments(source)
-    # Exported prototypes in these public headers are declaration-only. The
-    # parser's supported ABI is deliberately restricted to single-line
-    # prototypes; this inventory check ensures none silently disappear.
-    pattern = re.compile(
-        r"(?m)^[ \t]*" + re.escape(api_define) +
-        r"[ \t]+[^;{}\n]*?\b([A-Za-z_][A-Za-z0-9_]*)[ \t]*\([^;{}\n]*\)[ \t]*;"
+    marker = re.compile(
+        r"(?m)^[ \\t]*" + re.escape(api_define) +
+        r"[ \\t]+[^\\n]*?\\b([A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\("
     )
     names = []
-    for match in pattern.finditer(source):
+    for match in marker.finditer(source):
         name = match.group(1)
-        if name not in names:
-            names.append(name)
+        # Balance the parameter list so nested function-pointer parameters
+        # and commas do not confuse the declaration boundary.
+        pos = match.end() - 1
+        depth = 0
+        in_string = False
+        in_char = False
+        escaped = False
+        while pos < len(source):
+            ch = source[pos]
+            if in_string or in_char:
+                if escaped:
+                    escaped = False
+                elif ch == "\\\\":
+                    escaped = True
+                elif in_string and ch == '"':
+                    in_string = False
+                elif in_char and ch == "'":
+                    in_char = False
+            else:
+                if ch == '"':
+                    in_string = True
+                elif ch == "'":
+                    in_char = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        pos += 1
+                        break
+            pos += 1
+        if depth != 0:
+            continue
+        # Accept qualifiers/attributes between ')' and ';' or '{'.
+        while pos < len(source) and source[pos].isspace():
+            pos += 1
+        if pos < len(source) and source[pos] in ";{":
+            if name not in names:
+                names.append(name)
     return names
 
 
