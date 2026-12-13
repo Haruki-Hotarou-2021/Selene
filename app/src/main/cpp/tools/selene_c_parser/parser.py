@@ -93,6 +93,20 @@ def _parameter(tokens):
     if not text or text == "void":
         return _make_parameter(text, None)
 
+    # Parse the complete declarator before applying name heuristics. In
+    # particular, the final identifier in an array declaration is often its
+    # bound (e.g. values[MAX_ITEMS]), not the field name.
+    try:
+        parsed = parse_declaration(text)
+    except ValueError:
+        parsed = None
+    if parsed is not None and parsed.declarator is not None:
+        if parsed.declarator.name:
+            return Parameter(
+                text, parsed.declarator.name,
+                parsed.specifiers, parsed.declarator,
+            )
+
     values = [token.value for token in tokens]
     keywords = {
         "const", "volatile", "restrict", "struct", "union", "enum",
