@@ -202,9 +202,10 @@ class ParserTests(unittest.TestCase):
 
     def test_lexer_tracks_lines_after_escaped_newline_in_literal(self):
         from selene_c_parser.lexer import tokenize
-        tokens = tokenize('"first\\\\\\nsecond"\\nAPI void Next(void);')
-        self.assertEqual(tokens[-5].value, "API")
-        self.assertEqual(tokens[-5].line, 3)
+        source = '"first\\' + '\n' + 'second"\nAPI void Next(void);'
+        tokens = tokenize(source)
+        api = next(token for token in tokens if token.value == "API")
+        self.assertEqual(api.line, 3)
 
     def test_lexer_does_not_treat_hash_after_code_as_directive(self):
         from selene_c_parser.lexer import tokenize
