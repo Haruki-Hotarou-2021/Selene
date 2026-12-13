@@ -6331,7 +6331,7 @@ def evaluate_manifest_integer_expression(expression: str, symbols: dict[str, int
             return True
         raise ValueError("unsupported C integer expression: " + expression)
 
-    return int(bool(visit(tree))) if isinstance(tree.body, (py_ast.BoolOp, py_ast.Compare, py_ast.UnaryOp)) else int(visit(tree))
+    return int(visit(tree))
 
 
 def strip_doxygen_internal_sections(source: str) -> str:
