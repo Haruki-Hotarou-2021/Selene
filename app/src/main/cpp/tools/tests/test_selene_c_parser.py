@@ -1,5 +1,5 @@
 import unittest
-from selene_c_parser import parse_exported_functions, parse_header, parse_declarator
+from selene_c_parser import parse_exported_functions, parse_header, parse_declarator, parse_declaration
 
 class ParserTests(unittest.TestCase):
     def test_unsupported_exported_declarations_fail_loudly(self):
@@ -212,6 +212,28 @@ class ParserTests(unittest.TestCase):
         values = [token.value for token in tokenize("int value; # not_a_directive\\n")]
         self.assertIn("#", values)
         self.assertIn("not_a_directive", values)
+
+
+    def test_declaration_parser_splits_builtin_and_typedef_specifiers(self):
+        cases = [
+            ("const unsigned char bytes[16]", ("const", "unsigned", "char"), "bytes", ["array"]),
+            ("Vector2 position", ("Vector2",), "position", []),
+            ("struct NativeHandle *handle", ("struct", "NativeHandle"), "handle", ["pointer"]),
+            ("void (*callback)(int code, void *data)", ("void",), "callback", ["pointer", "function"]),
+            ("unsigned long", ("unsigned", "long"), None, []),
+        ]
+        for source, specifiers, name, derived in cases:
+            with self.subTest(source=source):
+                parsed = parse_declaration(source)
+                self.assertEqual(parsed.specifiers, specifiers)
+                self.assertEqual(parsed.declarator.name, name)
+                self.assertEqual([item.kind for item in parsed.declarator.derived], derived)
+
+    def test_declaration_parser_rejects_multiple_declarators_and_initializers(self):
+        with self.assertRaises(ValueError):
+            parse_declaration("int first, second")
+        with self.assertRaises(ValueError):
+            parse_declaration("int value = 3")
 
 if __name__ == "__main__":
     unittest.main()
