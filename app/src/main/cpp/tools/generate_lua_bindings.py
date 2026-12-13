@@ -6065,10 +6065,13 @@ def validate_generated_library_modules() -> None:
         source = read_text(module_path)
         names_path = module_path.with_suffix(".functions.json")
         abi_source_path = API_DIR / library_id / f"{library_id}_abi.c"
+        ffi_validation_path = API_DIR / library_id / f"{library_id}_ffi_validate.c"
         if not names_path.is_file():
             fail(f"{library_id} function inventory was not written: {names_path}")
         if not abi_source_path.is_file():
             fail(f"{library_id} target ABI probe was not generated: {abi_source_path}")
+        if not ffi_validation_path.is_file():
+            fail(f"{library_id} FFI syntax validation source was not generated: {ffi_validation_path}")
         function_names = json.loads(read_text(names_path))
         for name in function_names:
             if f'M[{lua_string(name)}] = ffi.C[{lua_string(name)}]' not in source:
@@ -6453,6 +6456,8 @@ def render_manifest_library_binding(
         "typedef short int16_t;",
         "typedef int int32_t;",
         "typedef long long int64_t;",
+        "typedef size_t uintptr_t;",
+        "typedef ptrdiff_t intptr_t;",
         "typedef struct SeleneFFIAbiRecord { const char *type_name; const char *field_name; size_t size; size_t alignment; size_t offset; } SeleneFFIAbiRecord;",
         f"const SeleneFFIAbiRecord *{abi_function}(size_t *count);",
         "",
@@ -6484,6 +6489,17 @@ def render_manifest_library_binding(
         fail(f"Duplicate function names in generated {library_id} binding.")
 
     cdef = "\n".join(cdef_lines)
+    ffi_validation_path = API_DIR / library_id / f"{library_id}_ffi_validate.c"
+    write_text(
+        ffi_validation_path,
+        "\n".join([
+            "/* AUTO-GENERATED C syntax validation for LuaJIT FFI declarations. */",
+            "#include <stdbool.h>",
+            "#include <stddef.h>",
+            cdef,
+            "",
+        ]),
+    )
     # Catch declarations that the FFI backend cannot safely interpret rather
     # than emitting a partial module.
     unsupported_tokens = ("B2_API", "B3_API", "B2_INLINE", "B3_INLINE", "B2_ALIGN_AS", "B3_ALIGN_AS")
