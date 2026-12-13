@@ -91,6 +91,8 @@ def parse_declaration(source: str) -> CDeclaration:
             declarator = parse_declarator(" ".join(suffix))
         except ValueError:
             continue
+        if declarator.name in _BUILTIN_TYPES or declarator.name in _TAG_TYPES:
+            continue
         candidates.append((split, declarator))
 
     for split, declarator in candidates:
