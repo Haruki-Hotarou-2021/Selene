@@ -6236,19 +6236,61 @@ def expand_manifest_header(header: Path, root: Path, seen: set[Path] | None = No
 
 
 def manifest_numeric_macros(source: str) -> dict[str, str]:
-    """Collect simple numeric object-like macros for array bounds and constants."""
-    values: dict[str, str] = {}
+    """Resolve numeric object-like macros for array bounds and enum expressions."""
+    raw_values: dict[str, str] = {}
     pattern = re.compile(
         r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)"
-        r"(?![ \t]*\()[ \t]+([^\\\n]+)"
+        r"(?![ \t]*\()(.*)$"
     )
     for match in pattern.finditer(source):
         name, raw = match.groups()
         raw = raw.split("//", 1)[0].split("/*", 1)[0].strip()
-        normalized = normalize_c_numeric_literal(raw)
-        if normalized is not None:
-            values[name] = normalized
+        if raw:
+            raw_values[name] = raw
+
+    values: dict[str, str] = {}
+    integer_symbols: dict[str, int] = {
+        "UINT8_MAX": 0xFF,
+        "UINT16_MAX": 0xFFFF,
+        "UINT32_MAX": 0xFFFFFFFF,
+        "UINT64_MAX": 0xFFFFFFFFFFFFFFFF,
+        "INT8_MAX": 0x7F,
+        "INT16_MAX": 0x7FFF,
+        "INT32_MAX": 0x7FFFFFFF,
+        "INT64_MAX": 0x7FFFFFFFFFFFFFFF,
+        "INT8_MIN": -0x80,
+        "INT16_MIN": -0x8000,
+        "INT32_MIN": -0x80000000,
+        "INT64_MIN": -0x8000000000000000,
+    }
+    for _ in range(len(raw_values) + 1):
+        changed = False
+        for name, raw in raw_values.items():
+            if name in values:
+                continue
+            normalized = normalize_c_numeric_literal(raw)
+            if normalized is not None:
+                values[name] = normalized
+                try:
+                    integer_symbols[name] = int(normalized, 0)
+                except ValueError:
+                    try:
+                        integer_symbols[name] = int(normalized)
+                    except ValueError:
+                        pass
+                changed = True
+                continue
+            try:
+                resolved = evaluate_manifest_integer_expression(raw, integer_symbols)
+            except (ValueError, SyntaxError, ZeroDivisionError):
+                continue
+            values[name] = str(resolved)
+            integer_symbols[name] = resolved
+            changed = True
+        if not changed:
+            break
     return values
+
 
 
 def manifest_object_macros(source: str) -> dict[str, str]:
