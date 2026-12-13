@@ -65,3 +65,60 @@ jobs:
           path: dist/linux-${{ matrix.arch }}/
           if-no-files-found: error
           retention-days: 14
+
+  appimage:
+    name: Linux AppImage
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download x86_64 build
+        uses: actions/download-artifact@v4
+        with:
+          name: Selene-linux-x86_64
+          path: package
+      - name: Install AppImage runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y libfuse2
+      - name: Prepare AppDir
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/selene AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
+          install -m 0755 package/selene AppDir/usr/bin/selene
+          cp -a package/assets AppDir/usr/share/selene/assets
+          install -m 0644 package/Selene.desktop AppDir/usr/share/applications/Selene.desktop
+          install -m 0644 package/share/icons/hicolor/scalable/apps/Selene.svg AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+          exec "$HERE/usr/bin/selene" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          cat > AppDir/Selene.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Selene
+          Comment=Selene Framework
+          Exec=selene %F
+          Icon=Selene
+          Terminal=false
+          Categories=Game;Development;
+          EOF
+          cp AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg AppDir/Selene.svg
+      - name: Download AppImage tooling
+        run: |
+          curl -L --fail -o linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -L --fail -o appimagetool https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x linuxdeploy appimagetool
+      - name: Bundle runtime libraries and create AppImage
+        env:
+          ARCH: x86_64
+        run: |
+          ./linuxdeploy --appdir AppDir --desktop-file AppDir/Selene.desktop --icon-file AppDir/Selene.svg --output appimage
+          mkdir -p dist
+          mv Selene-*.AppImage dist/Selene-x86_64.AppImage
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-AppImage-x86_64
+          path: dist/Selene-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 30
