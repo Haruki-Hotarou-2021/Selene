@@ -4,7 +4,6 @@ It preserves source locations and treats comments and literals atomically. It
 removes directive lines but does not evaluate conditional compilation.
 """
 from dataclasses import dataclass
-import re
 
 @dataclass(frozen=True)
 class Token:
@@ -12,13 +11,8 @@ class Token:
     line: int
 
 def tokenize(source: str) -> list[Token]:
-    # Remove preprocessing directive lines (including continuations), retaining
-    # newlines for accurate diagnostics. Conditional branches remain unexpanded.
-    source = re.sub(
-        r"(?m)^[ \t]*#.*(?:\\\n[ \t]*.*)*",
-        lambda match: "\n" * match.group(0).count("\n"),
-        source,
-    )
+    # Keep preprocessor text in the token stream. Line-based removal can
+    # corrupt block comments containing lines beginning with '#'.
     tokens: list[Token] = []
     i = 0
     line = 1
