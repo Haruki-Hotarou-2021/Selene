@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from dataclasses import asdict
+import ast as py_ast
 import hashlib
 import json
 import os
@@ -6236,6 +6237,33 @@ def split_manifest_declarations(source: str) -> list[str]:
     return declarations
 
 
+def evaluate_manifest_integer_expression(expression: str, symbols: dict[str, int]) -> int:
+    """Safely evaluate the integer-expression subset used by C enums."""
+    expression = expression.strip()
+    for name, value in sorted(symbols.items(), key=lambda item: -len(item[0])):
+        expression = re.sub(rf"\b{re.escape(name)}\b", str(value), expression)
+    expression = re.sub(r"\b(0[xX][0-9A-Fa-f]+|0[bB][01]+|[0-9]+)[uUlL]+\b", r"\1", expression)
+    expression = re.sub(r"\b0([0-7]+)\b", lambda match: str(int(match.group(0), 8)), expression)
+    tree = py_ast.parse(expression, mode="eval")
+    binary = {
+        py_ast.Add: lambda a, b: a + b, py_ast.Sub: lambda a, b: a - b,
+        py_ast.Mult: lambda a, b: a * b, py_ast.Div: lambda a, b: int(a / b),
+        py_ast.FloorDiv: lambda a, b: int(a / b), py_ast.Mod: lambda a, b: a % b,
+        py_ast.LShift: lambda a, b: a << b, py_ast.RShift: lambda a, b: a >> b,
+        py_ast.BitOr: lambda a, b: a | b, py_ast.BitAnd: lambda a, b: a & b,
+        py_ast.BitXor: lambda a, b: a ^ b,
+    }
+    unary = {py_ast.UAdd: lambda a: a, py_ast.USub: lambda a: -a, py_ast.Invert: lambda a: ~a}
+    def visit(node):
+        if isinstance(node, py_ast.Expression): return visit(node.body)
+        if isinstance(node, py_ast.Constant) and isinstance(node.value, int): return node.value
+        if isinstance(node, py_ast.BinOp) and type(node.op) in binary:
+            return binary[type(node.op)](visit(node.left), visit(node.right))
+        if isinstance(node, py_ast.UnaryOp) and type(node.op) in unary:
+            return unary[type(node.op)](visit(node.operand))
+        raise ValueError("unsupported C enum expression: " + expression)
+    return int(visit(tree))
+
 def render_manifest_library_binding(
     library: dict,
     headers: list[Path],
@@ -6271,13 +6299,21 @@ def render_manifest_library_binding(
                 expression = enumerator.value.strip()
                 for macro_name, macro_value in sorted(macro_values.items(), key=lambda item: -len(item[0])):
                     expression = expression.replace(macro_name, macro_value)
-                normalized = normalize_c_numeric_literal(expression)
-                if normalized is None:
-                    fail(f"Unsupported enum expression in {library_id}: {enumerator.name} = {enumerator.value}")
+                symbols = {}
+                for macro_name, macro_value in macro_values.items():
+                    try:
+                        symbols[macro_name] = int(macro_value, 0)
+                    except ValueError:
+                        continue
                 try:
-                    current_value = int(normalized, 0)
-                except ValueError:
-                    current_value = int(normalized)
+                    current_value = evaluate_manifest_integer_expression(
+                        expression, {**symbols, **enum_constants}
+                    )
+                except (ValueError, SyntaxError, ZeroDivisionError) as exc:
+                    fail(
+                        f"Unsupported enum expression in {library_id}: "
+                        f"{enumerator.name} = {enumerator.value} ({exc})"
+                    )
             previous_value = enum_constants.get(enumerator.name)
             if previous_value is not None and previous_value != current_value:
                 fail(f"Conflicting enum value for {enumerator.name} in {library_id}.")
