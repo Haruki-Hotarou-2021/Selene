@@ -6519,12 +6519,14 @@ def strip_doxygen_internal_sections(source: str) -> str:
     for line in source.splitlines(keepends=True):
         if re.match(r"^\s*//!\s*@cond\b", line):
             hidden = True
+            output.append("\\n" if line.endswith("\\n") else "")
             continue
-        if hidden and re.match(r"^\s*//!\s*@endcond\b", line):
-            hidden = False
+        if hidden:
+            if re.match(r"^\s*//!\s*@endcond\b", line):
+                hidden = False
+            output.append("\\n" if line.endswith("\\n") else "")
             continue
-        if not hidden:
-            output.append(line)
+        output.append(line)
     if hidden:
         fail("Unterminated Doxygen @cond section in public C header.")
     return "".join(output)
