@@ -6687,35 +6687,12 @@ def render_manifest_library_binding(
     string_constant_names = manifest_string_macro_names(constant_macros)
     if not constant_names:
         fail(f"Library '{library_id}' has no exportable object-like constants.")
-    enum_constants: dict[str, int] = {}
-    for enum in ast.enums:
-        current_value = -1
-        for enumerator in enum.enumerators:
-            if enumerator.value is None:
-                current_value += 1
-            else:
-                expression = enumerator.value.strip()
-                for macro_name, macro_value in sorted(macro_values.items(), key=lambda item: -len(item[0])):
-                    expression = re.sub(rf"\b{re.escape(macro_name)}\b", macro_value, expression)
-                symbols = {}
-                for macro_name, macro_value in macro_values.items():
-                    try:
-                        symbols[macro_name] = int(macro_value, 0)
-                    except ValueError:
-                        continue
-                try:
-                    current_value = evaluate_manifest_integer_expression(
-                        expression, {**symbols, **enum_constants}
-                    )
-                except (ValueError, SyntaxError, ZeroDivisionError) as exc:
-                    fail(
-                        f"Unsupported enum expression in {library_id}: "
-                        f"{enumerator.name} = {enumerator.value} ({exc})"
-                    )
-            previous_value = enum_constants.get(enumerator.name)
-            if previous_value is not None and previous_value != current_value:
-                fail(f"Conflicting enum value for {enumerator.name} in {library_id}.")
-            enum_constants[enumerator.name] = current_value
+    enum_constant_names = sorted({
+        enumerator.name
+        for enum in ast.enums
+        for enumerator in enum.enumerators
+        if enumerator.name
+    })
     type_declarations = split_manifest_declarations(expanded)
     parsed_aggregate_declarations = {
         " ".join(item.declaration.split())
