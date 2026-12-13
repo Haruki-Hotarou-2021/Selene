@@ -292,6 +292,18 @@ def parse_header(source: str, export_macro: str | None = None) -> HeaderAST:
             kind = value
             if i + 2 < len(tokens):
                 tag_token = tokens[i + 1]
+                # Preserve incomplete tagged declarations as opaque types.
+                if (tag_token.value not in ("{", ";")
+                        and tokens[i + 2].value == ";"
+                        and kind in ("struct", "union")
+                        and tag_token.value not in existing_types):
+                    types.append(TypeDeclaration(
+                        tag_token.value, kind,
+                        _tokens_text(tokens[i:i + 3]), tokens[i].line,
+                    ))
+                    existing_types.add(tag_token.value)
+                    i += 3
+                    continue
                 if (tag_token.value not in ("{", ";")
                         and tokens[i + 2].value == "{"):
                     opening = i + 2
