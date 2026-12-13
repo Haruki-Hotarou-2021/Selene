@@ -6466,16 +6466,6 @@ def render_manifest_library_binding(
     write_text(abi_c_path, "\n".join(abi_c_source))
 
     cdef_lines = [
-        "typedef unsigned char uint8_t;",
-        "typedef unsigned short uint16_t;",
-        "typedef unsigned int uint32_t;",
-        "typedef unsigned long long uint64_t;",
-        "typedef signed char int8_t;",
-        "typedef short int16_t;",
-        "typedef int int32_t;",
-        "typedef long long int64_t;",
-        "typedef size_t uintptr_t;",
-        "typedef ptrdiff_t intptr_t;",
         f"typedef struct {abi_record_type} {{ const char *type_name; const char *field_name; size_t size; size_t alignment; size_t offset; }} {abi_record_type};",
         f"const {abi_record_type} *{abi_function}(size_t *count);",
         "",
@@ -6514,6 +6504,7 @@ def render_manifest_library_binding(
             "/* AUTO-GENERATED C syntax validation for LuaJIT FFI declarations. */",
             "#include <stdbool.h>",
             "#include <stddef.h>",
+            *build_ffi_base_types(),
             cdef,
             "",
         ]),
@@ -6532,6 +6523,7 @@ def render_manifest_library_binding(
         f"-- Library: {library_id}",
         f"-- Binding generator: {GENERATOR_VERSION}",
         'local ffi = require("ffi")',
+        'require("ffi_types")',
         "",
         "ffi.cdef[[",
         cdef,
