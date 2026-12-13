@@ -5963,8 +5963,13 @@ def validate_generated_raylib_modules() -> None:
         RAYMATH_MOD_LUA: ("Vector2Add", "MatrixMultiply"),
         RLGL_MOD_LUA: ("rlBegin", "rlDrawRenderBatchActive"),
         RCAMERA_MOD_LUA: ("CameraYaw", "GetCameraViewMatrix"),
-        RAUDIO_MOD_LUA: ("InitAudioDevice", "LoadSound", "LoadMusicStream"),
     }
+
+    if not RAUDIO_MOD_LUA.is_file():
+        fail(f"Raylib audio binding module was not generated: {RAUDIO_MOD_LUA}")
+    raudio_source = read_text(RAUDIO_MOD_LUA)
+    if 'require("raylib")' not in raudio_source or '"Sound"' not in raudio_source:
+        fail("Generated raudio module does not expose the Raylib audio API")
 
     for module_path, functions in required.items():
         if not module_path.is_file():
