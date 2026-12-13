@@ -540,8 +540,8 @@ def extract_api_function_names(source: str, api_define: str) -> list[str]:
     """
     source = strip_c_comments(source)
     marker = re.compile(
-        r"(?m)^[ \\t]*" + re.escape(api_define) +
-        r"[ \\t]+[^\\n]*?\\b([A-Za-z_][A-Za-z0-9_]*)[ \\t]*\\("
+        r"(?m)^[ \t]*" + re.escape(api_define) +
+        r"[ \t]+[^\n]*?\b([A-Za-z_][A-Za-z0-9_]*)[ \t]*\("
     )
     names = []
     for match in marker.finditer(source):
@@ -558,7 +558,7 @@ def extract_api_function_names(source: str, api_define: str) -> list[str]:
             if in_string or in_char:
                 if escaped:
                     escaped = False
-                elif ch == "\\\\":
+                elif ch == "\\":
                     escaped = True
                 elif in_string and ch == '"':
                     in_string = False
