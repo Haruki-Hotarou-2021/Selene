@@ -6261,6 +6261,27 @@ def render_manifest_library_binding(
         fail(f"Library '{library_id}' has no parsed exported functions.")
 
     macro_values = manifest_numeric_macros(expanded)
+    enum_constants: dict[str, int] = {}
+    for enum in ast.enums:
+        current_value = -1
+        for enumerator in enum.enumerators:
+            if enumerator.value is None:
+                current_value += 1
+            else:
+                expression = enumerator.value.strip()
+                for macro_name, macro_value in sorted(macro_values.items(), key=lambda item: -len(item[0])):
+                    expression = expression.replace(macro_name, macro_value)
+                normalized = normalize_c_numeric_literal(expression)
+                if normalized is None:
+                    fail(f"Unsupported enum expression in {library_id}: {enumerator.name} = {enumerator.value}")
+                try:
+                    current_value = int(normalized, 0)
+                except ValueError:
+                    current_value = int(normalized)
+            previous_value = enum_constants.get(enumerator.name)
+            if previous_value is not None and previous_value != current_value:
+                fail(f"Conflicting enum value for {enumerator.name} in {library_id}.")
+            enum_constants[enumerator.name] = current_value
     type_declarations = split_manifest_declarations(expanded)
     rendered_types: list[str] = []
     seen_types: dict[str, str] = {}
@@ -6467,6 +6488,9 @@ def render_manifest_library_binding(
     for name in function_names:
         lua_lines.append(f"M[{lua_string(name)}] = ffi.C[{lua_string(name)}]")
     for name, value in sorted(macro_values.items()):
+        if is_valid_lua_identifier(name):
+            lua_lines.append(f"M[{lua_string(name)}] = {value}")
+    for name, value in sorted(enum_constants.items()):
         if is_valid_lua_identifier(name):
             lua_lines.append(f"M[{lua_string(name)}] = {value}")
     lua_lines.extend([
