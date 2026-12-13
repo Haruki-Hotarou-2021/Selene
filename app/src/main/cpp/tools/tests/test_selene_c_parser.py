@@ -21,6 +21,34 @@ class ParserTests(unittest.TestCase):
             ["Actual"],
         )
 
+    def test_unmarked_prototypes_inside_extern_c_are_extracted(self):
+        source = """
+        #include <stddef.h>
+        #ifdef __cplusplus
+        extern "C" {
+        #endif
+        void SelenePlatformInitialize(lua_State *state);
+        const char *SelenePlatformGetName(void);
+        int SelenePlatformWrite(const void *data, size_t size);
+        typedef void (*SeleneCallback)(int result);
+        #ifdef __cplusplus
+        }
+        #endif
+        """
+        ast = parse_header(source)
+        self.assertEqual(
+            [function.name for function in ast.functions],
+            [
+                "SelenePlatformInitialize",
+                "SelenePlatformGetName",
+                "SelenePlatformWrite",
+            ],
+        )
+        self.assertEqual(
+            [function.return_type for function in ast.functions],
+            ["void", "const char *", "int"],
+        )
+
     def test_ast_preserves_forward_declared_opaque_types(self):
         ast = parse_header("struct NativeWindow; union NativePayload;")
         self.assertEqual(
