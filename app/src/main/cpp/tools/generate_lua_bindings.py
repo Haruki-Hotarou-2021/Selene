@@ -185,7 +185,8 @@ def fail(message: str) -> None:
 
 def read_text(path: Path) -> str:
     return path.read_text(
-        encoding="utf-8"
+        encoding="utf-8",
+        errors="replace"
     )
 
 
