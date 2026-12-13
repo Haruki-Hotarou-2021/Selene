@@ -7925,10 +7925,9 @@ def main() -> None:
 
     print()
 
-    # Parse Box2D, Box3D and shared platform declarations through the
-    # generic Selene parser. Their FFI lowering is enabled in later stages
-    # after each inventory has ABI/layout validation.
-    print("Manifest C API inventory:")
+    # Parse Box2D and Box3D with the generic parser and emit their
+    # ABI-checked LuaJIT FFI modules. Platform connectors remain Core-private.
+    print("Manifest C API bindings:")
     generate_manifest_ast_inventory()
     validate_generated_library_modules()
     # Embed Raylib, shared FFI types, Box2D, and Box3D modules.
