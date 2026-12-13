@@ -192,6 +192,81 @@ static int svfs_enumerate(const char *virt,const char *qual,const char *filter,i
     PHYSFS_freeList(entries);return ok;
 }
 
+#if defined(__linux__) && !defined(__ANDROID__)
+/* Remember the most recently opened game in the user's XDG config area. */
+static int svfs_linux_last_game_file(char *out, size_t out_size, int create)
+{
+    char directory[SVFS_PATH_MAX];
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    int length;
+
+    if (xdg && xdg[0] == '/')
+        length = snprintf(directory, sizeof(directory), "%s/selene", xdg);
+    else if (home && home[0] == '/')
+        length = snprintf(directory, sizeof(directory), "%s/.config/selene", home);
+    else
+        return 0;
+
+    if (length < 0 || length >= (int)sizeof(directory))
+        return 0;
+    if (create && !svfs_make_dirs_physical(directory))
+        return 0;
+
+    length = snprintf(out, out_size, "%s/last_game", directory);
+    return length >= 0 && (size_t)length < out_size;
+}
+
+static int svfs_linux_load_last_game(char *out, size_t out_size)
+{
+    char config_file[SVFS_PATH_MAX];
+    char main_file[SVFS_PATH_MAX];
+    struct stat info;
+    FILE *file;
+
+    if (!svfs_linux_last_game_file(config_file, sizeof(config_file), 0))
+        return 0;
+    file = fopen(config_file, "r");
+    if (!file)
+        return 0;
+
+    if (!fgets(out, (int)out_size, file)) {
+        fclose(file);
+        return 0;
+    }
+    fclose(file);
+
+    out[strcspn(out, "\r\n")] = '\0';
+    if (out[0] != '/' ||
+        snprintf(main_file, sizeof(main_file), "%s/main.lua", out) >= (int)sizeof(main_file) ||
+        stat(out, &info) != 0 || !S_ISDIR(info.st_mode) ||
+        stat(main_file, &info) != 0 || !S_ISREG(info.st_mode))
+        return 0;
+
+    return 1;
+}
+
+static void svfs_linux_save_last_game(const char *game_root)
+{
+    char config_file[SVFS_PATH_MAX];
+    FILE *file;
+
+    if (!game_root || game_root[0] != '/' ||
+        strchr(game_root, '\n') || strchr(game_root, '\r') ||
+        !svfs_linux_last_game_file(config_file, sizeof(config_file), 1))
+        return;
+
+    file = fopen(config_file, "w");
+    if (!file)
+        return;
+
+    if (fprintf(file, "%s\n", game_root) < 0)
+        (void)fclose(file);
+    else
+        (void)fclose(file);
+}
+#endif
+
 int SelenePlatformVFSInitialize(void)
 {
     if(s_vfs_initialized)return 1;
@@ -268,12 +343,18 @@ int SelenePlatformVFSInitialize(void)
     s_game_root_valid=0;
     s_game_root_dir[0]=0;
 #if defined(__linux__) && !defined(__ANDROID__)
+    char restored_game_root[SVFS_PATH_MAX];
     const char *launch_root = getenv("SELENE_GAME_ROOT");
-    if (launch_root && launch_root[0] == '/' && PHYSFS_mount(launch_root,"external",0)) {
+    if ((!launch_root || !*launch_root) &&
+        svfs_linux_load_last_game(restored_game_root, sizeof(restored_game_root)))
+        launch_root = restored_game_root;
+    if (launch_root && launch_root[0] == '/' &&
+        PHYSFS_mount(launch_root,"external",0)) {
         snprintf(s_storage_paths[1],sizeof(s_storage_paths[1]),"%s",launch_root);
         s_game_root_storage=1;
         s_game_root_valid=1;
         s_game_root_dir[0]=0;
+        svfs_linux_save_last_game(launch_root);
     }
 #endif
 
@@ -524,6 +605,9 @@ int SelenePlatformVFSPollOpenFolder(char *alias, size_t alias_size)
     }
 
     snprintf(s_last_opened_folder, sizeof(s_last_opened_folder), "%s", selected);
+#if defined(__linux__) && !defined(__ANDROID__)
+    svfs_linux_save_last_game(selected);
+#endif
     s_folder_picker_cancelled = 0;
 
     memcpy(alias, "external/main.lua", sizeof("external/main.lua"));
