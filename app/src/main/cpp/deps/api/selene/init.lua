@@ -1,7 +1,7 @@
 --[[
   selene/init.lua — bootstrap (sem FFI nos jogos)
 
-  1) Carrega os bindings (raylib, raymath, rlgl, rcamera)
+  1) Carrega os bindings (Raylib, Box2D e Box3D)
   2) Unifica todas as funções/constantes em `selene`
   3) Cria os aliases `sel` e `rl`
   4) Expõe tudo globalmente (sem sobrescrever globais existentes)
@@ -47,6 +47,8 @@ local raylib = try_require("raylib") or {}
 local raymath = try_require("raymath")
 local rlgl = try_require("rlgl")
 local rcamera = try_require("rcamera")
+local box2d = require("box2d")
+local box3d = require("box3d")
 local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
@@ -163,7 +165,7 @@ end
 -- 2) Tabela unificada `selene`
 ------------------------------------------------------------------------
 
-local modules = { raylib }
+local modules = { raylib, box2d, box3d }
 if raymath then modules[#modules + 1] = raymath end
 if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
@@ -176,6 +178,8 @@ local selene = {
     raymath = raymath,
     rlgl = rlgl,
     rcamera = rcamera,
+    box2d = box2d,
+    box3d = box3d,
     android = android,
     vfs = vfs,
 }
