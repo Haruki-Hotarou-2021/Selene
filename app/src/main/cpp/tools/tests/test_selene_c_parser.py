@@ -64,6 +64,22 @@ class ParserTests(unittest.TestCase):
         self.assertIn("const unsigned char bytes [ 16 ]", declarations)
         self.assertEqual(declarations[-1], "...")
 
+    def test_abstract_parameters_do_not_get_false_names(self):
+        source = """
+        API void Accept(
+            Vector2,
+            struct NativeHandle *,
+            void (*)(int callback_code, void *user_data),
+            void *named_data,
+            Vector2 position
+        );
+        """
+        parameters = parse_exported_functions(source, "API")[0].parameters
+        self.assertEqual(
+            [parameter.name for parameter in parameters],
+            [None, None, None, "named_data", "position"],
+        )
+
     def test_ast_extracts_struct_enum_callback_and_typedef(self):
         source = """
         typedef struct Thing { int value; } Thing;
