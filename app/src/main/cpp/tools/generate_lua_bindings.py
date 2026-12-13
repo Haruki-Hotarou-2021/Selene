@@ -6557,6 +6557,10 @@ def render_manifest_library_binding(
         fail(f"Library '{library_id}' has no parsed exported functions.")
 
     macro_values = manifest_numeric_macros(expanded)
+    constant_macros = manifest_object_macros(expanded)
+    constant_names = sorted(constant_macros)
+    if not constant_names:
+        fail(f"Library '{library_id}' has no exportable object-like constants.")
     enum_constants: dict[str, int] = {}
     for enum in ast.enums:
         current_value = -1
@@ -6705,10 +6709,13 @@ def render_manifest_library_binding(
     abi_c_path = API_DIR / library_id / f"{library_id}_abi.c"
     abi_function = f"Selene{library_id.title()}GetAbiRecords"
     abi_record_type = f"Selene{library_id.title()}FFIAbiRecord"
+    constant_function = f"Selene{library_id.title()}GetConstants"
+    constant_record_type = f"Selene{library_id.title()}ConstantRecord"
     umbrella_header = library.get("umbrella_header") or f"{library_id}/{library_id}.h"
     abi_c_source = [
         "/* AUTO-GENERATED ABI probe. Do not edit. */",
         "#include <stddef.h>",
+        "#include <stdint.h>",
         f"#include <{umbrella_header}>",
         "",
         "#if defined(_MSC_VER)",
@@ -6736,11 +6743,42 @@ def render_manifest_library_binding(
         "}",
         "",
     ]
+    constant_c_source = [
+        f"typedef struct {constant_record_type} {{",
+        "    const char *name;",
+        "    int kind;",
+        "    union { int64_t signed_value; uint64_t unsigned_value; double float_value; } value;",
+        f"}} {constant_record_type};",
+        "",
+        "#define SELENE_CONSTANT_KIND(V) _Generic((V), float: 2, double: 2, long double: 2, unsigned char: 1, unsigned short: 1, unsigned int: 1, unsigned long: 1, unsigned long long: 1, default: 0)",
+        "",
+        f"const {constant_record_type} *{constant_function}(size_t *count)",
+        "{",
+        f"    static {constant_record_type} records[{len(constant_names)}];",
+    ]
+    for index, name in enumerate(constant_names):
+        constant_c_source.extend([
+            f'    records[{index}].name = "{name}";',
+            f"    records[{index}].kind = SELENE_CONSTANT_KIND(({name}));",
+            f"    if (records[{index}].kind == 2) records[{index}].value.float_value = (double)({name});",
+            f"    else if (records[{index}].kind == 1) records[{index}].value.unsigned_value = (uint64_t)({name});",
+            f"    else records[{index}].value.signed_value = (int64_t)({name});",
+        ])
+    constant_c_source.extend([
+        f"    if (count != NULL) *count = {len(constant_names)};",
+        "    return records;",
+        "}",
+        "",
+    ])
+    abi_c_source.extend(["", *constant_c_source])
+
     write_text(abi_c_path, "\n".join(abi_c_source))
 
     cdef_lines = [
         f"typedef struct {abi_record_type} {{ const char *type_name; const char *field_name; size_t size; size_t alignment; size_t offset; }} {abi_record_type};",
         f"const {abi_record_type} *{abi_function}(size_t *count);",
+        f"typedef struct {constant_record_type} {{ const char *name; int kind; union {{ int64_t signed_value; uint64_t unsigned_value; double float_value; }} value; }} {constant_record_type};",
+        f"const {constant_record_type} *{constant_function}(size_t *count);",
         "",
         *rendered_types,
         "",
@@ -6822,9 +6860,23 @@ def render_manifest_library_binding(
     ]
     for name in function_names:
         lua_lines.append(f"M[{lua_string(name)}] = ffi.C[{lua_string(name)}]")
-    for name, value in sorted(macro_values.items()):
-        if is_valid_lua_identifier(name):
-            lua_lines.append(f"M[{lua_string(name)}] = {value}")
+    lua_lines.extend([
+        "do",
+        "    local count = ffi.new('size_t[1]')",
+        f"    local records = ffi.C[{lua_string(constant_function)}](count)",
+        "    for i = 0, tonumber(count[0]) - 1 do",
+        "        local constant = records[i]",
+        "        local name = ffi.string(constant.name)",
+        "        if constant.kind == 2 then",
+        "            M[name] = constant.value.float_value",
+        "        elseif constant.kind == 1 then",
+        "            M[name] = constant.value.unsigned_value",
+        "        else",
+        "            M[name] = constant.value.signed_value",
+        "        end",
+        "    end",
+        "end",
+    ])
     for name, value in sorted(enum_constants.items()):
         if is_valid_lua_identifier(name):
             lua_lines.append(f"M[{lua_string(name)}] = {value}")
