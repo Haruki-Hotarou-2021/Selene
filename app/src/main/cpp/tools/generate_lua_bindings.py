@@ -6038,6 +6038,43 @@ def validate_generated_raylib_modules() -> None:
             )
 
 
+
+BINDING_MANIFEST = TOOLS_DIR / "binding_manifest.json"
+
+
+def load_binding_manifest() -> dict:
+    """Load and validate the declarative library/platform registry."""
+    if not BINDING_MANIFEST.is_file():
+        fail(f"Binding manifest not found: {BINDING_MANIFEST}")
+    try:
+        manifest = json.loads(read_text(BINDING_MANIFEST))
+    except json.JSONDecodeError as exc:
+        fail(f"Invalid binding manifest {BINDING_MANIFEST}: {exc}")
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        fail("Unsupported binding manifest schema_version (expected 1).")
+    for collection in ("libraries", "platforms"):
+        entries = manifest.get(collection)
+        if not isinstance(entries, list) or not entries:
+            fail(f"Binding manifest must define a non-empty '{collection}' list.")
+        ids = []
+        for entry in entries:
+            if not isinstance(entry, dict) or not entry.get("id"):
+                fail(f"Every '{collection}' entry must be an object with an id.")
+            ids.append(entry["id"])
+        if len(ids) != len(set(ids)):
+            fail(f"Duplicate id in binding manifest '{collection}'.")
+    parser = manifest.get("parser", {})
+    if parser.get("implementation") != "raylib-rlparser" or parser.get("must_remain_unmodified") is not True:
+        fail("The manifest must select the original, unmodified Raylib rlparser.")
+    return manifest
+
+
+def get_registered_library(manifest: dict, library_id: str) -> dict:
+    matches = [item for item in manifest["libraries"] if item["id"] == library_id]
+    if len(matches) != 1:
+        fail(f"Library '{library_id}' must be registered exactly once.")
+    return matches[0]
+
 def generate_raylib(
     parser: Path
 ) -> tuple[
@@ -6057,72 +6094,55 @@ def generate_raylib(
 
     RAYLIB_API_DIR.mkdir(parents=True, exist_ok=True)
 
+    manifest = load_binding_manifest()
+    library = get_registered_library(manifest, "raylib")
+    module_specs = library.get("modules")
+    if not isinstance(module_specs, list) or not module_specs:
+        fail("Raylib manifest entry has no module definitions.")
+
     known: set[str] = set()
+    raylib_data = None
+    generated_ids = set()
+    for spec in module_specs:
+        module_id = spec.get("id")
+        header_name = spec.get("header")
+        api_define = spec.get("export_macro")
+        if not module_id or not header_name or not api_define:
+            fail(f"Invalid Raylib module definition: {spec!r}")
+        if module_id in generated_ids:
+            fail(f"Duplicate Raylib module id: {module_id}")
+        generated_ids.add(module_id)
 
-    # 1) raylib.h (primary – full types)
-    raylib_data, known = generate_single_header_binding(
-        parser,
-        RAYLIB_HEADER,
-        RAYLIB_JSON,
-        "RLAPI",
-        "raylib",
-        RAYLIB_MOD_LUA,
-        raylib_version,
-        is_primary=True,
-        known_function_names=known,
-    )
-
-    # 2) raymath.h
-    if RAYMATH_HEADER.exists():
-        _, known = generate_single_header_binding(
+        header = Path(library["root"])
+        if not header.is_absolute():
+            header = CPP_DIR / header
+        header = header / header_name
+        lua_out = RAYLIB_API_DIR / f"{module_id}.lua"
+        json_out = WORK_DIR / f"{module_id}.json"
+        is_primary = bool(spec.get("primary", False))
+        data, known = generate_single_header_binding(
             parser,
-            RAYMATH_HEADER,
-            RAYMATH_JSON,
-            "RMAPI",
-            "raymath",
-            RAYMATH_MOD_LUA,
+            header,
+            json_out,
+            api_define,
+            module_id,
+            lua_out,
             raylib_version,
-            is_primary=False,
+            is_primary=is_primary,
             known_function_names=known,
+            truncate_after=spec.get("truncate_after"),
         )
-    else:
-        RAYMATH_MOD_LUA.unlink(missing_ok=True)
-        print("WARNING: raymath.h not found")
+        if is_primary:
+            if raylib_data is not None:
+                fail("Raylib manifest declares more than one primary module.")
+            raylib_data = data
 
-    # 3) rlgl.h
-    if RLGL_HEADER.exists():
-        _, known = generate_single_header_binding(
-            parser,
-            RLGL_HEADER,
-            RLGL_JSON,
-            "RLAPI",
-            "rlgl",
-            RLGL_MOD_LUA,
-            raylib_version,
-            is_primary=False,
-            known_function_names=known,
-            truncate_after="RLGL IMPLEMENTATION",
-        )
-    else:
-        RLGL_MOD_LUA.unlink(missing_ok=True)
-        print("WARNING: rlgl.h not found")
-
-    # 4) rcamera.h
-    if RCAMERA_HEADER.exists():
-        _, known = generate_single_header_binding(
-            parser,
-            RCAMERA_HEADER,
-            RCAMERA_JSON,
-            "RLAPI",
-            "rcamera",
-            RCAMERA_MOD_LUA,
-            raylib_version,
-            is_primary=False,
-            known_function_names=known,
-        )
-    else:
-        RCAMERA_MOD_LUA.unlink(missing_ok=True)
-        print("WARNING: rcamera.h not found")
+    if raylib_data is None:
+        fail("Raylib manifest must declare exactly one primary module.")
+    expected_modules = {"raylib", "raymath", "rlgl", "rcamera"}
+    missing_modules = sorted(expected_modules - generated_ids)
+    if missing_modules:
+        fail("Raylib manifest omits required public modules: " + ", ".join(missing_modules))
 
     # Validate the full public Raylib module family before embedding.
     validate_generated_raylib_modules()
