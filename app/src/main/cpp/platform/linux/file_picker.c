@@ -103,21 +103,21 @@ static void launch_picker(PickerBackend backend, const char *executable,
     char *save_yad[] = {(char *)executable, "--file-selection", "--save", NULL};
 
     static char tkinter_script[] =
-        "import sys\\n"
-        "try:\\n"
-        " import tkinter as tk\\n"
-        " from tkinter import filedialog\\n"
-        " root=tk.Tk(); root.withdraw(); root.attributes('-topmost', True)\\n"
-        " mode=sys.argv[1] if len(sys.argv)>1 else 'open'\\n"
-        " name=sys.argv[2] if len(sys.argv)>2 else ''\\n"
-        " if mode=='folder': p=filedialog.askdirectory(title='Select game folder')\\n"
-        " elif mode=='save': p=filedialog.asksaveasfilename(title='Save file', initialfile=name)\\n"
-        " else: p=filedialog.askopenfilename(title='Open file')\\n"
-        " root.destroy()\\n"
-        " if p: print(p, flush=True)\\n"
-        "except Exception as e:\\n"
-        " print('Selene file picker: '+str(e), file=sys.stderr)\\n"
-        " sys.exit(1)\\n";
+        "import sys\n"
+        "try:\n"
+        " import tkinter as tk\n"
+        " from tkinter import filedialog\n"
+        " root=tk.Tk(); root.withdraw(); root.attributes('-topmost', True)\n"
+        " mode=sys.argv[1] if len(sys.argv)>1 else 'open'\n"
+        " name=sys.argv[2] if len(sys.argv)>2 else ''\n"
+        " if mode=='folder': p=filedialog.askdirectory(title='Select game folder')\n"
+        " elif mode=='save': p=filedialog.asksaveasfilename(title='Save file', initialfile=name)\n"
+        " else: p=filedialog.askopenfilename(title='Open file')\n"
+        " root.destroy()\n"
+        " if p: print(p, flush=True)\n"
+        "except Exception as e:\n"
+        " print('Selene file picker: '+str(e), file=sys.stderr)\n"
+        " sys.exit(1)\n";
 
     const char *tkinter_mode = mode == SELENE_PICKER_OPEN_FOLDER ? "folder" :
                                mode == SELENE_PICKER_SAVE_FILE ? "save" : "open";
