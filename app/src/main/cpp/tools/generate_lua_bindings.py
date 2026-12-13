@@ -6612,7 +6612,7 @@ def render_manifest_library_binding(
     probe_records = []
     for type_name, c_type, fields in abi_types:
         probe_records.append(
-            f'    {{ "{type_name}", NULL, sizeof({c_type}), '
+            f'    {{ "{c_type}", NULL, sizeof({c_type}), '
             f'SELENE_ABI_ALIGNOF({c_type}), 0 }},'
         )
         for field in fields:
@@ -6627,7 +6627,7 @@ def render_manifest_library_binding(
             ):
                 continue
             probe_records.append(
-                f'    {{ "{type_name}", "{field_name}", 0, 0, '
+                f'    {{ "{c_type}", "{field_name}", 0, 0, '
                 f'offsetof({c_type}, {field_name}) }},'
             )
 
