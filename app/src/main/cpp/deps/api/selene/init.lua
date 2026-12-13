@@ -45,6 +45,7 @@ end
 
 local raylib = try_require("raylib") or {}
 local raymath = try_require("raymath")
+local raudio = try_require("raudio")
 local rlgl = try_require("rlgl")
 local rcamera = try_require("rcamera")
 local android = try_require("selene.android") or {}
@@ -165,6 +166,7 @@ end
 
 local modules = { raylib }
 if raymath then modules[#modules + 1] = raymath end
+if raudio then modules[#modules + 1] = raudio end
 if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
 modules[#modules + 1] = android
@@ -174,6 +176,7 @@ modules[#modules + 1] = core
 local selene = {
     raylib = raylib,
     raymath = raymath,
+    raudio = raudio,
     rlgl = rlgl,
     rcamera = rcamera,
     android = android,
