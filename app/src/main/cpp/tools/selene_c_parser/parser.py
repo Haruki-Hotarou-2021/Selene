@@ -84,7 +84,7 @@ def _make_parameter(text: str, name: str | None) -> Parameter:
     try:
         parsed = parse_declaration(text)
     except ValueError:
-        return _make_parameter(text, name)
+        return Parameter(text, name)
     return Parameter(text, name, parsed.specifiers, parsed.declarator)
 
 
@@ -111,7 +111,7 @@ def _parameter(tokens):
     # nested callback parameter name for the outer parameter's name.
     for i in range(len(values) - 2):
         if values[i:i + 3] == ["(", "*", ")"]:
-            return Parameter(text, None)
+            return _make_parameter(text, None)
 
     identifiers = [
         (i, value) for i, value in enumerate(values)
@@ -137,7 +137,7 @@ def _parameter(tokens):
         elif len(candidates) >= 2 or builtin_type_present:
             name = candidate
 
-    return Parameter(text, name)
+    return _make_parameter(text, name)
 
 def _without_compiler_attributes(tokens):
     """Remove compiler-only attributes from a declaration token sequence."""
