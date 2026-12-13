@@ -580,6 +580,28 @@ def ast_functions_for_ffi(header_ast) -> list[dict]:
     return lowered
 
 
+def validate_enum_inventory(ast_enums, legacy_enums, context: str) -> None:
+    ast_names = {
+        item.name
+        for enum in ast_enums
+        for item in enum.enumerators
+    }
+    legacy_names = {
+        value.get("name")
+        for enum in legacy_enums
+        for value in enum.get("values", [])
+        if value.get("name")
+    }
+    if ast_names != legacy_names:
+        missing = sorted(legacy_names - ast_names)
+        extra = sorted(ast_names - legacy_names)
+        fail(
+            f"AST/legacy enum inventory mismatch for {context}: "
+            f"AST={len(ast_names)}, legacy={len(legacy_names)}, "
+            f"missing_from_AST={missing[:12]}, extra_in_AST={extra[:12]}"
+        )
+
+
 def validate_header_function_inventory(
     source: str,
     data: dict,
@@ -5246,6 +5268,7 @@ def generate_core_lua_binding(parser: Path) -> None:
             "Selene Core AST/legacy function inventory mismatch: "
             f"AST={len(core_ast_names)}, legacy={len(core_legacy_names)}"
         )
+    validate_enum_inventory(core_ast.enums, data.get("enums", []), "core.h")
     # Keep legacy ABI lowering until AST output has full ABI-equivalence coverage.
     write_text(
         CORE_JSON.with_suffix(".ast.json"),
@@ -5789,6 +5812,7 @@ def generate_single_header_binding(
             f"AST/legacy function inventory mismatch for {header.name}: "
             f"AST={len(ast_names)}, legacy={len(legacy_names)}"
         )
+    validate_enum_inventory(header_ast.enums, data.get("enums", []), header.name)
     # Keep legacy ABI lowering until AST output has full ABI-equivalence coverage.
     ast_path = json_path.with_suffix(".ast.json")
     write_text(ast_path, json.dumps(asdict(header_ast), indent=2) + "\n")
