@@ -568,6 +568,7 @@ def ast_functions_for_ffi(header_ast) -> list[dict]:
         lowered.append({
             "name": function.name,
             "returnType": function.return_type.strip(),
+            "callingConvention": function.calling_convention,
             "params": [],
             "description": "",
             "_ast_cdecl": cdecl,
