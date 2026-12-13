@@ -5224,7 +5224,7 @@ def generate_core_lua_binding(parser: Path) -> None:
             "Selene Core AST/legacy function inventory mismatch: "
             f"AST={len(core_ast_names)}, legacy={len(core_legacy_names)}"
         )
-    data["functions"] = core_ast_functions
+    # Keep legacy ABI lowering until AST output has full ABI-equivalence coverage.
     write_text(
         CORE_JSON.with_suffix(".ast.json"),
         json.dumps(asdict(core_ast), indent=2) + "\\n",
@@ -5751,7 +5751,7 @@ def generate_single_header_binding(
             f"AST/legacy function inventory mismatch for {header.name}: "
             f"AST={len(ast_names)}, legacy={len(legacy_names)}"
         )
-    data["functions"] = ast_functions
+    # Keep legacy ABI lowering until AST output has full ABI-equivalence coverage.
     ast_path = json_path.with_suffix(".ast.json")
     write_text(ast_path, json.dumps(asdict(header_ast), indent=2) + "\n")
     print(
