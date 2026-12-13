@@ -200,11 +200,18 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
             if v in (";","{","}"): break
             i+=1
         if paren is None:
-            continue
+            raise ValueError(
+                f"Unsupported exported declaration after {export_macro} at line {line}"
+            )
         # Function name is the identifier immediately before its parameter list.
         name_index=paren-1
-        if name_index<start+1 or not (tokens[name_index].value[0].isalpha() or tokens[name_index].value[0]=="_"):
-            i=paren+1; continue
+        if name_index<start+1 or not (
+            tokens[name_index].value
+            and (tokens[name_index].value[0].isalpha() or tokens[name_index].value[0]=="_")
+        ):
+            raise ValueError(
+                f"Unsupported exported declarator after {export_macro} at line {line}"
+            )
         name=tokens[name_index].value
         depth=1; j=paren+1
         while j<len(tokens) and depth:
@@ -217,7 +224,9 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
         k=j
         while k<len(tokens) and tokens[k].value not in (";","{","}"): k+=1
         if k>=len(tokens) or tokens[k].value not in (";", "{"):
-            i=max(j,k+1); continue
+            raise ValueError(
+                f"Missing declaration terminator for exported function {name} at line {line}"
+            )
         declaration_tokens=tokens[start:k+1]
         params_tokens=tokens[paren+1:j-1]
         params=tuple(_parameter(p) for p in _split_top_level(params_tokens))
