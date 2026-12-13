@@ -28,6 +28,7 @@ class ParserTests(unittest.TestCase):
         """
         ast = parse_header(source)
         self.assertEqual([item.name for item in ast.types], ["Thing"])
+        self.assertEqual([field.name for field in ast.types[0].fields], ["value"])
         self.assertEqual(ast.enums[0].name, "Mode")
         self.assertEqual([item.name for item in ast.enums[0].enumerators], ["MODE_A", "MODE_B"])
         self.assertEqual(ast.callbacks[0].name, "DoneCallback")
