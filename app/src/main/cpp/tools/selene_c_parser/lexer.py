@@ -6,71 +6,93 @@ conditional compilation is not evaluated.
 """
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class Token:
     value: str
     line: int
 
+
+# C punctuators are matched longest-first. Keeping compound operators intact is
+# important for expressions in array bounds, enum values and attributes.
+_PUNCTUATORS = (
+    "%:%:", ">>=", "<<=", "...", "->*", "##", "->", "++", "--",
+    "<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "*=", "/=",
+    "%=", "+=", "-=", "&=", "^=", "|=", "<:", ":>", "<%", "%>",
+    "%:",
+)
+
+
 def tokenize(source: str) -> list[Token]:
-    # Skip directives lexically, rather than preprocessing the source.
-    # This avoids treating '#' inside comments or literals as directives.
     tokens: list[Token] = []
     i = 0
     line = 1
     n = len(source)
     line_has_code = False
+
     while i < n:
         c = source[i]
-        if c == "\n":
+        if c == "\\n":
             line += 1
             line_has_code = False
             i += 1
             continue
-        if c in (" ", "\t", "\r", "\f", "\v"):
+        if c in (" ", "\\t", "\\r", "\\f", "\\v"):
             i += 1
             continue
-        # Skip preprocessor logical lines without confusing '#' inside
-        # comments or literals with a directive.
+
+        # A preprocessing directive starts only at the first non-whitespace
+        # position of a logical line. Continued lines remain part of it.
         if c == "#" and not line_has_code:
             while i < n:
-                newline = source.find("\n", i)
+                newline = source.find("\\n", i)
                 if newline < 0:
                     i = n
                     break
-                tail = source[i:newline].rstrip("\r\t ")
+                tail = source[i:newline].rstrip("\\r\\t ")
                 line += 1
                 i = newline + 1
-                if tail.endswith("\\"):
+                if tail.endswith("\\\\"):
                     continue
                 line_has_code = False
                 break
             continue
+
         if source.startswith("//", i):
-            j = source.find("\n", i)
-            i = n if j < 0 else j
+            newline = source.find("\\n", i)
+            i = n if newline < 0 else newline
             continue
+
         if source.startswith("/*", i):
-            j = source.find("*/", i + 2)
-            if j < 0:
-                raise ValueError(f"Unterminated block comment at line {line}")
-            newlines = source[i:j + 2].count("\n")
-            line += newlines
+            start_line = line
+            end = source.find("*/", i + 2)
+            if end < 0:
+                raise ValueError(f"Unterminated block comment at line {start_line}")
+            comment = source[i:end + 2]
+            newlines = comment.count("\\n")
             if newlines:
+                line += newlines
                 line_has_code = False
-            i = j + 2
+            i = end + 2
             continue
+
         if c in ('"', "'"):
             quote = c
             start = i
             start_line = line
             i += 1
             while i < n:
-                if source[i] == "\n":
-                    line += 1
-                if source[i] == "\\":
+                current = source[i]
+                if current == "\\\\":
+                    # Escaped newlines are part of the literal but still
+                    # advance the physical source line counter.
+                    if i + 1 < n and source[i + 1] == "\\n":
+                        line += 1
                     i += 2
                     continue
-                if source[i] == quote:
+                if current == "\\n":
+                    line += 1
+                if current == quote:
                     i += 1
                     break
                 i += 1
@@ -79,8 +101,7 @@ def tokenize(source: str) -> list[Token]:
             tokens.append(Token(source[start:i], start_line))
             line_has_code = True
             continue
-        # Keep C numeric preprocessing tokens intact (array bounds, enum
-        # values, integer suffixes, floating exponents, etc.).
+
         if c.isdigit() or (c == "." and i + 1 < n and source[i + 1].isdigit()):
             j = i + 1
             while j < n and (source[j].isalnum() or source[j] in "._"):
@@ -89,6 +110,7 @@ def tokenize(source: str) -> list[Token]:
             line_has_code = True
             i = j
             continue
+
         if c.isalpha() or c == "_":
             j = i + 1
             while j < n and (source[j].isalnum() or source[j] == "_"):
@@ -97,12 +119,19 @@ def tokenize(source: str) -> list[Token]:
             line_has_code = True
             i = j
             continue
-        if source.startswith("...", i):
-            tokens.append(Token("...", line))
+
+        punctuator = next(
+            (item for item in _PUNCTUATORS if source.startswith(item, i)),
+            None,
+        )
+        if punctuator is not None:
+            tokens.append(Token(punctuator, line))
             line_has_code = True
-            i += 3
+            i += len(punctuator)
             continue
+
         tokens.append(Token(c, line))
         line_has_code = True
         i += 1
+
     return tokens
