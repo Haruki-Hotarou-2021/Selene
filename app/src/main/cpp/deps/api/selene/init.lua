@@ -52,6 +52,72 @@ local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
 
 ------------------------------------------------------------------------
+-- Raylib filesystem bridge: preserve FilePathList ABI while sourcing
+-- directory entries and metadata from the Selene VFS.
+------------------------------------------------------------------------
+do
+    local ffi_ok, ffi = pcall(require, "ffi")
+    if ffi_ok and type(vfs) == "table" then
+        local file_path_lists = setmetatable({}, { __mode = "k" })
+
+        local function make_file_path_list(paths)
+            local count = #paths
+            local list = ffi.new("FilePathList")
+            local storage = ffi.new("char *[?]", math.max(count, 1))
+            local strings = {}
+            for i = 1, count do
+                local value = tostring(paths[i] or "")
+                local buffer = ffi.new("char[?]", #value + 1)
+                ffi.copy(buffer, value, #value)
+                buffer[#value] = 0
+                strings[i] = buffer
+                storage[i - 1] = buffer
+            end
+            list.capacity = count
+            list.count = count
+            list.paths = storage
+            file_path_lists[list] = { storage, strings }
+            return list
+        end
+
+        rawset(raylib, "FileExists", function(path)
+            return vfs.FileExists(tostring(path))
+        end)
+        rawset(raylib, "DirectoryExists", function(path)
+            return vfs.DirectoryExists(tostring(path))
+        end)
+        rawset(raylib, "LoadDirectoryFiles", function(path)
+            return make_file_path_list(vfs.ListDirectory(tostring(path or ".")))
+        end)
+        rawset(raylib, "LoadDirectoryFilesEx", function(path, filter, scan_subdirs)
+            return make_file_path_list(vfs.ListDirectory(
+                tostring(path or "."),
+                filter,
+                not not scan_subdirs
+            ))
+        end)
+        rawset(raylib, "UnloadDirectoryFiles", function(files)
+            file_path_lists[files] = nil
+        end)
+
+        -- Compatibility aliases used by older Raylib releases and scripts.
+        rawset(raylib, "GetDirectoryFiles", raylib.LoadDirectoryFiles)
+        rawset(raylib, "GetDirectoryFilesEx", raylib.LoadDirectoryFilesEx)
+        rawset(raylib, "UnloadDirectoryFiles", raylib.UnloadDirectoryFiles)
+        rawset(raylib, "GetDirectoryFileCount", function(path)
+            return vfs.GetDirectoryFileCount(tostring(path or "."))
+        end)
+        rawset(raylib, "GetDirectoryFileCountEx", function(path, filter, scan_subdirs)
+            return vfs.GetDirectoryFileCount(
+                tostring(path or "."),
+                filter,
+                not not scan_subdirs
+            )
+        end)
+    end
+end
+
+------------------------------------------------------------------------
 -- 2) Tabela unificada `selene`
 ------------------------------------------------------------------------
 
