@@ -107,9 +107,30 @@ def parse_exported_functions(source: str, export_macro: str) -> list[Function]:
         # Skip declaration specifiers/attributes until the first top-level
         # opening parenthesis; in exported APIs this is the function declarator.
         paren=None
+        attribute_names = {
+            "__attribute__", "__attribute", "__declspec", "__asm__",
+            "__asm", "asm", "_Alignas", "alignas",
+        }
         while i<len(tokens):
             v=tokens[i].value
             if v=="(":
+                previous = tokens[i - 1].value if i > start + 1 else ""
+                if previous in attribute_names:
+                    # Skip balanced compiler attributes; their parentheses
+                    # are not the exported function's parameter list.
+                    depth = 1
+                    i += 1
+                    while i < len(tokens) and depth:
+                        if tokens[i].value == "(":
+                            depth += 1
+                        elif tokens[i].value == ")":
+                            depth -= 1
+                        i += 1
+                    if depth:
+                        raise ValueError(
+                            f"Unterminated compiler attribute after {export_macro} at line {line}"
+                        )
+                    continue
                 paren=i; break
             if v in (";","{","}"): break
             i+=1
