@@ -5976,11 +5976,12 @@ def validate_generated_raylib_modules() -> None:
             fail(f"Raylib binding module was not generated: {module_path}")
 
         source = read_text(module_path)
+        module_name = module_path.stem
         missing = [
             name for name in functions
             if (
-                f"rawset(raylib, '{name}'" not in source
-                and f'rawset(raylib, "{name}"' not in source
+                f"rawset({module_name}, '{name}'" not in source
+                and f'rawset({module_name}, "{name}"' not in source
             )
         ]
         if missing:
