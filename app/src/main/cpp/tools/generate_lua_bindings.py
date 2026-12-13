@@ -6168,6 +6168,26 @@ def load_binding_manifest() -> dict:
             ids.append(entry["id"])
         if len(ids) != len(set(ids)):
             fail(f"Duplicate id in binding manifest '{collection}'.")
+    for library in manifest["libraries"]:
+        if library.get("id") == "raylib":
+            continue
+        if library.get("kind") != "c":
+            fail(f"Manifest library {library.get('id')!r} must use kind='c'.")
+        if not isinstance(library.get("root"), str) or not library["root"]:
+            fail(f"Manifest library {library['id']} is missing its header root.")
+        patterns = library.get("public_header_globs")
+        if not isinstance(patterns, list) or not patterns or not all(isinstance(item, str) for item in patterns):
+            fail(f"Manifest library {library['id']} needs public_header_globs.")
+        if not isinstance(library.get("export_macro"), str) or not library["export_macro"]:
+            fail(f"Manifest library {library['id']} needs an export_macro.")
+        umbrella = library.get("umbrella_header")
+        if not isinstance(umbrella, str) or not umbrella or Path(umbrella).is_absolute() or ".." in Path(umbrella).parts:
+            fail(f"Manifest library {library['id']} needs a safe relative umbrella_header.")
+        if not isinstance(library.get("preprocessor_defines", {}), dict):
+            fail(f"Manifest library {library['id']} has invalid preprocessor_defines.")
+        if not isinstance(library.get("preprocessor_undefines", []), list):
+            fail(f"Manifest library {library['id']} has invalid preprocessor_undefines.")
+
     parser = manifest.get("parser", {})
     if parser.get("implementation") != "selene-c-parser":
         fail("The manifest must select the generic Selene C parser.")
