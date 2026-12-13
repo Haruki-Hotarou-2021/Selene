@@ -72,6 +72,12 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     # Override upstream hidden visibility so ffi.C can resolve public C symbols.
     set_target_properties(box2d PROPERTIES C_VISIBILITY_PRESET default)
     set_target_properties(box3d PROPERTIES C_VISIBILITY_PRESET default)
+    # Box2D's 128-bit SIMD implementation uses SSE intrinsics. 32-bit x86
+    # GCC/Clang targets do not enable SSE by default, unlike x86_64.
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND (MINGW OR UNIX))
+        target_compile_options(box2d PRIVATE
+            $<$<C_COMPILER_ID:GNU,Clang>:-msse>)
+    endif()
 
     # PhysicsFS: same archive/storage support as Android.
     set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "" FORCE)
