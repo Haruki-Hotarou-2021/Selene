@@ -27,6 +27,7 @@ class TypeDeclaration:
     kind: str
     declaration: str
     line: int
+    fields: tuple[Parameter, ...] = ()
 
 @dataclass(frozen=True)
 class Enumerator:
@@ -195,7 +196,12 @@ def parse_header(source: str, export_macro: str | None = None) -> HeaderAST:
                     names = [t.value for t in tokens[close + 1:end] if t.value != "*"]
                     name = names[-1] if names else tag
                     if name:
-                        types.append(TypeDeclaration(name, kind, _tokens_text(tokens[start:end + 1]), line))
+                        fields = tuple(
+                            _parameter(part)
+                            for part in _split_top_level(tokens[j + 1:close], delimiter=";")
+                            if part
+                        )
+                        types.append(TypeDeclaration(name, kind, _tokens_text(tokens[start:end + 1]), line, fields))
                     i = end + 1
                     continue
         if j < len(tokens) and tokens[j].value == "enum":
