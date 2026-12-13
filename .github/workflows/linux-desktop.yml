@@ -83,7 +83,7 @@ jobs:
         run: |
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
           install -m 0755 package/selene AppDir/usr/bin/selene
-          install -m 0644 package/Selene.desktop AppDir/usr/share/applications/Selene.desktop
+          install -m 0644 package/share/applications/Selene.desktop AppDir/usr/share/applications/Selene.desktop
           install -m 0644 package/share/icons/hicolor/scalable/apps/Selene.svg AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg
           cat > AppDir/AppRun <<'EOF'
           #!/bin/sh
