@@ -34,14 +34,14 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(ast.callbacks[0].name, "DoneCallback")
         self.assertEqual(ast.typedefs[0].name, "Handle")
 
-    def test_comments_and_inline_body_are_not_mistaken_for_api(self):
+    def test_comments_are_ignored_and_inline_functions_are_included(self):
         source = """
         // API void Fake(void);
         API static inline float Real(float x) { return x; }
         /* API void AlsoFake(void); */
         API void Next(void);
         """
-        self.assertEqual([x.name for x in parse_exported_functions(source, "API")], ["Next"])
+        self.assertEqual([x.name for x in parse_exported_functions(source, "API")], ["Real", "Next"])
 
 if __name__ == "__main__":
     unittest.main()
