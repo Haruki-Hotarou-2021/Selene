@@ -37,6 +37,18 @@ class ParserTests(unittest.TestCase):
         self.assertEqual([item.name for item in parsed], ["Visible", "Exported"])
         self.assertEqual([item.return_type for item in parsed], ["int", "void"])
 
+    def test_calling_conventions_are_preserved_separately(self):
+        source = """
+        API unsigned long WINAPI GetNativeValue(void);
+        API void __cdecl ResetNativeState(void);
+        """
+        parsed = parse_exported_functions(source, "API")
+        self.assertEqual([item.return_type for item in parsed], ["unsigned long", "void"])
+        self.assertEqual(
+            [item.calling_convention for item in parsed],
+            ["stdcall", "cdecl"],
+        )
+
     def test_multiline_and_nested_function_pointer(self):
         source = """
         API int First(
