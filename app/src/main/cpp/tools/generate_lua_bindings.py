@@ -5930,13 +5930,20 @@ def generate_raylib_multi_header(raylib_version: str) -> None:
     # The first invocation (inside generate_raylib) may happen before their
     # files are emitted; main() invokes this again after manifest generation.
     manifest = load_binding_manifest()
-    for library in manifest["libraries"]:
-        library_id = library.get("id")
-        if not library_id or library_id == "raylib":
-            continue
+    expected_library_modules = {
+        library["id"] for library in manifest["libraries"]
+        if library.get("id") and library.get("id") != "raylib"
+    }
+    for library_id in sorted(expected_library_modules):
         module_path = API_DIR / library_id / f"{library_id}.lua"
-        if module_path.is_file():
-            module_files.append((module_path, library_id))
+        if not module_path.is_file():
+            fail(f"Cannot embed missing manifest binding module: {module_path}")
+        module_files.append((module_path, library_id))
+
+    embedded_names = {name for _, name in module_files}
+    missing_embedded = sorted(expected_library_modules - embedded_names)
+    if missing_embedded:
+        fail("Generated library modules are missing from the embedded registry: " + ", ".join(missing_embedded))
 
     output: list[str] = []
     output.extend([
@@ -6056,8 +6063,11 @@ def validate_generated_library_modules() -> None:
             fail(f"Manifest library binding was not generated: {module_path}")
         source = read_text(module_path)
         names_path = module_path.with_suffix(".functions.json")
+        abi_source_path = API_DIR / library_id / f"{library_id}_abi.c"
         if not names_path.is_file():
             fail(f"{library_id} function inventory was not written: {names_path}")
+        if not abi_source_path.is_file():
+            fail(f"{library_id} target ABI probe was not generated: {abi_source_path}")
         function_names = json.loads(read_text(names_path))
         for name in function_names:
             if f'M[{lua_string(name)}] = ffi.C[{lua_string(name)}]' not in source:
@@ -6668,7 +6678,6 @@ def generate_raylib(
     validate_generated_raylib_modules()
 
     # Embed all generated Lua modules into raylib-lua.h
-    generate_raylib_multi_header(raylib_version)
 
     print("Raylib family:")
     print(f"  Modules: raylib, raymath, rlgl, rcamera (audio APIs are in raylib)")
