@@ -113,6 +113,7 @@ B2_API void b2PublicFunction(void);
         prepared = generator.prepare_manifest_header(source, {"id": "box2d"})
         self.assertNotIn("b2InternalAssert", prepared)
         self.assertIn("b2PublicFunction", prepared)
+        self.assertEqual(len(prepared.splitlines()), len(source.splitlines()))
 
     def test_core_define_renderer_targets_module_table(self):
         rendered = generator.render_define(
