@@ -96,7 +96,7 @@ void SetWindowSize(int width, int height)
     TRACELOG(LOG_INFO, "WINDOW: Android logical size set to %ix%i (display %ix%i, render %ix%i)",
         width, height, displayWidth, displayHeight, CORE.Window.render.width, CORE.Window.render.height);
     // SELENE_ANDROID_SET_WINDOW_SIZE
-}"
+}
 ]=])
 
 string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_SET_WINDOW_SIZE}" OLD_SET_WINDOW_SIZE_INDEX)
