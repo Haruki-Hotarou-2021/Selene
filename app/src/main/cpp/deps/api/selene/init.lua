@@ -303,7 +303,7 @@ local function poll_events()
                 if not ok then pcall(print, "[Selene focus] " .. tostring(err)) end
             end
             emit_event("focus", focused)
-            if focused then emit_event("resume") else emit_event("blur"); emit_event("pause") end
+            if not focused then emit_event("blur") end
         end
         last_focus = focused
     end
