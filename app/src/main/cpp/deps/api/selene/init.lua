@@ -300,6 +300,24 @@ local function poll_events()
 end
 rawset(selene, "poll_events", poll_events)
 
+-- All application loops eventually ask Raylib whether the window should
+-- close. Wrap that query so Core/platform queues are pumped even when a game
+-- does not use the optional Launcher guards.
+do
+    local native_window_should_close = rawget(selene, "WindowShouldClose")
+    if type(native_window_should_close) == "function" then
+        local function pumped_window_should_close(...)
+            poll_events()
+            return native_window_should_close(...)
+        end
+        rawset(selene, "WindowShouldClose", pumped_window_should_close)
+        if type(raylib) == "table" then
+            rawset(raylib, "WindowShouldClose", pumped_window_should_close)
+        end
+        rawset(_G, "WindowShouldClose", pumped_window_should_close)
+    end
+end
+
 -----------------------------------------------------------------------
 -- 2c) Read-only configurável de `selene`, `sel` e `rl`
 -----------------------------------------------------------------------
