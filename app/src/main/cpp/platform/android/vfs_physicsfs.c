@@ -4008,6 +4008,39 @@ static bool SeleneAndroidVFSResolveDirectory(
     return SeleneAndroidVFSBuildQualifiedPath(storage, relativeResolved, qualifiedDirectory, qualifiedDirectorySize);
 }
 
+/* If the preferred storage contains an empty shadow directory, inspect
+ * the same relative directory in the remaining mounted storages. This keeps
+ * directory enumeration useful when the game root is in one storage while
+ * its shared games/ content is supplied by another (for example assets/). */
+static bool SeleneAndroidVFSAppendStorageDirectory(
+    SeleneAndroidVFSStorage storage,
+    const char *relativePath,
+    const char *currentVirtualDirectory,
+    const char *filter,
+    bool scanSubdirs,
+    SeleneAndroidVFSStringList *list
+)
+{
+    if (!relativePath || !list) return false;
+    if (storage == SELENE_ANDROID_VFS_STORAGE_USER && g_user_path[0] == '\0') return true;
+
+    char virtualDirectory[SELENE_ANDROID_VFS_MAX_PATH];
+    char qualifiedDirectory[SELENE_ANDROID_VFS_MAX_PATH];
+
+    if (!SeleneAndroidVFSBuildVirtualPath(
+            storage, relativePath, virtualDirectory, sizeof(virtualDirectory))) return true;
+
+    if (currentVirtualDirectory && strcmp(virtualDirectory, currentVirtualDirectory) == 0) return true;
+    if (!PHYSFS_isDirectory(virtualDirectory)) return true;
+
+    if (!SeleneAndroidVFSBuildQualifiedPath(
+            storage, relativePath, qualifiedDirectory, sizeof(qualifiedDirectory))) return false;
+
+    return SeleneAndroidVFSEnumerateDirectoryRecursive(
+        virtualDirectory, qualifiedDirectory, filter, scanSubdirs, list);
+}
+
+
 char **SeleneAndroidVFSListDirectoryEx(
     const char *directory,
     const char *filter,
@@ -4093,6 +4126,75 @@ char **SeleneAndroidVFSListDirectoryEx(
     {
         SeleneAndroidVFSStringListFree(&list);
         return NULL;
+    }
+
+    /* An empty directory in the preferred storage must not hide files
+       supplied by another mounted storage. Keep explicit protocol paths
+       isolated; only unqualified paths use the cross-storage fallback. */
+    SeleneAndroidVFSStorage explicitStorage;
+    const char *explicitRelative = NULL;
+    const bool explicitPath = SeleneAndroidVFSParseProtocol(
+        directory, &explicitStorage, &explicitRelative);
+
+    if (list.count == 0 && !explicitPath)
+    {
+        const char *cleanPath = SeleneAndroidVFSStripLeadingSlashes(directory);
+        char rootedPath[SELENE_ANDROID_VFS_MAX_PATH];
+
+        if (g_game_root_valid &&
+            g_game_root_saf_alias[0] == '\0' &&
+            SeleneAndroidVFSGameRootRelative(cleanPath, rootedPath, sizeof(rootedPath)))
+        {
+            if (!SeleneAndroidVFSAppendStorageDirectory(
+                    g_game_root_storage, rootedPath, virtualDirectory,
+                    filter, scanSubdirs, &list))
+            {
+                SeleneAndroidVFSStringListFree(&list);
+                return NULL;
+            }
+        }
+
+        static const SeleneAndroidVFSStorage fallbackOrder[] = {
+            SELENE_ANDROID_VFS_STORAGE_INTERNAL,
+            SELENE_ANDROID_VFS_STORAGE_EXTERNAL,
+            SELENE_ANDROID_VFS_STORAGE_USER,
+            SELENE_ANDROID_VFS_STORAGE_ASSETS
+        };
+
+        for (size_t i = 0; i < sizeof(fallbackOrder) / sizeof(fallbackOrder[0]); ++i)
+        {
+            SeleneAndroidVFSStorage storage = fallbackOrder[i];
+
+            if (g_game_root_valid &&
+                g_game_root_saf_alias[0] == '\0' &&
+                storage == g_game_root_storage)
+            {
+                /* The game-root-relative path above was already checked.
+                   Still check the storage root if it is a different path. */
+                char rootedVirtual[SELENE_ANDROID_VFS_MAX_PATH];
+                if (SeleneAndroidVFSBuildVirtualPath(
+                        storage, rootedPath, rootedVirtual, sizeof(rootedVirtual)) &&
+                    strcmp(rootedVirtual, virtualDirectory) != 0)
+                {
+                    if (!SeleneAndroidVFSAppendStorageDirectory(
+                            storage, cleanPath, virtualDirectory,
+                            filter, scanSubdirs, &list))
+                    {
+                        SeleneAndroidVFSStringListFree(&list);
+                        return NULL;
+                    }
+                }
+                continue;
+            }
+
+            if (!SeleneAndroidVFSAppendStorageDirectory(
+                    storage, cleanPath, virtualDirectory,
+                    filter, scanSubdirs, &list))
+            {
+                SeleneAndroidVFSStringListFree(&list);
+                return NULL;
+            }
+        }
     }
 
     if (fileCount) *fileCount = list.count;
