@@ -161,5 +161,32 @@ endif()
 
 string(REPLACE "${OLD_REBIND_BUFFER_GEOMETRY}" "${NEW_REBIND_BUFFER_GEOMETRY}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
 
+# Keep Android in control of the initial native surface dimensions too.
+# Raylib's initialization path otherwise constrains the buffer to the logical
+# render size and then resets render/currentFbo to screen size, producing a
+# mismatched EGL surface and GL viewport on the very first launch.
+set(OLD_INITIAL_BUFFER_GEOMETRY "ANativeWindow_setBuffersGeometry(platform.app->window, CORE.Window.render.width, CORE.Window.render.height, displayFormat);")
+set(NEW_INITIAL_BUFFER_GEOMETRY "ANativeWindow_setBuffersGeometry(platform.app->window, 0, 0, displayFormat);")
+
+string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_INITIAL_BUFFER_GEOMETRY}" OLD_INITIAL_BUFFER_GEOMETRY_INDEX)
+if(OLD_INITIAL_BUFFER_GEOMETRY_INDEX EQUAL -1)
+    message(FATAL_ERROR "Raylib Android initial buffer-geometry block not found")
+endif()
+
+string(REPLACE "${OLD_INITIAL_BUFFER_GEOMETRY}" "${NEW_INITIAL_BUFFER_GEOMETRY}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
+# The first INIT_WINDOW path initializes rlgl and its default viewport after
+# InitGraphicsDevice(). Re-apply the physical/logical framebuffer calculation
+# only after the GL context and rlgl are fully ready.
+set(OLD_INITIAL_VIEWPORT "                    SetupViewport(CORE.Window.currentFbo.width, CORE.Window.currentFbo.height);")
+set(NEW_INITIAL_VIEWPORT "                    SetupViewport(CORE.Window.currentFbo.width, CORE.Window.currentFbo.height);\n\n                    SeleneRefreshAndroidFramebuffer(CORE.Window.screen.width, CORE.Window.screen.height);")
+
+string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_INITIAL_VIEWPORT}" OLD_INITIAL_VIEWPORT_INDEX)
+if(OLD_INITIAL_VIEWPORT_INDEX EQUAL -1)
+    message(FATAL_ERROR "Raylib Android initial viewport setup block not found")
+endif()
+
+string(REPLACE "${OLD_INITIAL_VIEWPORT}" "${NEW_INITIAL_VIEWPORT}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
 file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
 message(STATUS "Applied Selene Android SetWindowSize and orientation-resize patch to Raylib")
