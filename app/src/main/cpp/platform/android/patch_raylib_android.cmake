@@ -82,7 +82,7 @@ set(NEW_SET_WINDOW_SIZE [=[
  * native buffer geometry does not resize the Activity surface and can leave
  * EGL's surface size out of sync with Raylib's viewport.
  */
-static void SeleneRefreshAndroidFramebuffer(int logicalWidth, int logicalHeight)
+static void SeleneRefreshAndroidFramebuffer(int logicalWidth, int logicalHeight, bool matchSurfaceSize)
 {
     if (!CORE.Window.ready || (platform.app == NULL) || (platform.app->window == NULL)) return;
 
@@ -95,8 +95,18 @@ static void SeleneRefreshAndroidFramebuffer(int logicalWidth, int logicalHeight)
     CORE.Window.display.width = displayWidth;
     CORE.Window.display.height = displayHeight;
 
-    if ((logicalWidth > 0) && (logicalHeight > 0))
+    // Orientation changes must also update the logical screen dimensions
+    // when the game is using the full Android surface. Keeping the previous
+    // landscape screen size here leaves GetScreenWidth/Height, the projection
+    // and the default framebuffer at the old dimensions after rotation.
+    if (matchSurfaceSize)
     {
+        CORE.Window.screen.width = displayWidth;
+        CORE.Window.screen.height = displayHeight;
+    }
+    else if ((logicalWidth > 0) && (logicalHeight > 0))
+    {
+        // An explicit SetWindowSize() request keeps its requested logical size.
         CORE.Window.screen.width = logicalWidth;
         CORE.Window.screen.height = logicalHeight;
     }
@@ -153,7 +163,7 @@ void SetWindowSize(int width, int height)
         return;
     }
 
-    SeleneRefreshAndroidFramebuffer(width, height);
+    SeleneRefreshAndroidFramebuffer(width, height, false);
     // SELENE_ANDROID_SET_WINDOW_SIZE
 }
 ]=])
@@ -178,9 +188,9 @@ set(NEW_CONFIG_CHANGED "        case APP_CMD_CONFIG_CHANGED:
         case APP_CMD_WINDOW_RESIZED:
         case APP_CMD_CONTENT_RECT_CHANGED:
         {
-            // Preserve the current logical resolution/aspect ratio, but rebuild
-            // the viewport from Android's new physical surface dimensions.
-            SeleneRefreshAndroidFramebuffer(CORE.Window.screen.width, CORE.Window.screen.height);
+            // Follow Android's new surface dimensions after rotation so the
+            // logical screen, render target and viewport all switch orientation.
+            SeleneRefreshAndroidFramebuffer(0, 0, true);
         } break;")
 
 if(NOT RAYLIB_ANDROID_CONTENT MATCHES "case APP_CMD_CONFIG_CHANGED:")
@@ -197,7 +207,7 @@ set(OLD_CONTEXT_REBIND "                    platform.contextRebindRequired = fal
                 else")
 set(NEW_CONTEXT_REBIND "                    platform.contextRebindRequired = false;
 
-                    SeleneRefreshAndroidFramebuffer(CORE.Window.screen.width, CORE.Window.screen.height);
+                    SeleneRefreshAndroidFramebuffer(0, 0, true);
                 }
                 else")
 
