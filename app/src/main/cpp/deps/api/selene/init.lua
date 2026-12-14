@@ -54,42 +54,30 @@ local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
 
 ------------------------------------------------------------------------
--- Raylib filesystem bridge: preserve FilePathList ABI while sourcing
--- directory entries and metadata from the Selene VFS.
-------------------------------------------------------------------------
+-- Raylib filesystem bridge: expose VFS directory entries as Lua strings.
+--
+-- FilePathList is represented here as a Lua table because these wrappers
+-- are consumed by Lua code, not by native Raylib functions. This avoids
+-- leaking char* pointers/FFI cdata into games and keeps the API portable.
+-- paths uses zero-based keys to remain compatible with Raylib's FilePathList.
+-----------------------------------------------------------------------
 do
-    local ffi_ok, ffi = pcall(require, "ffi")
-    if ffi_ok and type(vfs) == "table" then
-        local file_path_lists = setmetatable({}, { __mode = "k" })
+    if type(vfs) == "table" then
+        local function make_file_path_list(entries)
+            entries = type(entries) == "table" and entries or {}
 
-        local function make_file_path_list(paths)
-            local count = #paths
-            local storage = ffi.new("char *[?]", math.max(count, 1))
-            local strings = {}
+            local count = #entries
+            local paths = {}
 
             for i = 1, count do
-                local value = tostring(paths[i] or "")
-                local buffer = ffi.new("char[?]", #value + 1)
-                ffi.copy(buffer, value, #value)
-                buffer[#value] = 0
-                strings[i - 1] = buffer
-                storage[i - 1] = buffer
+                paths[i - 1] = tostring(entries[i] or "")
             end
 
-            -- This object is consumed only by the Lua VFS wrappers.
-            -- Do not instantiate the native FilePathList ctype here:
-            -- another loaded binding may have registered a compatible
-            -- but older/incomplete definition without the capacity field.
-            -- A Lua table preserves the public count/paths interface and
-            -- keeps the FFI buffers alive until UnloadDirectoryFiles().
-            local list = {
+            return {
                 capacity = count,
                 count = count,
-                paths = storage,
+                paths = paths,
             }
-
-            file_path_lists[list] = { storage, strings }
-            return list
         end
 
         rawset(raylib, "FileExists", function(path)
@@ -129,8 +117,8 @@ do
             path = tostring(path)
             return vfs.FileExists(path) and not vfs.DirectoryExists(path)
         end)
+
         -- There is no process-wide current directory in the virtual namespace.
-        -- Keep these Raylib APIs virtual instead of leaking host paths.
         rawset(raylib, "ChangeDirectory", function()
             return false
         end)
@@ -140,6 +128,7 @@ do
         rawset(raylib, "GetApplicationDirectory", function()
             return "assets"
         end)
+
         rawset(raylib, "LoadDirectoryFiles", function(path)
             return make_file_path_list(vfs.ListDirectory(tostring(path or ".")))
         end)
@@ -150,14 +139,14 @@ do
                 not not scan_subdirs
             ))
         end)
-        rawset(raylib, "UnloadDirectoryFiles", function(files)
-            file_path_lists[files] = nil
+        -- Lua-owned FilePathList: no native allocation needs releasing.
+        rawset(raylib, "UnloadDirectoryFiles", function()
+            return nil
         end)
 
         -- Compatibility aliases used by older Raylib releases and scripts.
         rawset(raylib, "GetDirectoryFiles", raylib.LoadDirectoryFiles)
         rawset(raylib, "GetDirectoryFilesEx", raylib.LoadDirectoryFilesEx)
-        rawset(raylib, "UnloadDirectoryFiles", raylib.UnloadDirectoryFiles)
         rawset(raylib, "GetDirectoryFileCount", function(path)
             return vfs.GetDirectoryFileCount(tostring(path or "."))
         end)
