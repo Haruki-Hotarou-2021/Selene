@@ -58,6 +58,20 @@ public class NativeLoader extends NativeActivity {
         // super.onCreate(); publish the bridge again after Activity setup.
         SeleneSafBridge.nativeSetBridge(seleneSafBridge);
         displayManager = new DisplayManager(this);
+
+        // The decor view reports its final dimensions after Android completes
+        // a rotation/layout pass. JNI only queues the values; it never enters Lua.
+        View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor != null) {
+            decor.addOnLayoutChangeListener((view, left, top, right, bottom,
+                    oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (right != oldRight || bottom != oldBottom ||
+                        left != oldLeft || top != oldTop) {
+                    dispatchNativeResize();
+                }
+            });
+            decor.post(this::dispatchNativeResize);
+        }
     }
 
     @Override
@@ -113,7 +127,10 @@ public class NativeLoader extends NativeActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        dispatchNativeResize();
+        // Wait until the decor view has adopted the new configuration before
+        // publishing dimensions to the native runtime.
+        View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor != null) decor.post(this::dispatchNativeResize);
     }
 
     // Callback methods for managing the Android software keyboard
