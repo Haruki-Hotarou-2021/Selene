@@ -304,11 +304,14 @@ function guards.InitWindow(w, h, title)
       end
       return
     else
-      -- O bootstrap chama InitWindow(0, 0) para ocupar a tela inteira.
-      -- A Raylib nativa não trata dimensões zero como "fullscreen" em todas
-      -- as plataformas; convertemos para a resolução do monitor antes de
-      -- inicializar a única janela real do processo.
-      if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then
+      -- Android controla a dimensão da superfície pela ANativeWindow.
+      -- Não consulte GetMonitorWidth/Height nem converta 0x0: o backend
+      -- Android da Raylib usa a superfície nativa e não possui monitor desktop.
+      local platform = rawget(_G, "__selene_platform")
+      local android_runtime = platform == "android" or is_mobile_runtime()
+
+      if not android_runtime and
+         (type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0) then
         local mw, mh = monitor_size()
         if mw and mh then
           w, h = mw, mh
@@ -1177,7 +1180,7 @@ end
 -- Estado de prontidão do bootstrap. A janela real é criada pelo init.lua
 -- através de launcher.init(); main.lua só é liberado depois deste ponto.
 function launcher.is_ready()
-  return state.bootstrap_ready == true and call("IsWindowReady") == true
+  return state.bootstrap_ready and not not call("IsWindowReady")
 end
 
 -- Inicializa a única janela nativa do processo. Chamadas posteriores a
@@ -1193,7 +1196,7 @@ function launcher.init(w, h, title, flags)
     state.cur.h = call("GetScreenHeight") or h
   end
   guards.SetTargetFPS(launcher.config.fps)
-  state.bootstrap_ready = call("IsWindowReady") == true
+  state.bootstrap_ready = not not call("IsWindowReady")
   return state.bootstrap_ready
 end
 
