@@ -5,6 +5,7 @@
 static int s_core_initialized = 0;
 static int s_runtime_attached = 0;
 static struct lua_State *s_runtime = NULL;
+static int s_core_pumping = 0;
 
 int SeleneCoreInitialize(void)
 {
@@ -55,8 +56,12 @@ void SeleneCoreShutdown(void)
 
 void SeleneCorePump(void)
 {
-    if (!s_core_initialized) return;
+    if (!s_core_initialized || s_core_pumping) return;
+
+    /* Platform callbacks may call back into VFS/Core. Prevent nested pumps. */
+    s_core_pumping = 1;
     SeleneVFSPump();
     SeleneEventsPump();
     if (s_runtime_attached) SelenePlatformPump();
+    s_core_pumping = 0;
 }
