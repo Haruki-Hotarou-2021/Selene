@@ -565,7 +565,19 @@ end
 -- Nunca mantenha as dimensões físicas em cache entre frames: consulte a Raylib
 -- novamente para que a próxima composição use o tamanho já atualizado.
 local function refresh_surface_size()
-  local rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
+  local rw, rh
+
+  if is_mobile_runtime() then
+    -- GetScreenWidth/Height are the game's logical resolution, not the
+    -- physical Android surface. The latter can change after a rotation while
+    -- the logical resolution must remain unchanged for virtual rendering.
+    local monitor = call("GetCurrentMonitor") or 0
+    rw = call("GetMonitorWidth", monitor)
+    rh = call("GetMonitorHeight", monitor)
+  else
+    rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
+  end
+
   if type(rw) ~= "number" or type(rh) ~= "number" or rw <= 0 or rh <= 0 then
     return false
   end
