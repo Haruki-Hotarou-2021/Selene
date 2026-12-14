@@ -250,7 +250,7 @@ string(REPLACE "${OLD_INITIAL_BUFFER_GEOMETRY}" "${NEW_INITIAL_BUFFER_GEOMETRY}"
 # InitGraphicsDevice(). Re-apply the physical/logical framebuffer calculation
 # only after the GL context and rlgl are fully ready.
 set(OLD_INITIAL_VIEWPORT "                    SetupViewport(CORE.Window.currentFbo.width, CORE.Window.currentFbo.height);")
-set(NEW_INITIAL_VIEWPORT "                    SetupViewport(CORE.Window.currentFbo.width, CORE.Window.currentFbo.height);\n\n                    SeleneRefreshAndroidFramebuffer(CORE.Window.screen.width, CORE.Window.screen.height);")
+set(NEW_INITIAL_VIEWPORT "                    SetupViewport(CORE.Window.currentFbo.width, CORE.Window.currentFbo.height);\n\n                    SeleneRefreshAndroidFramebuffer(CORE.Window.screen.width, CORE.Window.screen.height, false);")
 
 string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_INITIAL_VIEWPORT}" OLD_INITIAL_VIEWPORT_INDEX)
 if(OLD_INITIAL_VIEWPORT_INDEX EQUAL -1)
