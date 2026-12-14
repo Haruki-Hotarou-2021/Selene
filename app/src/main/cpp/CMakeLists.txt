@@ -303,6 +303,10 @@ message(STATUS "========================================")
 # Raylib
 # -----------------------------------------------------------------------------
 
+# Patch the pinned Android backend in the build workspace. The upstream
+# submodule pointer remains untouched; platform-specific behavior stays here.
+include(${CMAKE_SOURCE_DIR}/platform/android/patch_raylib_android.cmake)
+
 add_subdirectory(
     ${CMAKE_SOURCE_DIR}/deps/raylib
 )
