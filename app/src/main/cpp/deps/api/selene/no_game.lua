@@ -574,7 +574,16 @@ local function run_loop(load)
 
     state.load = load
 
-    while not rl.WindowShouldClose() do
+    while true do
+        -- The No Game screen uses raw Raylib calls (outside Launcher guards),
+        -- so explicitly drain queued Android lifecycle events once per frame.
+        local core_pump = rawget(_G, "__selene_core_pump")
+        if type(core_pump) == "function" then
+            local ok, err = pcall(core_pump)
+            if not ok then pcall(print, "[Selene core pump] " .. tostring(err)) end
+        end
+        if rl.WindowShouldClose() then break end
+
         local w = rl.GetScreenWidth()
         local h = rl.GetScreenHeight()
 
