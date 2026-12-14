@@ -8,7 +8,7 @@
 #include <stdarg.h>
 
 /* Lifecycle hooks are implemented by the Selene Android adapter. */
-extern void SeleneAndroidLifecycleSetHandlers(void (*pause_fn)(void), void (*resume_fn)(void), void (*resize_fn)(int, int), void (*focus_fn)(int));
+extern void SeleneAndroidLifecycleSetHandlers(void (*resize_fn)(int, int), void (*focus_fn)(int));
 extern void SeleneAndroidInstallLifecycleHooks(void);
 extern void SeleneAndroidUninstallLifecycleHooks(void);
 extern void SeleneAndroidLifecyclePump(void);
@@ -65,48 +65,6 @@ static void SeleneEmitLifecycleEvent(const char *name)
         );
         lua_pop(s_lifecycle_L, 1);
     }
-}
-
-static void SeleneLifePause(void)
-{
-    if (!s_lifecycle_L) return;
-
-    lua_getglobal(s_lifecycle_L, "pause");
-    if (lua_isfunction(s_lifecycle_L, -1))
-    {
-        if (lua_pcall(s_lifecycle_L, 0, 0, 0) != LUA_OK)
-        {
-            TraceLog(LOG_WARNING, "pause(): %s", lua_tostring(s_lifecycle_L, -1));
-            lua_pop(s_lifecycle_L, 1);
-        }
-    }
-    else
-    {
-        lua_pop(s_lifecycle_L, 1);
-    }
-
-    SeleneEmitLifecycleEvent("pause");
-}
-
-static void SeleneLifeResume(void)
-{
-    if (!s_lifecycle_L) return;
-
-    lua_getglobal(s_lifecycle_L, "resume");
-    if (lua_isfunction(s_lifecycle_L, -1))
-    {
-        if (lua_pcall(s_lifecycle_L, 0, 0, 0) != LUA_OK)
-        {
-            TraceLog(LOG_WARNING, "resume(): %s", lua_tostring(s_lifecycle_L, -1));
-            lua_pop(s_lifecycle_L, 1);
-        }
-    }
-    else
-    {
-        lua_pop(s_lifecycle_L, 1);
-    }
-
-    SeleneEmitLifecycleEvent("resume");
 }
 
 static void SeleneLifeFocus(int focused)
@@ -245,8 +203,6 @@ void SelenePlatformInitialize(lua_State *L)
     }
 
     SeleneAndroidLifecycleSetHandlers(
-        SeleneLifePause,
-        SeleneLifeResume,
         SeleneLifeResize,
         SeleneLifeFocus
     );
