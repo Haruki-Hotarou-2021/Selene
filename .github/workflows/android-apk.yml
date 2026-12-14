@@ -31,6 +31,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Regenerate and audit Lua bindings
+        run: python3 app/src/main/cpp/tools/generate_lua_bindings.py
+
       - name: Configure release signing
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
