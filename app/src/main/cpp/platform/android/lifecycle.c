@@ -47,20 +47,15 @@ static void SeleneAndroidQueueEventLocked(
     int a,
     int b)
 {
-    /* Keep only the newest pending resize/focus state. */
-    if (type == SELENE_ANDROID_EVENT_RESIZE ||
-        type == SELENE_ANDROID_EVENT_FOCUS)
+    /* Coalesce only adjacent state updates so pause/resume ordering stays intact. */
+    if ((type == SELENE_ANDROID_EVENT_RESIZE ||
+         type == SELENE_ANDROID_EVENT_FOCUS) &&
+        g_event_count > 0 &&
+        g_events[g_event_count - 1].type == type)
     {
-        for (unsigned int i = g_event_count; i > 0; --i)
-        {
-            SeleneAndroidEvent *event = &g_events[i - 1];
-            if (event->type == type)
-            {
-                event->a = a;
-                event->b = b;
-                return;
-            }
-        }
+        g_events[g_event_count - 1].a = a;
+        g_events[g_event_count - 1].b = b;
+        return;
     }
 
     if (g_event_count == SELENE_ANDROID_EVENT_CAPACITY)
