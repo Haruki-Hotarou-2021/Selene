@@ -3,15 +3,11 @@
 typedef void (*SeleneLifecycleCallback)(void);
 
 static SeleneLifecycleCallback g_on_start;
-static SeleneLifecycleCallback g_on_resume;
-static SeleneLifecycleCallback g_on_pause;
 static SeleneLifecycleCallback g_on_stop;
 static int g_callbacks_enabled;
 
 
 void SetOnStartCallBack(SeleneLifecycleCallback callback) { g_on_start = callback; }
-void SetOnResumeCallBack(SeleneLifecycleCallback callback) { g_on_resume = callback; }
-void SetOnPauseCallBack(SeleneLifecycleCallback callback) { g_on_pause = callback; }
 void SetOnStopCallBack(SeleneLifecycleCallback callback) { g_on_stop = callback; }
 
 void InitCallBacks(void)
