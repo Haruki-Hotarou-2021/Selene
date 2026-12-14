@@ -22,20 +22,21 @@ set(OLD_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
     TRACELOG(LOG_WARNING, \"SetWindowSize() not available on target platform\");
 }")
 
-set(NEW_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
+set(NEW_SET_WINDOW_SIZE [=[
+void SetWindowSize(int width, int height)
 {
     // Android controls the physical display size. Raylib's SetWindowSize is
     // implemented here as a logical render-size change, fitted to the current
     // native surface while preserving the EGL context.
     if ((width <= 0) || (height <= 0))
     {
-        TRACELOG(LOG_WARNING, \"WINDOW: SetWindowSize() requires positive dimensions\");
+        TRACELOG(LOG_WARNING, "WINDOW: SetWindowSize() requires positive dimensions");
         return;
     }
 
     if (!CORE.Window.ready || (platform.app == NULL) || (platform.app->window == NULL))
     {
-        TRACELOG(LOG_WARNING, \"WINDOW: SetWindowSize() called before Android window initialization\");
+        TRACELOG(LOG_WARNING, "WINDOW: SetWindowSize() called before Android window initialization");
         return;
     }
 
@@ -49,7 +50,7 @@ set(NEW_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
     // physical surface dimensions, including after an orientation change.
     if (ANativeWindow_setBuffersGeometry(platform.app->window, 0, 0, displayFormat) != 0)
     {
-        TRACELOG(LOG_WARNING, \"WINDOW: Failed to reset Android surface buffer geometry\");
+        TRACELOG(LOG_WARNING, "WINDOW: Failed to reset Android surface buffer geometry");
         return;
     }
 
@@ -70,7 +71,7 @@ set(NEW_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
 
     if ((CORE.Window.render.width <= 0) || (CORE.Window.render.height <= 0))
     {
-        TRACELOG(LOG_WARNING, \"WINDOW: Invalid Android render dimensions after resize\");
+        TRACELOG(LOG_WARNING, "WINDOW: Invalid Android render dimensions after resize");
         return;
     }
 
@@ -78,7 +79,7 @@ set(NEW_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
     if (ANativeWindow_setBuffersGeometry(platform.app->window,
             CORE.Window.render.width, CORE.Window.render.height, displayFormat) != 0)
     {
-        TRACELOG(LOG_WARNING, \"WINDOW: Failed to resize Android surface buffers\");
+        TRACELOG(LOG_WARNING, "WINDOW: Failed to resize Android surface buffers");
         return;
     }
 
@@ -92,10 +93,11 @@ set(NEW_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
     }
 
     CORE.Window.resizedLastFrame = true;
-    TRACELOG(LOG_INFO, \"WINDOW: Android logical size set to %ix%i (display %ix%i, render %ix%i)\",
+    TRACELOG(LOG_INFO, "WINDOW: Android logical size set to %ix%i (display %ix%i, render %ix%i)",
         width, height, displayWidth, displayHeight, CORE.Window.render.width, CORE.Window.render.height);
     // SELENE_ANDROID_SET_WINDOW_SIZE
-}");
+}"
+]=])
 
 string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_SET_WINDOW_SIZE}" OLD_SET_WINDOW_SIZE_INDEX)
 if(OLD_SET_WINDOW_SIZE_INDEX EQUAL -1)
