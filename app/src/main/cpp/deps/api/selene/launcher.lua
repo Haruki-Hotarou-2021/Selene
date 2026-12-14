@@ -64,8 +64,10 @@ launcher.config = {
   chdir           = true, -- muda o diretório de trabalho para a pasta do jogo
   center          = true, -- recentraliza a janela quando o filho chama InitWindow
   track_resources = true, -- descarrega texturas, sons etc. que o filho esquecer
-  virtual         = true, -- resolução virtual (renderiza no tamanho do InitWindow e escala);
-                          -- false = o jogo desenha direto na tela, sem textura intermediária
+  --[[
+  virtual         = true, -- TEMPORARIAMENTE DESATIVADO: resolução virtual.
+                          -- Mantido comentado para restauração após os testes.
+  ]]
   raw_frame       = false, -- DIAGNÓSTICO: BeginDrawing/EndDrawing vão direto para a Raylib
                            -- (sem medidor, sem ESC por EndDrawing, sem resolução virtual)
   profile         = false, -- medidor de frames: true = avisa quando um frame passa de profile_ms,
@@ -137,7 +139,10 @@ local function is_mobile_runtime()
 end
 
 local function virtual_enabled(cfg)
-  return is_mobile_runtime() and (cfg or launcher.config).virtual ~= false
+  -- TEMPORÁRIO: toda a janela virtual do Launcher está desativada.
+  -- Implementação original preservada:
+  -- return is_mobile_runtime() and (cfg or launcher.config).virtual ~= false
+  return false
 end
 
 local function depth() return #state.stack end
@@ -240,12 +245,19 @@ local function apply_size(w, h)
     if not mw then return end
     w, h = mw, mh
   end
-  -- A resolução virtual só substitui o redimensionamento nativo no Android.
-  -- No desktop, SetWindowSize continua controlando a janela normalmente.
+  -- TEMPORÁRIO: o Launcher não cria nem compõe uma janela virtual.
+  -- O tamanho solicitado é encaminhado diretamente à Raylib em todas
+  -- as plataformas, inclusive Android.
+  -- Lógica virtual original preservada:
+  --[[
   local virtual = virtual_enabled(cfg)
   if not virtual then call("SetWindowSize", w, h) end
   c.w, c.h = w, h
   if auto or not virtual then c.vw, c.vh = nil, nil else c.vw, c.vh = w, h end
+  ]]
+  call("SetWindowSize", w, h)
+  c.w, c.h = w, h
+  c.vw, c.vh = nil, nil
   if cfg.center then center_window(w, h) end
 end
 
@@ -666,6 +678,9 @@ local function end_frame()
   local prof = launcher.config.profile
   local t1, t2
   if prof then t1 = now() end
+  -- TEMPORÁRIO: composição da janela virtual desativada.
+  -- Bloco original preservado para restauração:
+  --[[
   local v = state.vactive
   local virt = v ~= nil
   if v then
@@ -677,6 +692,9 @@ local function end_frame()
       print("[launcher] resolução virtual desativada (falha ao escalar): " .. tostring(e))
     end
   end
+  ]]
+  local virt = false
+  state.vactive = nil
   if prof then t2 = now() end
   -- O EndDrawing espera o fim do frame (SetTargetFPS): o tempo ocioso dele é
   -- o melhor momento para um pedacinho do coletor de lixo (config.gc_step).
@@ -686,7 +704,8 @@ local function end_frame()
   call("EndDrawing")
   state.consumed = nil -- novo poll de eventos: a tecla consumida já passou
   state.frame = state.frame + 1
-  if state.cur.vw then refresh_surface_size() end
+  -- TEMPORÁRIO: atualização de superfície para composição virtual desativada.
+  -- if state.cur.vw then refresh_surface_size() end
   if prof then profile_frame(t1, t2, virt) end
 end
 
@@ -706,6 +725,9 @@ function guards.BeginDrawing()
   state.drawing = true
   if launcher.config.profile then state.t0 = now() end
   call("BeginDrawing")
+  -- TEMPORÁRIO: não redireciona o desenho para RenderTexture.
+  -- Bloco original preservado para restauração:
+  --[[
   refresh_surface_size()
   local c = state.cur
   if vlayout(c) then
@@ -715,6 +737,7 @@ function guards.BeginDrawing()
       state.vactive = { rt = rt, vw = c.vw, vh = c.vh, tex = 0 }
     end
   end
+  ]]
 end
 
 -- Tamanho da tela e entrada (mouse/toque) na resolução do jogo
