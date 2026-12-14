@@ -97,7 +97,8 @@ set(NEW_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
     // SELENE_ANDROID_SET_WINDOW_SIZE
 }");
 
-if(NOT RAYLIB_ANDROID_CONTENT MATCHES "void SetWindowSize\\(int width, int height\\)[ \t\r\n]*\\{[ \t\r\n]*TRACELOG\\(LOG_WARNING, \\"SetWindowSize\\(\\) not available on target platform\\"\\);[ \t\r\n]*\\}")
+string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_SET_WINDOW_SIZE}" OLD_SET_WINDOW_SIZE_INDEX)
+if(OLD_SET_WINDOW_SIZE_INDEX EQUAL -1)
     message(FATAL_ERROR "Raylib Android SetWindowSize implementation did not match the pinned source; refusing an unsafe patch")
 endif()
 
