@@ -290,14 +290,22 @@ end
 
 function guards.InitWindow(w, h, title)
   local c = state.cur
-  if depth() == 0 then -- a janela real pertence exclusivamente ao bootstrap init.lua
+  if depth() == 0 then -- o bootstrap possui a janela nativa; main.lua usa a API Raylib normalmente
     if state.window or call("IsWindowReady") then
-      -- O main.lua raiz pode manter o InitWindow convencional por compatibilidade,
-      -- mas ele não pode reconfigurar/recriar a janela nativa do Selene.
-      -- Resolução virtual só é permitida em cenas filhas (depth > 0).
+      -- InitWindow no main.lua não cria uma segunda janela. Ele atualiza a
+      -- configuração lógica da janela já criada pelo bootstrap, respeitando
+      -- SetWindowSize no desktop e a resolução virtual no Android.
       state.window, c.window = true, true
-      c.w = call("GetScreenWidth") or c.w
-      c.h = call("GetScreenHeight") or c.h
+      c.want_close = false
+
+      if type(w) == "number" and type(h) == "number" and
+          w > 0 and h > 0 and (c.w ~= w or c.h ~= h) then
+        apply_size(w, h)
+      else
+        c.w = c.w or call("GetScreenWidth")
+        c.h = c.h or call("GetScreenHeight")
+      end
+
       if title and c.title ~= title then
         call("SetWindowTitle", title)
         c.title = title
