@@ -147,5 +147,19 @@ endif()
 
 string(REPLACE "${OLD_CONTEXT_REBIND}" "${NEW_CONTEXT_REBIND}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
 
+# Raylib initially constrains Android's native buffer geometry to its logical
+# render size. After rotation that makes ANativeWindow_getWidth/Height report
+# the old buffer dimensions, not the newly available Activity surface size.
+# Restore Android-managed sizing before recreating the EGL window surface.
+set(OLD_REBIND_BUFFER_GEOMETRY "ANativeWindow_setBuffersGeometry(app->window,\n                            CORE.Window.render.width + CORE.Window.renderOffset.x,\n                            CORE.Window.render.height + CORE.Window.renderOffset.y,\n                            displayFormat);")
+set(NEW_REBIND_BUFFER_GEOMETRY "ANativeWindow_setBuffersGeometry(app->window, 0, 0, displayFormat);")
+
+string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_REBIND_BUFFER_GEOMETRY}" OLD_REBIND_BUFFER_GEOMETRY_INDEX)
+if(OLD_REBIND_BUFFER_GEOMETRY_INDEX EQUAL -1)
+    message(FATAL_ERROR "Raylib Android EGL rebind buffer-geometry block not found")
+endif()
+
+string(REPLACE "${OLD_REBIND_BUFFER_GEOMETRY}" "${NEW_REBIND_BUFFER_GEOMETRY}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
 file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
 message(STATUS "Applied Selene Android SetWindowSize and orientation-resize patch to Raylib")
