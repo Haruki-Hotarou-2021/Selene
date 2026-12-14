@@ -55,6 +55,10 @@ jobs:
           update: true
           install: ${{ matrix.packages }}
 
+      - name: Regenerate and audit Lua bindings
+        shell: msys2 {0}
+        run: python app/src/main/cpp/tools/generate_lua_bindings.py
+
       - name: Build Windows ${{ matrix.arch }}
         shell: msys2 {0}
         run: python build.py --platform windows --arch ${{ matrix.arch }} --build-type Release
