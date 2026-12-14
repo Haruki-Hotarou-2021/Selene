@@ -108,18 +108,26 @@ static void SeleneRefreshAndroidFramebuffer(int logicalWidth, int logicalHeight)
     CORE.Window.renderOffset.x = 0;
     CORE.Window.renderOffset.y = 0;
 
+    // Follow the same framebuffer initialization sequence used by
+    // InitGraphicsDevice() during InitWindow(). SetupFramebuffer() calculates
+    // screenScale and renderOffset from the requested logical screen size and
+    // the current Android display size.
     SetupFramebuffer(displayWidth, displayHeight);
+
+    // InitGraphicsDevice() finalizes the default render target this way after
+    // SetupFramebuffer(): render/currentFbo use the requested screen size.
+    // Reproduce that sequence here instead of keeping dimensions from the
+    // previous orientation or from an earlier framebuffer configuration.
+    CORE.Window.render.width = CORE.Window.screen.width;
+    CORE.Window.render.height = CORE.Window.screen.height;
+    CORE.Window.currentFbo.width = CORE.Window.render.width;
+    CORE.Window.currentFbo.height = CORE.Window.render.height;
 
     if ((CORE.Window.render.width <= 0) || (CORE.Window.render.height <= 0)) return;
 
-    // The EGL window surface remains sized by Android. Only update Raylib's
-    // GL viewport/projection to match the newly computed render dimensions.
-    if (!CORE.Window.usingFbo)
-    {
-        SetupViewport(CORE.Window.render.width, CORE.Window.render.height);
-        CORE.Window.currentFbo.width = CORE.Window.render.width;
-        CORE.Window.currentFbo.height = CORE.Window.render.height;
-    }
+    // The ANativeWindow/EGL surface remains owned by Android. Reconfigure
+    // Raylib's viewport and projection for the newly requested logical size.
+    SetupViewport(CORE.Window.currentFbo.width, CORE.Window.currentFbo.height);
 
     CORE.Window.resizedLastFrame = true;
 
