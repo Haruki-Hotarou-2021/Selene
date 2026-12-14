@@ -11,6 +11,7 @@
 extern void SeleneAndroidLifecycleSetHandlers(void (*pause_fn)(void), void (*resume_fn)(void), void (*resize_fn)(int, int), void (*focus_fn)(int));
 extern void SeleneAndroidInstallLifecycleHooks(void);
 extern void SeleneAndroidUninstallLifecycleHooks(void);
+extern void SeleneAndroidLifecyclePump(void);
 
 /* -------------------------------------------------------------------------
  * Platform logging
@@ -262,5 +263,6 @@ void SelenePlatformShutdown(void)
 
 void SelenePlatformPump(void)
 {
-    /* Android lifecycle notifications are delivered through the JNI bridge. */
+    /* Drain JNI notifications on the Lua/runtime thread, never on the UI thread. */
+    SeleneAndroidLifecyclePump();
 }
