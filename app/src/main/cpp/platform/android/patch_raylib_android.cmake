@@ -126,7 +126,26 @@ if(NOT RAYLIB_ANDROID_CONTENT MATCHES "case APP_CMD_CONFIG_CHANGED:")
     message(FATAL_ERROR "Raylib Android APP_CMD_CONFIG_CHANGED handler not found")
 endif()
 
+
 string(REPLACE "${OLD_CONFIG_CHANGED}" "${NEW_CONFIG_CHANGED}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
+# A rotated Activity can destroy and recreate the ANativeWindow surface.
+# Refresh only after the existing EGL context has been rebound.
+set(OLD_CONTEXT_REBIND "                    platform.contextRebindRequired = false;
+                }
+                else")
+set(NEW_CONTEXT_REBIND "                    platform.contextRebindRequired = false;
+
+                    SeleneRefreshAndroidFramebuffer(CORE.Window.screen.width, CORE.Window.screen.height);
+                }
+                else")
+
+string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_CONTEXT_REBIND}" OLD_CONTEXT_REBIND_INDEX)
+if(OLD_CONTEXT_REBIND_INDEX EQUAL -1)
+    message(FATAL_ERROR "Raylib Android EGL context-rebind block not found")
+endif()
+
+string(REPLACE "${OLD_CONTEXT_REBIND}" "${NEW_CONTEXT_REBIND}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
 
 file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
 message(STATUS "Applied Selene Android SetWindowSize and orientation-resize patch to Raylib")
