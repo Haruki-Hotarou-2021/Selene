@@ -571,9 +571,10 @@ local function refresh_surface_size()
     -- GetScreenWidth/Height are the game's logical resolution, not the
     -- physical Android surface. The latter can change after a rotation while
     -- the logical resolution must remain unchanged for virtual rendering.
-    local monitor = call("GetCurrentMonitor") or 0
-    rw = call("GetMonitorWidth", monitor)
-    rh = call("GetMonitorHeight", monitor)
+    -- Android has one active app surface; the backend ignores the monitor
+    -- index, so avoid a JNI GetCurrentMonitor() call on every frame.
+    rw = call("GetMonitorWidth", 0)
+    rh = call("GetMonitorHeight", 0)
   else
     rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
   end
