@@ -4141,12 +4141,19 @@ char **SeleneAndroidVFSListDirectoryEx(
         const char *cleanPath = SeleneAndroidVFSStripLeadingSlashes(directory);
         char rootedPath[SELENE_ANDROID_VFS_MAX_PATH];
 
-        if (g_game_root_valid &&
+        const bool hasGameRootPath =
+            g_game_root_valid &&
             g_game_root_saf_alias[0] == '\0' &&
-            SeleneAndroidVFSGameRootRelative(cleanPath, rootedPath, sizeof(rootedPath)))
+            SeleneAndroidVFSGameRootRelative(
+                cleanPath, rootedPath, sizeof(rootedPath));
+
+        if (hasGameRootPath)
         {
             if (!SeleneAndroidVFSAppendStorageDirectory(
                     g_game_root_storage, rootedPath, virtualDirectory,
+                    filter, scanSubdirs, &list) ||
+                !SeleneAndroidVFSAppendStorageDirectory(
+                    g_game_root_storage, cleanPath, virtualDirectory,
                     filter, scanSubdirs, &list))
             {
                 SeleneAndroidVFSStringListFree(&list);
@@ -4165,27 +4172,8 @@ char **SeleneAndroidVFSListDirectoryEx(
         {
             SeleneAndroidVFSStorage storage = fallbackOrder[i];
 
-            if (g_game_root_valid &&
-                g_game_root_saf_alias[0] == '\0' &&
-                storage == g_game_root_storage)
-            {
-                /* The game-root-relative path above was already checked.
-                   Still check the storage root if it is a different path. */
-                char rootedVirtual[SELENE_ANDROID_VFS_MAX_PATH];
-                if (SeleneAndroidVFSBuildVirtualPath(
-                        storage, rootedPath, rootedVirtual, sizeof(rootedVirtual)) &&
-                    strcmp(rootedVirtual, virtualDirectory) != 0)
-                {
-                    if (!SeleneAndroidVFSAppendStorageDirectory(
-                            storage, cleanPath, virtualDirectory,
-                            filter, scanSubdirs, &list))
-                    {
-                        SeleneAndroidVFSStringListFree(&list);
-                        return NULL;
-                    }
-                }
+            if (hasGameRootPath && storage == g_game_root_storage)
                 continue;
-            }
 
             if (!SeleneAndroidVFSAppendStorageDirectory(
                     storage, cleanPath, virtualDirectory,
