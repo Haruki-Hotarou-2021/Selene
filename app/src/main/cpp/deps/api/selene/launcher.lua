@@ -1037,6 +1037,15 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
   call("SetMouseCursor", saved.mouse_cursor or 0)
 
   if snap.volume then pcall(call, "SetMasterVolume", snap.volume) end
+
+  -- Android screen orientation is Activity-wide, not part of the Raylib
+  -- window state. A child may call selene.android.setOrientation() or
+  -- unlockOrientation(); restore the mode that was active before entering it
+  -- so the parent (for example main.lua) does not inherit the child's lock.
+  if snap.android_orientation ~= nil and
+     type(snap.android_set_orientation) == "function" then
+    pcall(snap.android_set_orientation, snap.android_orientation)
+  end
 end
 
 -- Para filhos que retornam { load, update, draw, unload } em vez de ter loop próprio
@@ -1090,6 +1099,23 @@ local function run_once(path, opts)
   local mark = #state.res
   local open0 = shallow_copy(state.open)
   local snap = { flags = snapshot_flags(), wx = wx, wy = wy }
+
+  -- Capture the Android Activity orientation before executing the child.
+  -- The setting is global to the Activity and is not reverted by restoring
+  -- Lua globals/package.loaded or by returning to the parent scene.
+  local platform_api = rawget(_G, "selene")
+  local android_api = type(platform_api) == "table" and platform_api.android or nil
+  if type(android_api) == "table" and
+     type(android_api.getOrientation) == "function" and
+     type(android_api.setOrientation) == "function" then
+    local orientation_ok, orientation = pcall(android_api.getOrientation)
+    if orientation_ok and type(orientation) == "number" and
+       orientation >= 0 and orientation <= 15 then
+      snap.android_orientation = orientation
+      snap.android_set_orientation = android_api.setOrientation
+    end
+  end
+
   if call("IsAudioDeviceReady") then snap.volume = call("GetMasterVolume") end
 
   -- contexto virtual novo para o filho (herda o que o pai configurou)
