@@ -10,14 +10,11 @@
 #include <pthread.h>
 #include <string.h>
 
-typedef void (*SeleneAndroidLife0Fn)(void);
 typedef void (*SeleneAndroidLife1iFn)(int);
 typedef void (*SeleneAndroidLife2iFn)(int, int);
 
 typedef enum SeleneAndroidEventType {
-    SELENE_ANDROID_EVENT_PAUSE = 1,
-    SELENE_ANDROID_EVENT_RESUME,
-    SELENE_ANDROID_EVENT_FOCUS,
+    SELENE_ANDROID_EVENT_FOCUS = 1,
     SELENE_ANDROID_EVENT_RESIZE
 } SeleneAndroidEventType;
 
@@ -33,8 +30,6 @@ static pthread_mutex_t g_event_mutex = PTHREAD_MUTEX_INITIALIZER;
 static SeleneAndroidEvent g_events[SELENE_ANDROID_EVENT_CAPACITY];
 static unsigned int g_event_count;
 
-static SeleneAndroidLife0Fn g_pause;
-static SeleneAndroidLife0Fn g_resume;
 static SeleneAndroidLife2iFn g_resize;
 static SeleneAndroidLife1iFn g_focus;
 static bool g_installed;
@@ -47,7 +42,7 @@ static void SeleneAndroidQueueEventLocked(
     int a,
     int b)
 {
-    /* Coalesce only adjacent state updates so pause/resume ordering stays intact. */
+    /* Coalesce adjacent state updates without crossing other event types. */
     if ((type == SELENE_ANDROID_EVENT_RESIZE ||
          type == SELENE_ANDROID_EVENT_FOCUS) &&
         g_event_count > 0 &&
@@ -95,14 +90,10 @@ static void SeleneAndroidQueueEventLocked(
 }
 
 void SeleneAndroidLifecycleSetHandlers(
-    SeleneAndroidLife0Fn pause_fn,
-    SeleneAndroidLife0Fn resume_fn,
     SeleneAndroidLife2iFn resize_fn,
     SeleneAndroidLife1iFn focus_fn)
 {
     pthread_mutex_lock(&g_event_mutex);
-    g_pause = pause_fn;
-    g_resume = resume_fn;
     g_resize = resize_fn;
     g_focus = focus_fn;
     pthread_mutex_unlock(&g_event_mutex);
@@ -117,36 +108,6 @@ void SeleneAndroidInstallLifecycleHooks(void)
     {
         SeleneAndroidQueueEventLocked(
             SELENE_ANDROID_EVENT_RESIZE, g_width, g_height);
-    }
-    pthread_mutex_unlock(&g_event_mutex);
-}
-
-void SeleneAndroidLifecycleOnPause(void)
-{
-    pthread_mutex_lock(&g_event_mutex);
-    if (g_installed)
-    {
-        SeleneAndroidQueueEventLocked(SELENE_ANDROID_EVENT_PAUSE, 0, 0);
-        if (g_has_focus)
-        {
-            g_has_focus = 0;
-            SeleneAndroidQueueEventLocked(SELENE_ANDROID_EVENT_FOCUS, 0, 0);
-        }
-    }
-    pthread_mutex_unlock(&g_event_mutex);
-}
-
-void SeleneAndroidLifecycleOnResume(void)
-{
-    pthread_mutex_lock(&g_event_mutex);
-    if (g_installed)
-    {
-        SeleneAndroidQueueEventLocked(SELENE_ANDROID_EVENT_RESUME, 0, 0);
-        if (!g_has_focus)
-        {
-            g_has_focus = 1;
-            SeleneAndroidQueueEventLocked(SELENE_ANDROID_EVENT_FOCUS, 1, 0);
-        }
     }
     pthread_mutex_unlock(&g_event_mutex);
 }
@@ -196,8 +157,6 @@ void SeleneAndroidLifecyclePump(void)
     for (;;)
     {
         SeleneAndroidEvent event;
-        SeleneAndroidLife0Fn pause_fn = NULL;
-        SeleneAndroidLife0Fn resume_fn = NULL;
         SeleneAndroidLife2iFn resize_fn = NULL;
         SeleneAndroidLife1iFn focus_fn = NULL;
 
@@ -218,20 +177,12 @@ void SeleneAndroidLifecyclePump(void)
         }
         --g_event_count;
 
-        pause_fn = g_pause;
-        resume_fn = g_resume;
         resize_fn = g_resize;
         focus_fn = g_focus;
         pthread_mutex_unlock(&g_event_mutex);
 
         switch (event.type)
         {
-            case SELENE_ANDROID_EVENT_PAUSE:
-                if (pause_fn != NULL) pause_fn();
-                break;
-            case SELENE_ANDROID_EVENT_RESUME:
-                if (resume_fn != NULL) resume_fn();
-                break;
             case SELENE_ANDROID_EVENT_FOCUS:
                 if (focus_fn != NULL) focus_fn(event.a);
                 break;
@@ -249,8 +200,6 @@ void SeleneAndroidUninstallLifecycleHooks(void)
     pthread_mutex_lock(&g_event_mutex);
     g_installed = false;
     g_event_count = 0;
-    g_pause = NULL;
-    g_resume = NULL;
     g_resize = NULL;
     g_focus = NULL;
     g_has_focus = 1;
