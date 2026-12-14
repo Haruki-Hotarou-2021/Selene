@@ -375,20 +375,20 @@ function guards.SetWindowSize(w, h)
     w > 0 and h > 0 and w == math.floor(w) and h == math.floor(h),
     "SetWindowSize: dimensões devem ser inteiros positivos")
 
+  -- TEMPORÁRIO: interceptação virtual desabilitada para testar a implementação
+  -- nativa de SetWindowSize() no backend Android.
+  --
+  -- Código original preservado para restauração após os testes:
+  --[[
   local same = c.w == w and c.h == h
   local cfg = top_cfg() or launcher.config
   local virtual = virtual_enabled(cfg)
-
   if same and ((virtual and c.vw == w and c.vh == h) or
       (not virtual and c.vw == nil and c.vh == nil)) then
     return
   end
-
   c.w, c.h = w, h
   if virtual then
-    -- A resolução do jogo é independente da superfície física. A textura
-    -- virtual é redimensionada no próximo BeginDrawing, sem tocar na janela
-    -- Android (cujo tamanho/orientação pertence ao sistema operacional).
     c.vw, c.vh = w, h
     state.vfail = false
   else
@@ -397,6 +397,13 @@ function guards.SetWindowSize(w, h)
     drop_rt()
     return call("SetWindowSize", w, h)
   end
+  ]]
+
+  c.w, c.h = w, h
+  c.vw, c.vh = nil, nil
+  state.vfail = false
+  drop_rt()
+  return call("SetWindowSize", w, h)
 end
 
 function guards.SetWindowTitle(title)
