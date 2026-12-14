@@ -525,10 +525,19 @@ elseif selene_platform ~= "android" then
     end
 end
 
-InitWindow(window_width, window_height, "Selene")
-
+-- Carrega/instala o Launcher ANTES de criar a janela. Assim ele passa a
+-- controlar a única chamada nativa a InitWindow desde o bootstrap.
 local launcher = require("selene.launcher")
 launcher.set_main("main.lua")
+
+if type(launcher.init) ~= "function" then
+    error("selene.launcher não oferece launcher.init()", 0)
+end
+
+local window_ready = launcher.init(window_width, window_height, "Selene")
+if not window_ready or type(launcher.is_ready) ~= "function" or not launcher.is_ready() then
+    error("Selene: Launcher/janela nativa não ficou pronta; main.lua não será executado", 0)
+end
 rawset(selene, "launcher", launcher)
 -- A mesma função fica disponível por todos os aliases públicos:
 -- selene.run(), rl.run(), sel.run() e run().
@@ -584,6 +593,12 @@ local function is_missing_main(err)
 end
 
 local function load_main(alias)
+    -- Nunca execute/reexecute um projeto enquanto o bootstrap gráfico não
+    -- estiver pronto. Isso também protege a seleção de projetos via SAF.
+    if not launcher.is_ready() then
+        return false, "Selene: Launcher ainda não está pronto"
+    end
+
     -- The native dofile resolver accepts a mounted SAF alias as a
     -- folder-selection token and maps it to that mount's main.lua.
     -- Do not append ":main.lua": aliases are not URI schemes, and that
