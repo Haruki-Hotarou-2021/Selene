@@ -290,11 +290,19 @@ end
 
 function guards.InitWindow(w, h, title)
   local c = state.cur
-  if depth() == 0 then -- a janela real só é inicializada uma vez
+  if depth() == 0 then -- a janela real pertence exclusivamente ao bootstrap init.lua
     if state.window or call("IsWindowReady") then
+      -- O main.lua raiz pode manter o InitWindow convencional por compatibilidade,
+      -- mas ele não pode reconfigurar/recriar a janela nativa do Selene.
+      -- Resolução virtual só é permitida em cenas filhas (depth > 0).
       state.window, c.window = true, true
-      apply_size(w, h)
-      if title then call("SetWindowTitle", title); c.title = title end
+      c.w = call("GetScreenWidth") or c.w
+      c.h = call("GetScreenHeight") or c.h
+      if title and c.title ~= title then
+        call("SetWindowTitle", title)
+        c.title = title
+      end
+      return
     else
       -- O bootstrap chama InitWindow(0, 0) para ocupar a tela inteira.
       -- A Raylib nativa não trata dimensões zero como "fullscreen" em todas
@@ -1166,12 +1174,27 @@ end
 -- API pública
 ---------------------------------------------------------------------
 
--- (opcional) abre a janela principal, se o main.lua não tiver aberto
+-- Estado de prontidão do bootstrap. A janela real é criada pelo init.lua
+-- através de launcher.init(); main.lua só é liberado depois deste ponto.
+function launcher.is_ready()
+  return state.bootstrap_ready == true and call("IsWindowReady") == true
+end
+
+-- Inicializa a única janela nativa do processo. Chamadas posteriores a
+-- InitWindow no main.lua raiz são tratadas como compatibilidade/no-op.
 function launcher.init(w, h, title, flags)
   launcher.install()
   if flags and flags ~= 0 then call("SetConfigFlags", flags) end
-  guards.InitWindow(w, h, title)
+  if not (state.window or call("IsWindowReady")) then
+    guards.InitWindow(w, h, title)
+  else
+    state.window, state.cur.window = true, true
+    state.cur.w = call("GetScreenWidth") or w
+    state.cur.h = call("GetScreenHeight") or h
+  end
   guards.SetTargetFPS(launcher.config.fps)
+  state.bootstrap_ready = call("IsWindowReady") == true
+  return state.bootstrap_ready
 end
 
 -- Executa uma tela/jogo completo e empilha no histórico. ESC (ou
