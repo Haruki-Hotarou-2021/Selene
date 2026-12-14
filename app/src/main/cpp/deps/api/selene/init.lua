@@ -258,8 +258,17 @@ rawset(selene, "emit_event", emit_event)
 -- Desktop polling adapter; the Launcher calls this once per frame.
 local last_focus, last_orientation = nil, nil
 local function poll_events()
-    -- Android sends lifecycle and resize notifications from native app glue.
-    -- Polling the same state here would duplicate focus/resize events.
+    -- Drain Core/platform queues on the runtime thread before checking the
+    -- desktop window state. Android JNI callbacks only enqueue notifications;
+    -- this is the safe point where they are delivered into Lua.
+    local core_pump = rawget(_G, "__selene_core_pump")
+    if type(core_pump) == "function" then
+        local ok, err = pcall(core_pump)
+        if not ok then pcall(print, "[Selene core pump] " .. tostring(err)) end
+    end
+
+    -- Android lifecycle and resize state comes from the queued native bridge.
+    -- Do not poll desktop window state there or events would be duplicated.
     if rawget(_G, "__selene_android") then return end
     if type(IsWindowReady) ~= "function" or not IsWindowReady() then return end
     if type(IsWindowResized) == "function" and IsWindowResized() then
