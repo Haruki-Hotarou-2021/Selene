@@ -23,68 +23,44 @@ set(OLD_SET_WINDOW_SIZE "void SetWindowSize(int width, int height)
 }")
 
 set(NEW_SET_WINDOW_SIZE [=[
-void SetWindowSize(int width, int height)
+/*
+ * SELENE: Refresh the logical framebuffer against the current Android
+ * surface. Do not call ANativeWindow_setBuffersGeometry here: changing the
+ * native buffer geometry does not resize the Activity surface and can leave
+ * EGL's surface size out of sync with Raylib's viewport.
+ */
+static void SeleneRefreshAndroidFramebuffer(int logicalWidth, int logicalHeight)
 {
-    // Android controls the physical display size. Raylib's SetWindowSize is
-    // implemented here as a logical render-size change, fitted to the current
-    // native surface while preserving the EGL context.
-    if ((width <= 0) || (height <= 0))
-    {
-        TRACELOG(LOG_WARNING, "WINDOW: SetWindowSize() requires positive dimensions");
-        return;
-    }
-
-    if (!CORE.Window.ready || (platform.app == NULL) || (platform.app->window == NULL))
-    {
-        TRACELOG(LOG_WARNING, "WINDOW: SetWindowSize() called before Android window initialization");
-        return;
-    }
-
-    // Finish queued drawing before changing the default framebuffer viewport.
-    rlDrawRenderBatchActive();
-
-    EGLint displayFormat = 0;
-    eglGetConfigAttrib(platform.device, platform.config, EGL_NATIVE_VISUAL_ID, &displayFormat);
-
-    // Reset custom buffer geometry first so ANativeWindow reports the current
-    // physical surface dimensions, including after an orientation change.
-    if (ANativeWindow_setBuffersGeometry(platform.app->window, 0, 0, displayFormat) != 0)
-    {
-        TRACELOG(LOG_WARNING, "WINDOW: Failed to reset Android surface buffer geometry");
-        return;
-    }
+    if (!CORE.Window.ready || (platform.app == NULL) || (platform.app->window == NULL)) return;
 
     int displayWidth = ANativeWindow_getWidth(platform.app->window);
     int displayHeight = ANativeWindow_getHeight(platform.app->window);
     if ((displayWidth <= 0) || (displayHeight <= 0)) return;
 
+    rlDrawRenderBatchActive();
+
     CORE.Window.display.width = displayWidth;
     CORE.Window.display.height = displayHeight;
-    CORE.Window.screen.width = width;
-    CORE.Window.screen.height = height;
+
+    if ((logicalWidth > 0) && (logicalHeight > 0))
+    {
+        CORE.Window.screen.width = logicalWidth;
+        CORE.Window.screen.height = logicalHeight;
+    }
+
+    // SetupFramebuffer only writes screenScale in its downscale branch.
+    // Reset it first so repeated portrait/landscape transitions cannot retain
+    // a scale matrix from an earlier orientation.
+    CORE.Window.screenScale = MatrixIdentity();
     CORE.Window.renderOffset.x = 0;
     CORE.Window.renderOffset.y = 0;
-    CORE.Window.screenScale = MatrixIdentity();
 
-    // Recalculate the fitted render area, scaling matrix and letterbox offsets.
     SetupFramebuffer(displayWidth, displayHeight);
 
-    if ((CORE.Window.render.width <= 0) || (CORE.Window.render.height <= 0))
-    {
-        TRACELOG(LOG_WARNING, "WINDOW: Invalid Android render dimensions after resize");
-        return;
-    }
+    if ((CORE.Window.render.width <= 0) || (CORE.Window.render.height <= 0)) return;
 
-    // Keep the native buffer aligned with Raylib's computed render dimensions.
-    if (ANativeWindow_setBuffersGeometry(platform.app->window,
-            CORE.Window.render.width, CORE.Window.render.height, displayFormat) != 0)
-    {
-        TRACELOG(LOG_WARNING, "WINDOW: Failed to resize Android surface buffers");
-        return;
-    }
-
-    // The Android EGL window surface follows ANativeWindow buffer geometry.
-    // Reapply Raylib's viewport/projection and restore the default framebuffer.
+    // The EGL window surface remains sized by Android. Only update Raylib's
+    // GL viewport/projection to match the newly computed render dimensions.
     if (!CORE.Window.usingFbo)
     {
         SetupViewport(CORE.Window.render.width, CORE.Window.render.height);
@@ -93,8 +69,30 @@ void SetWindowSize(int width, int height)
     }
 
     CORE.Window.resizedLastFrame = true;
-    TRACELOG(LOG_INFO, "WINDOW: Android logical size set to %ix%i (display %ix%i, render %ix%i)",
-        width, height, displayWidth, displayHeight, CORE.Window.render.width, CORE.Window.render.height);
+
+    TRACELOG(LOG_INFO,
+        "WINDOW: Android framebuffer refreshed: display %ix%i, screen %ix%i, render %ix%i, offset %ix%i",
+        displayWidth, displayHeight,
+        CORE.Window.screen.width, CORE.Window.screen.height,
+        CORE.Window.render.width, CORE.Window.render.height,
+        CORE.Window.renderOffset.x, CORE.Window.renderOffset.y);
+}
+
+void SetWindowSize(int width, int height)
+{
+    if ((width <= 0) || (height <= 0))
+    {
+        TRACELOG(LOG_WARNING, "WINDOW: SetWindowSize() requires positive dimensions");
+        return;
+    }
+
+    if (!CORE.Window.ready)
+    {
+        TRACELOG(LOG_WARNING, "WINDOW: SetWindowSize() called before window initialization");
+        return;
+    }
+
+    SeleneRefreshAndroidFramebuffer(width, height);
     // SELENE_ANDROID_SET_WINDOW_SIZE
 }
 ]=])
@@ -116,13 +114,12 @@ set(OLD_CONFIG_CHANGED "        case APP_CMD_CONFIG_CHANGED:
             // Check screen orientation here!
         } break;")
 set(NEW_CONFIG_CHANGED "        case APP_CMD_CONFIG_CHANGED:
+        case APP_CMD_WINDOW_RESIZED:
+        case APP_CMD_CONTENT_RECT_CHANGED:
         {
-            // Preserve the current logical size while refitting it to the new
-            // physical surface dimensions after rotation.
-            if (CORE.Window.ready && (CORE.Window.screen.width > 0) && (CORE.Window.screen.height > 0))
-            {
-                SetWindowSize(CORE.Window.screen.width, CORE.Window.screen.height);
-            }
+            // Preserve the current logical resolution/aspect ratio, but rebuild
+            // the viewport from Android's new physical surface dimensions.
+            SeleneRefreshAndroidFramebuffer(CORE.Window.screen.width, CORE.Window.screen.height);
         } break;")
 
 if(NOT RAYLIB_ANDROID_CONTENT MATCHES "case APP_CMD_CONFIG_CHANGED:")
