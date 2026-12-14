@@ -4937,6 +4937,14 @@ static void SeleneRegisterRaylibFilesystem(void)
  * Start Selene
  * ============================================================ */
 
+/* Called by the Lua frame poller; Core then drains platform events on this
+ * same thread, which is the only thread allowed to access the Lua state. */
+static int SeleneLuaCorePump(lua_State *L)
+{
+    (void)L;
+    SeleneCorePump();
+    return 0;
+}
 
 static int StartSelene(lua_State *L)
 {
@@ -4945,6 +4953,9 @@ static int StartSelene(lua_State *L)
         SeleneLogError("Unable to attach the platform adapter to Selene Core.");
         return 0;
     }
+
+    lua_pushcfunction(L, SeleneLuaCorePump);
+    lua_setglobal(L, "__selene_core_pump");
 
     lua_getglobal(L, "require");
 
