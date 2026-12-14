@@ -47,6 +47,9 @@ jobs:
             libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev \
             libxcursor-dev libxi-dev libxext-dev libxfixes-dev
 
+      - name: Regenerate and audit Lua bindings
+        run: python3 app/src/main/cpp/tools/generate_lua_bindings.py
+
       - name: Install 32-bit dependencies
         if: matrix.multilib
         run: |
