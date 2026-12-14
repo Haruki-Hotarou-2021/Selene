@@ -117,6 +117,12 @@ void SeleneAndroidInstallLifecycleHooks(void)
 {
     pthread_mutex_lock(&g_event_mutex);
     g_installed = true;
+    /* The Activity may have reported its first layout before Lua attached. */
+    if (g_width > 0 && g_height > 0)
+    {
+        SeleneAndroidQueueEventLocked(
+            SELENE_ANDROID_EVENT_RESIZE, g_width, g_height);
+    }
     pthread_mutex_unlock(&g_event_mutex);
 }
 
@@ -176,12 +182,15 @@ Java_com_selene_framework_SeleneSafBridge_nativeOnAppResize(
     if (width <= 0 || height <= 0) return;
 
     pthread_mutex_lock(&g_event_mutex);
-    if (g_installed && (width != g_width || height != g_height))
+    if (width != g_width || height != g_height)
     {
         g_width = width;
         g_height = height;
-        SeleneAndroidQueueEventLocked(
-            SELENE_ANDROID_EVENT_RESIZE, (int)width, (int)height);
+        if (g_installed)
+        {
+            SeleneAndroidQueueEventLocked(
+                SELENE_ANDROID_EVENT_RESIZE, (int)width, (int)height);
+        }
     }
     pthread_mutex_unlock(&g_event_mutex);
 }
