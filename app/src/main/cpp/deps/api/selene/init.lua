@@ -64,20 +64,30 @@ do
 
         local function make_file_path_list(paths)
             local count = #paths
-            local list = ffi.new("FilePathList")
             local storage = ffi.new("char *[?]", math.max(count, 1))
             local strings = {}
+
             for i = 1, count do
                 local value = tostring(paths[i] or "")
                 local buffer = ffi.new("char[?]", #value + 1)
                 ffi.copy(buffer, value, #value)
                 buffer[#value] = 0
-                strings[i] = buffer
+                strings[i - 1] = buffer
                 storage[i - 1] = buffer
             end
-            list.capacity = count
-            list.count = count
-            list.paths = storage
+
+            -- This object is consumed only by the Lua VFS wrappers.
+            -- Do not instantiate the native FilePathList ctype here:
+            -- another loaded binding may have registered a compatible
+            -- but older/incomplete definition without the capacity field.
+            -- A Lua table preserves the public count/paths interface and
+            -- keeps the FFI buffers alive until UnloadDirectoryFiles().
+            local list = {
+                capacity = count,
+                count = count,
+                paths = storage,
+            }
+
             file_path_lists[list] = { storage, strings }
             return list
         end
