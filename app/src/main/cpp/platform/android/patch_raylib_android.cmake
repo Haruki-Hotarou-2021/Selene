@@ -12,8 +12,61 @@ endif()
 
 file(READ "${RAYLIB_ANDROID_SOURCE}" RAYLIB_ANDROID_CONTENT)
 
+# Raylib reports logical screen dimensions through GetScreenWidth/Height.
+# The launcher also needs the actual Android ANativeWindow dimensions when it
+# composites virtual-resolution games. Expose those through GetMonitorWidth/
+# GetMonitorHeight on Android, whose upstream implementations are stubs.
+macro(SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE)
+    if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_MONITOR_SURFACE_SIZE")
+        set(OLD_ANDROID_MONITOR_WIDTH [=[int GetMonitorWidth(int monitor)
+{
+    TRACELOG(LOG_WARNING, "GetMonitorWidth() not implemented on target platform");
+    return 0;
+}]=])
+        set(NEW_ANDROID_MONITOR_WIDTH [=[int GetMonitorWidth(int monitor)
+{
+    // SELENE_ANDROID_MONITOR_SURFACE_SIZE
+    (void)monitor;
+    if ((platform.app != NULL) && (platform.app->window != NULL))
+    {
+        int width = ANativeWindow_getWidth(platform.app->window);
+        if (width > 0) return width;
+    }
+    return CORE.Window.display.width;
+}]=])
+
+        set(OLD_ANDROID_MONITOR_HEIGHT [=[int GetMonitorHeight(int monitor)
+{
+    TRACELOG(LOG_WARNING, "GetMonitorHeight() not implemented on target platform");
+    return 0;
+}]=])
+        set(NEW_ANDROID_MONITOR_HEIGHT [=[int GetMonitorHeight(int monitor)
+{
+    // SELENE_ANDROID_MONITOR_SURFACE_SIZE
+    (void)monitor;
+    if ((platform.app != NULL) && (platform.app->window != NULL))
+    {
+        int height = ANativeWindow_getHeight(platform.app->window);
+        if (height > 0) return height;
+    }
+    return CORE.Window.display.height;
+}]=])
+
+        string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_MONITOR_WIDTH}" OLD_ANDROID_MONITOR_WIDTH_INDEX)
+        string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_MONITOR_HEIGHT}" OLD_ANDROID_MONITOR_HEIGHT_INDEX)
+        if(OLD_ANDROID_MONITOR_WIDTH_INDEX EQUAL -1 OR OLD_ANDROID_MONITOR_HEIGHT_INDEX EQUAL -1)
+            message(FATAL_ERROR "Raylib Android monitor-size stubs did not match the pinned source")
+        endif()
+
+        string(REPLACE "${OLD_ANDROID_MONITOR_WIDTH}" "${NEW_ANDROID_MONITOR_WIDTH}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+        string(REPLACE "${OLD_ANDROID_MONITOR_HEIGHT}" "${NEW_ANDROID_MONITOR_HEIGHT}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+    endif()
+endmacro()
+
 if(RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_SET_WINDOW_SIZE")
-    message(STATUS "Raylib Android SetWindowSize patch already applied")
+    SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
+    file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
+    message(STATUS "Raylib Android framebuffer, viewport and physical-surface patches already applied")
     return()
 endif()
 
@@ -188,5 +241,7 @@ endif()
 
 string(REPLACE "${OLD_INITIAL_VIEWPORT}" "${NEW_INITIAL_VIEWPORT}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
 
+SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
+
 file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
-message(STATUS "Applied Selene Android SetWindowSize and orientation-resize patch to Raylib")
+message(STATUS "Applied Selene Android SetWindowSize, orientation-resize and physical-surface-size patches to Raylib")
