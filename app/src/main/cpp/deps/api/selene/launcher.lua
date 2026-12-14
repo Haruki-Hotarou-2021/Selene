@@ -352,24 +352,32 @@ end
 -- aviso no logcat e uma ida à Raylib à toa).
 function guards.SetWindowSize(w, h)
   local c = state.cur
-  local same = (c.w == w and c.h == h)
+  assert(type(w) == "number" and type(h) == "number" and
+    w > 0 and h > 0 and w == math.floor(w) and h == math.floor(h),
+    "SetWindowSize: dimensões devem ser inteiros positivos")
+
+  local same = c.w == w and c.h == h
   local cfg = top_cfg() or launcher.config
-  local virtual = virtual_enabled(cfg) and
-    type(w) == "number" and type(h) == "number" and w > 0 and h > 0
+  local virtual = virtual_enabled(cfg)
+
+  if same and ((virtual and c.vw == w and c.vh == h) or
+      (not virtual and c.vw == nil and c.vh == nil)) then
+    return
+  end
 
   c.w, c.h = w, h
   if virtual then
-    -- A resolução virtual substitui o redimensionamento da janela nativa.
-    -- BeginDrawing renderiza em uma textura w x h e a escala para a tela;
-    -- GetScreenWidth/Height e as coordenadas de toque/mouse acompanham w x h.
+    -- A resolução do jogo é independente da superfície física. A textura
+    -- virtual é redimensionada no próximo BeginDrawing, sem tocar na janela
+    -- Android (cujo tamanho/orientação pertence ao sistema operacional).
     c.vw, c.vh = w, h
+    state.vfail = false
   else
     c.vw, c.vh = nil, nil
+    state.vfail = false
+    drop_rt()
+    return call("SetWindowSize", w, h)
   end
-
-  if same then return end
-  if virtual then return end -- nunca chamar o SetWindowSize nativo no modo virtual
-  return call("SetWindowSize", w, h)
 end
 
 function guards.SetWindowTitle(title)
@@ -527,14 +535,24 @@ end
 -- Resolução virtual: se o tamanho real da tela difere do que o filho pediu
 -- no InitWindow, ele desenha numa RenderTexture w x h e o launcher escala
 -- (com barras pretas) para a tela. Retorna escala, offset x/y ou nil.
-local function vlayout(c)
-  if state.vfail or not c.vw then return nil end
-  local rw, rh = state.rw, state.rh -- atualizados 1x por frame (end_frame)
-  if not rw then
-    rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
-    state.rw, state.rh = rw, rh
+-- A superfície Android pode mudar de orientação sem recriar o runtime Lua.
+-- Nunca mantenha as dimensões físicas em cache entre frames: consulte a Raylib
+-- novamente para que a próxima composição use o tamanho já atualizado.
+local function refresh_surface_size()
+  local rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
+  if type(rw) ~= "number" or type(rh) ~= "number" or rw <= 0 or rh <= 0 then
+    return false
   end
-  if not rw or not rh or rw <= 0 or rh <= 0 then return nil end
+  local changed = rw ~= state.rw or rh ~= state.rh
+  state.rw, state.rh = rw, rh
+  return changed
+end
+
+local function vlayout(c)
+  if state.vfail or not c.vw or not c.vh then return nil end
+  refresh_surface_size()
+  local rw, rh = state.rw, state.rh
+  if type(rw) ~= "number" or type(rh) ~= "number" or rw <= 0 or rh <= 0 then return nil end
   if rw == c.vw and rh == c.vh then return nil end
   local s = math.min(rw / c.vw, rh / c.vh)
   return s, (rw - c.vw * s) / 2, (rh - c.vh * s) / 2
@@ -566,8 +584,9 @@ local DST    = { x = 0, y = 0, width = 0, height = 0 }
 local ORIGIN = { x = 0, y = 0 }
 
 local function blit(v)
-  local rw = state.rw or call("GetScreenWidth")
-  local rh = state.rh or call("GetScreenHeight")
+  refresh_surface_size()
+  local rw, rh = state.rw, state.rh
+  if not rw or not rh or rw <= 0 or rh <= 0 then return end
   local s = math.min(rw / v.vw, rh / v.vh)
   local dw, dh = v.vw * s, v.vh * s
   SRC.width, SRC.height = v.vw, -v.vh
@@ -628,9 +647,7 @@ local function end_frame()
   call("EndDrawing")
   state.consumed = nil -- novo poll de eventos: a tecla consumida já passou
   state.frame = state.frame + 1
-  if state.cur.vw then -- só a resolução virtual precisa do tamanho real
-    state.rw, state.rh = call("GetScreenWidth"), call("GetScreenHeight")
-  end
+  if state.cur.vw then refresh_surface_size() end
   if prof then profile_frame(t1, t2, virt) end
 end
 
@@ -650,6 +667,7 @@ function guards.BeginDrawing()
   state.drawing = true
   if launcher.config.profile then state.t0 = now() end
   call("BeginDrawing")
+  refresh_surface_size()
   local c = state.cur
   if vlayout(c) then
     local rt = get_rt(c.vw, c.vh)
