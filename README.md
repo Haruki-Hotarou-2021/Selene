@@ -84,7 +84,7 @@ A Selene executa `main.lua` como ponto de entrada. Os demais scripts podem ser o
 
 ## Documentação
 
-Consulte o **[Guia completo de desenvolvimento de jogos](docs/GUIA_DE_DESENVOLVIMENTO.md)**. Ele ensina a preparar um projeto, criar o primeiro jogo, organizar scripts e assets, desenhar em 2D/3D, tratar entrada, áudio, arquivos, modelos, física e recursos Android.
+Consulte o **[Guia completo de desenvolvimento de jogos](docs/GUIA_DE_DESENVOLVIMENTO.md)**. Ele ensina a criar jogos 2D e 3D, trabalhar com entrada, áudio, arquivos, modelos e física. Consulte também a [Referência completa da API](docs/API_REFERENCE.md), organizada por módulos.
 
 ## Para desenvolvedores do runtime
 
