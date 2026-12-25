@@ -77,7 +77,7 @@ Quando quiser atualizar o runtime, volte à página de Releases, baixe a versão
 
 ## 3. Como um jogo é iniciado
 
-O bootstrap interno `deps/api/selene/init.lua` é executado pelo runtime. Ele:
+Ao iniciar, o runtime prepara automaticamente o ambiente Lua e a API da Selene. Esse processo:
 
 1. carrega os bindings das bibliotecas;
 2. monta a tabela unificada `selene`;
@@ -698,11 +698,11 @@ Use o namespace para deixar a origem das funções clara:
 local b2 = selene.box2d
 local b3 = selene.box3d
 
--- Consulte os headers públicos de cada submódulo para os nomes,
--- parâmetros, estruturas e regras de ownership da versão incorporada.
+-- Consulte a documentação e os exemplos das bibliotecas para
+-- compreender os conceitos de física 2D e 3D.
 ```
 
-Não invente IDs nem assuma que a API Box2D e Box3D têm a mesma assinatura. A referência autoritativa é o header público da versão fixada em `app/src/main/cpp/deps/box2d/include` e `.../box3d/include`, junto dos exemplos oficiais dessas bibliotecas. Os bindings são gerados a partir desses headers.
+Não invente IDs nem assuma que a API Box2D e Box3D têm as mesmas assinaturas. Consulte os exemplos e a documentação oficial de cada biblioteca para entender seus conceitos; a API efetivamente disponível é a exposta pela versão instalada da Selene.
 
 ## 15. Cenas e navegação com Launcher
 
