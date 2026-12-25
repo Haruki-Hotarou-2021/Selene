@@ -1,379 +1,237 @@
-# Selene
+# Selene Framework
 
-Selene é um runtime de aplicações gráficas multiplataforma escrito em C, com
-scripts em LuaJIT e renderização via [raylib](https://www.raylib.com/).
-No Android, a camada nativa de sistema é fornecida pelo
-[raymob](https://github.com/Bigfoot71/raymob); no desktop, o mesmo núcleo roda
-diretamente sobre raylib.
+**Selene** é um framework/runtime multiplataforma para criar jogos e aplicações gráficas em **LuaJIT**, com núcleo nativo em C. Ele combina a [Raylib](https://www.raylib.com/) para gráficos, áudio e entrada, bindings Lua gerados, física 2D/3D, um sistema de arquivos virtual (VFS) e um Launcher para gerenciar jogos e cenas.
 
-## Alvos
+O objetivo é permitir que desenvolvedores criem jogos em Lua sem precisar escrever código C, acessar diretamente o FFI ou implementar uma camada de plataforma para cada sistema.
 
-| Plataforma | Status | Camada de sistema |
-| --- | --- | --- |
-| Android | funcional | raymob + Java |
-| Windows | planejado | raylib |
-| Linux | planejado | raylib |
+> **Comece aqui:** [Guia completo de desenvolvimento de jogos](docs/GUIA_DE_DESENVOLVIMENTO.md).
 
-## Stack
+## Recursos
 
-- **raylib** — janela, entrada, áudio, gráficos 2D/3D
-- **LuaJIT** — runtime e API de script do aplicativo
-- **raymob** — ciclo de vida, VFS, sensores, teclado virtual e SAF no Android
-- **PhysicsFS** — sistema de arquivos virtual multiplataforma
-- **Java** — ponte Android (`NativeLoader`, `DisplayManager`, `SoftKeyboard`, `SafFolder`)
+- **LuaJIT:** lógica de jogo em Lua.
+- **Raylib:** renderização 2D/3D, câmera, janela, teclado, mouse, toque, gamepad e áudio.
+- **Raymath, RLGL e RCamera:** matemática e utilitários gráficos.
+- **Box2D e Box3D:** bindings para física 2D e 3D.
+- **API unificada:** funções e constantes disponíveis como globais e nos aliases `selene`, `sel` e `rl`.
+- **Sem FFI no jogo:** os bindings fazem a conversão de tipos Lua/C.
+- **VFS:** caminhos virtuais para arquivos do jogo, dados privados, assets empacotados e pastas selecionadas pelo usuário.
+- **Launcher:** execução de cenas/jogos com histórico de navegação em uma janela nativa compartilhada.
+- **Eventos:** callbacks para resize, orientação, foco e encerramento.
+- **Android:** integração com ciclo de vida, SAF, orientação, sensores, teclado virtual, toast e notificações.
+- **Gerador de bindings:** parser C próprio, inventário de API e validação ABI.
 
-## Estrutura do projeto
+## Plataformas
 
-```
-app/src/main/
-├── cpp/
-│   ├── main.c                     # entrada nativa e runtime Lua/Selene
-│   ├── CMakeLists.txt             # build Android (raylib + raymob + LuaJIT + PhysicsFS)
-│   ├── generate_lua_bindings.py   # gerador dos bindings Lua
-│   └── deps/
-│       ├── api/                   # bindings gerados (raylib, raymob, selene)
-│       ├── luajit/
-│       ├── physfs/
-│       ├── raylib/
-│       └── raymob/
-├── java/com/raylib/raymob/        # ponte Java do Android
-└── res/                           # ícones, manifest e strings
-build.py                           # gera bindings + build Android
-```
+O código contém adaptadores para Android, Linux, Windows e Web. O script `build.py` disponibiliza builds para Android, Linux e Windows. O adaptador Web está presente no repositório, mas o fluxo de build e a persistência no navegador ainda não devem ser considerados um pacote Web pronto para distribuição.
 
-## Android
+Consulte os workflows em [`.github/workflows`](.github/workflows) e os documentos de plataforma antes de escolher o alvo de distribuição.
 
-Requisitos: SDK API 34 e NDK compatível com CMake 3.30.3.
+## Primeiros passos: criar um jogo
 
-```bash
-python3 build.py                     # APK debug
-python3 build.py --variant release   # APK release (assinado)
-python3 build.py --clean-native      # também apaga app/.cxx (rebuild nativo completo)
-```
+Um jogo é um projeto Lua com um arquivo de entrada chamado `main.lua`. Quando o runtime encontra esse arquivo, prepara a API e executa o script através do VFS.
 
-O script remove `build/` e `app/build/`, regenera os bindings e executa o
-Gradle. O cache nativo `app/.cxx/` é preservado por padrão para builds
-incrementais; use `--clean-native` para apagá-lo. A saída inclui um APK por ABI
-e um APK universal:
+Não é necessário importar Raylib ou Selene com `require` no código principal: os símbolos são publicados como globais. Também é possível usar `selene`, `sel` ou `rl`.
 
-```
-app/build/outputs/apk/release/app-armeabi-v7a-release.apk
-app/build/outputs/apk/release/app-arm64-v8a-release.apk
-app/build/outputs/apk/release/app-x86-release.apk
-app/build/outputs/apk/release/app-x86_64-release.apk
-app/build/outputs/apk/release/app-universal-release.apk
-```
-
-Os APKs de release são **assinados** com a chave em `keystore.properties`
-(gitignored). Sem esse arquivo, o build cai na assinatura de debug para que o
-APK continue instalável localmente.
-
-### Release
-
-```bash
-./release.sh patch    # 0.0.14 -> 0.0.15, build, verifica assinatura, tag, push, Telegram
-./release.sh minor
-./release.sh major
-./release.sh --dry-run patch   # mostra o plano sem alterar nada
-```
-
-O fluxo é: preflight → bump de versão → build + verificação de assinatura →
-commit → tag → push → envio ao Telegram.
-
-### Tamanho do APK
-
-Os APKs por ABI de release ficam **bem abaixo de 5 MB** (medidos após um build
-limpo e minificado):
-
-| APK | Tamanho aproximado |
-| --- | --- |
-| `app-armeabi-v7a-release.apk` | ~1,1 MB |
-| `app-arm64-v8a-release.apk` | ~1,2 MB |
-| `app-x86-release.apk` | ~1,3 MB |
-| `app-x86_64-release.apk` | ~1,2 MB |
-| `app-universal-release.apk` | ~4,6 MB (quatro ABIs) |
-
-Isso vem de:
-
-- uma APK por ABI (o `libselene.so` só é incluído uma vez em cada uma);
-- `packaging { jniLibs { useLegacyPackaging = true } }` em `app/build.gradle`,
-  que comprime as bibliotecas nativas dentro do APK (o Android as extrai na
-  instalação, então o APK fica menor e o app instalado um pouco maior);
-- nenhum asset binário grande — o jogo embutido é apenas Lua.
-
-Valide o tamanho sempre a partir de um `python3 build.py` limpo. Um
-`./gradlew assembleDebug` incremental pode produzir APKs inflados por
-preenchimento de página do `zipalign`.
-
-## Jogo embutido
-
-`app/src/main/assets/main.lua` contém **Test Chamber 01**, um jogo 3D em
-primeira pessoa no estilo *Portal*, escrito em Lua puro sobre a API unificada
-(`selene`), sem usar FFI. O APK abre direto nesse jogo, sem precisar de pasta
-externa.
-
-Objetivo da câmara: atravessar o abismo com dois portais, levar o cubo até o
-botão vermelho e passar pela porta de saída.
-
-Controles:
-
-| Ação | Desktop | Android |
-| --- | --- | --- |
-| Mover | `WASD` | direcional virtual (esquerda) |
-| Olhar | mouse | arrastar na metade direita |
-| Portal azul | botão esquerdo | botão `BLUE` |
-| Portal laranja | botão direito | botão `ORNG` |
-| Pegar/soltar cubo | `E` | botão `CUBE` |
-| Pular | `Espaço` | botão `JUMP` |
-| Reiniciar | `R` | tocar após vencer |
-
-Os portais só podem ser criados nos painéis claros das paredes. O teleporte
-funciona ao caminhar para dentro de um portal e preserva a direção da câmera.
-
-Se `assets/main.lua` for removido, o bootstrap (`deps/api/selene/init.lua`)
-volta a abrir o seletor SAF para carregar um `main.lua` de qualquer pasta.
-
-## VFS e armazenamento
-
-O jogo pode ler arquivos de **todos** os armazenamentos do VFS. Leituras sem
-protocolo usam esta ordem:
-
-1. **raiz do jogo** — armazenamento e pasta onde o `main.lua` foi encontrado
-2. `internal:` — armazenamento privado do app (gravável)
-3. `external:` — `Android/data/<pacote>/files` (gravável)
-4. `user:` — storage opcional configurado pela aplicação
-5. `assets:` — arquivos embutidos no APK (somente leitura)
-6. mounts SAF selecionados pelo usuário
-
-A raiz do jogo é configurada automaticamente quando o bootstrap carrega o
-`main.lua`: se ele está em `jogos/meujogo/main.lua`, então `jogos/meujogo` vira
-a raiz e `require("lib.util")` procura primeiro
-`jogos/meujogo/lib/util.lua` naquele armazenamento. Se o arquivo não existir
-ali, a busca continua automaticamente nos demais armazenamentos (inclusive nos
-mounts SAF), sem precisar de caminho explícito.
-
-Caminhos explícitos ignoram a busca automática e usam exatamente o protocolo ou
-alias indicado:
+Crie `main.lua`:
 
 ```lua
-require("internal:lib.util")        -- internal/lib/util.lua
-dofile("assets:dados/init.lua")     -- assets/dados/init.lua
-loadfile("MinhaPasta:fases/fase1.lua")
-io.open("external:save.dat", "w")
+SetWindowTitle("Meu primeiro jogo")
+SetTargetFPS(60)
+
+local x = 100
+local y = 100
+local speed = 220
+
+while not WindowShouldClose() do
+    local dt = GetFrameTime()
+
+    if IsKeyDown(KEY_LEFT) then x = x - speed * dt end
+    if IsKeyDown(KEY_RIGHT) then x = x + speed * dt end
+    if IsKeyDown(KEY_UP) then y = y - speed * dt end
+    if IsKeyDown(KEY_DOWN) then y = y + speed * dt end
+
+    BeginDrawing()
+        ClearBackground({ r = 20, g = 24, b = 34, a = 255 })
+        DrawText("Olá, Selene!", 20, 20, 24, RAYWHITE)
+        DrawCircle(math.floor(x), math.floor(y), 18, SKYBLUE)
+    EndDrawing()
+end
 ```
 
-`require`, `dofile`, `loadfile`, `io.open`, `io.lines`, `os.remove` e
-`os.rename` usam o mesmo resolvedor.
+Execute o runtime Selene e selecione a pasta que contém o `main.lua` quando solicitado. O Launcher/bootstrap já possui a janela principal; não é necessário criar uma janela nativa separada.
 
-### Isolamento da API
+Para aprender a estruturar projetos, desenhar em 2D/3D, usar toque, áudio, modelos GLB, física, VFS, cenas e recursos Android, siga o **[Guia completo de desenvolvimento](docs/GUIA_DE_DESENVOLVIMENTO.md)**.
 
-Código do jogo (`main.lua` e arquivos carregados por ele) **não** pode ler a
-pasta da API: caminhos que começam com `api/`, `deps/api/`, `selene/` ou
-`selene.` são recusados com `[Access Denied]`. O bootstrap
-(`deps/api/selene/init.lua`) roda em contexto interno e mantém acesso total.
+## Estrutura do repositório
 
-Escritas sem protocolo vão para a raiz do jogo. Em Android, quando a raiz é
-`assets:` (somente leitura), as escritas são redirecionadas para `internal:`.
+```text
+Selene/
+├── docs/
+│   └── GUIA_DE_DESENVOLVIMENTO.md  # documentação para criadores de jogos
+├── app/
+│   └── src/main/
+│       ├── java/                   # ponte Android
+│       └── cpp/
+│           ├── main.c              # inicialização do runtime Lua
+│           ├── core.c              # Selene Core
+│           ├── events/             # sistema de eventos
+│           ├── vfs/                # interface VFS
+│           ├── platform/           # adaptadores por plataforma
+│           ├── deps/
+│           │   ├── api/            # bindings Lua gerados e módulos Selene
+│           │   ├── raylib/
+│           │   ├── box2d/
+│           │   ├── box3d/
+│           │   ├── luajit/
+│           │   └── physfs/
+│           └── tools/              # parser e gerador de bindings
+├── build.py                        # build multiplataforma
+├── release.sh                      # automação de release
+└── .github/workflows/              # CI por plataforma
+```
 
-Quando nenhum `main.lua` é encontrado, o runtime mostra a tela **No Game**
-(`selene/no_game.lua`), que oferece o seletor de pasta SAF, uma nova busca e a
-opção de sair. A escolha é persistida e restaurada nas próximas execuções.
+## Compilar
 
-Erros reais do jogo (sintaxe, acesso negado ou erro em tempo de execução) **não**
-abrem o seletor nem a tela No Game: eles são exibidos na tela de erro em Lua.
+### Requisitos gerais
 
-## Bindings Lua
+- Git e submódulos;
+- Python 3;
+- CMake e Ninja;
+- compilador C/C++;
+- dependências específicas do alvo.
 
-Os bindings são gerados a partir dos cabeçalhos C e podem ser recriados a
-qualquer momento:
+Clone e prepare as dependências:
 
 ```bash
-python3 app/src/main/cpp/generate_lua_bindings.py
+git clone https://github.com/Haruki-Hotarou-2021/Selene.git
+cd Selene
+git switch development
+git submodule update --init --recursive
 ```
 
-Saídas em `app/src/main/cpp/deps/api/`:
+### Android
 
-- `raylib/` — `raylib`, `raymath`, `rlgl`, `rcamera`
-- `raymob/` — `raymob`
-- `selene/` — módulos Lua embutidos do runtime (`selene`, `selene.game`,
-  `selene.ui`, `selene.hot_reload`, `selene.no_game`, `selene.error_screen`)
+Instale Android SDK/NDK e as ferramentas configuradas pelo projeto. Depois:
 
-O gerador (versão 1.4.0) valida que **toda** função declarada nos cabeçalhos
-tenha um campo explícito na tabela Lua (`rawset`), com conversão automática de
-tipos e sem fallback para `ffi.C`.
+```bash
+python3 build.py --platform android
+```
+
+Outros exemplos:
+
+```bash
+python3 build.py --platform android --variant release
+python3 build.py --platform android --arch arm64-v8a
+python3 build.py --platform android --clean-native
+```
+
+ABIs configuradas: `armeabi-v7a`, `arm64-v8a`, `x86` e `x86_64`.
+
+### Linux
+
+Instale CMake, Ninja, compilador C/C++, OpenGL e bibliotecas X11 de desenvolvimento usadas pela Raylib:
+
+```bash
+python3 build.py --platform linux
+```
+
+### Windows
+
+Use um ambiente MinGW-w64/MSYS2 com CMake, Ninja e Git:
+
+```bash
+python build.py --platform windows
+```
+
+### Opções do build
+
+```bash
+python3 build.py --help
+python3 build.py --platform linux --build-type Debug
+python3 build.py --platform android --dry-run
+```
+
+Por padrão, `build.py` regenera os bindings antes de compilar. `--skip-generate` ignora essa etapa e deve ser usado somente quando os arquivos gerados já correspondem às versões dos submódulos.
 
 ## API Lua
 
-O runtime unifica `raylib`, `raymath`, `rlgl`, `rcamera` e `raymob` em uma
-única tabela `selene`. Ela fica disponível por três nomes:
+A API unificada está disponível por três nomes:
 
 ```lua
-local selene = require("selene")  -- módulo unificado (tabela canônica)
-local sel = require("sel")        -- alias curto
-local rl = require("rl")          -- alias histórico (compatibilidade)
+-- Globais:
+InitWindow -- exemplo de símbolo da API
+DrawText
+
+-- Tabelas equivalentes:
+selene.DrawText
+sel.DrawText
+rl.DrawText
+
+-- Namespaces de bibliotecas:
+selene.raylib
+selene.raymath
+selene.rlgl
+selene.rcamera
+selene.box2d
+selene.box3d
+selene.android
+selene.vfs
 ```
 
-`sel` e `rl` são proxies de `selene`: leem os mesmos campos e gravam
-diretamente na tabela canônica. `selene`, `sel` e `rl` são **graváveis por
-padrão**; veja abaixo como ativar o modo somente leitura.
+Os jogos devem usar a API Lua pública, não `ffi.C` nem ponteiros nativos. A documentação de referência das funções está nos bindings e headers correspondentes, indicados no guia.
 
-Todas as funções e constantes unificadas também são expostas como **globais**
-(`InitWindow`, `DrawText`, `Vector3`, `GREEN`, ...). Globais já existentes
-(`print`, `math`, ...) nunca são sobrescritos; em caso de nome duplicado entre
-módulos, vence o primeiro na ordem `raylib` → `raymath` → `rlgl` → `rcamera`
-→ `raymob`.
+## VFS e armazenamento
 
-```lua
-InitWindow(800, 450, "Selene")   -- global, sem require
-SetTargetFPS(60)
+O VFS abstrai caminhos físicos e fornece os namespaces:
 
-while not WindowShouldClose() do
-    BeginDrawing()
-    ClearBackground(RAYWHITE)
-    DrawText("Olá, Selene!", 20, 20, 20, DARKGRAY)
-    EndDrawing()
-end
+| Prefixo | Uso |
+|---|---|
+| `internal:` | dados privados e graváveis da aplicação |
+| `external:` | armazenamento externo associado ao jogo/aplicação, conforme plataforma |
+| `user:` | armazenamento de usuário configurado |
+| `assets:` | arquivos empacotados, somente leitura |
+| `alias:` | mount SAF selecionado pelo usuário, quando disponível |
 
-CloseWindow()
+Caminhos sem prefixo são resolvidos primeiro em relação à raiz do jogo e depois nos armazenamentos configurados. `require`, `dofile`, `loadfile`, `io.open`, `io.lines`, `os.remove` e `os.rename` usam o resolvedor VFS.
+
+No Android, o acesso a pastas externas é concedido pelo seletor SAF. Não passe URIs `content://` diretamente a funções nativas que esperam caminhos comuns.
+
+## Gerador de bindings
+
+Os bindings são gerados a partir dos headers públicos das bibliotecas. O manifesto fica em `app/src/main/cpp/tools/binding_manifest.json`; o gerador e o parser C estão em `app/src/main/cpp/tools/`.
+
+Gerar e validar:
+
+```bash
+python3 app/src/main/cpp/tools/generate_lua_bindings.py
 ```
 
-### Tabelas somente leitura
+O gerador atual é a versão **3.0.0** e exige Raylib **5.6 ou superior**. A versão Raylib fixada no estado atual do projeto é **6.5-dev**. A geração inclui Raylib, Raymath, RLGL, RCamera, Box2D, Box3D e Selene Core, com validações de declarações públicas e layouts ABI.
 
-As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera` e `raymob`) são
-**sempre somente leitura**: atribuir um campo novo gera erro
-(`... table is readonly`). Use `rawset` apenas dentro dos bindings gerados.
+Os diretórios `deps/api/` contêm artefatos gerados. Não edite manualmente esses arquivos como solução permanente: corrija o gerador, o manifesto ou a integração e regenere.
 
-As tabelas `selene`, `sel` e `rl` são graváveis por padrão e podem ser
-protegidas em runtime:
+## Contribuir
 
-```lua
-selene.set_readonly(true)                          -- todas read-only
-selene.set_readonly(false)                         -- todas graváveis (padrão)
-selene.set_readonly({ all = true })                -- todas read-only
-selene.set_readonly({ rl = true })                 -- só `rl` read-only
-selene.set_readonly({ all = true, sel = false })   -- todas, menos `sel`
+- Trabalhe na branch `development`.
+- Inicialize os submódulos antes de compilar.
+- Mantenha código específico de plataforma em `app/src/main/cpp/platform/<plataforma>/`.
+- Mantenha políticas comuns no Core.
+- Não modifique submódulos de terceiros para implementar comportamento específico da Selene.
+- Ao alterar uma API C pública, atualize os headers/manifesto e regenere os bindings.
+- Execute os testes do parser e o build da plataforma afetada.
+- Documente diferenças de plataforma e limitações que ainda não estejam implementadas.
 
-local cfg = selene.get_readonly()
--- { selene = false, sel = false, rl = true }
-```
+## Documentação e referências
 
-Em uma tabela, `all` define o valor base e os nomes não listados ficam
-graváveis. Com read-only ativo, uma escrita em `selene` que crie uma chave
-nova gera erro; para proteção total (inclusive sobrescrever chaves
-existentes) use os aliases `sel` e `rl`, que são proxies e bloqueiam
-qualquer escrita. Observação de Lua 5.1/LuaJIT: `pairs()` em um alias
-retorna vazio (não há `__pairs`); use `pairs(selene)` para iterar.
+- **[Guia completo de desenvolvimento de jogos](docs/GUIA_DE_DESENVOLVIMENTO.md)**
+- [Raylib cheatsheet](https://www.raylib.com/cheatsheet/cheatsheet.html)
+- [Raylib examples](https://www.raylib.com/examples.html)
+- [Lua 5.1 Reference Manual](https://www.lua.org/manual/5.1/)
+- [LuaJIT](https://luajit.org/)
+- [Box2D](https://box2d.org/)
 
-### Conversão automática Lua ↔ C
-
-O gerador emite cada função como um campo real da tabela, com conversão
-automática — os jogos **não precisam de FFI** (`require("ffi")` é proibido no
-código do jogo).
-
-| Lua | C |
-| --- | --- |
-| `{x=1, y=2, z=3}` ou `{1, 2, 3}` | `Vector3` (por valor) |
-| tabela de tabelas | `Vector3 *` / arrays de structs |
-| `{r=255, g=0, b=0, a=255}` | `Color` |
-| tabela simples | ponteiro de escrita (`int *`, `float *`, ...) |
-| `"texto"` / string binária | `const char *`, `unsigned char *`, `void *` |
-| `function(...)` | callbacks C (`AudioCallback`, `TraceLogCallback`, ...) |
-| tabela de strings | `char **` |
-| retorno `char *` | string Lua (memória liberada automaticamente) |
-| retorno `char **` | tabela de strings |
-| retorno 64-bit | número Lua |
-
-Structs de retorno continuam como `cdata` (com metatabela, então
-`v.x`, `v.y`, ... funcionam). Parâmetros de ponteiro não constantes são
-escritos de volta na tabela passada:
-
-```lua
--- struct por valor
-local p = Vector3Add({1, 2, 3}, {4, 5, 6})       -- p.z == 9
-
--- ponteiro de escrita de volta
-local size = {0}
-local cp = GetCodepoint("hello", size)            -- size[1] == 5
-
--- array de structs
-DrawLineStrip({{x=1,y=2}, {x=3,y=4}}, 2, {r=10,g=20,b=30,a=40})
-
--- varargs com cast automático (%d, %s, %.2f)
-local txt = TextFormat("%d itens: %.1f", 3, 12.5)
-
--- callback
-SetAudioStreamCallback(stream, function(buffer, frames)
-    -- ...
-end)
-```
-
-O bootstrap embutido (`selene/init.lua`) carrega os bindings, monta a tabela
-unificada, instala os globais e executa `main.lua` pelo VFS. Se o arquivo não
-for encontrado no Android, a tela No Game é exibida.
-
-### Telas e utilitários do runtime
-
-Todas as telas internas são **responsivas**: o layout é desenhado em uma
-referência de 960×540 e escalado para qualquer tamanho de tela (celular em
-retrato/paisagem, tablet, desktop).
-
-- `selene/ui.lua` — kit compartilhado de UI (paleta, escala, fundo, painéis,
-  botões, quebra de texto, ponteiro/toque e barra de rolagem). É a base das
-  telas internas.
-- `selene/error_screen.lua` — **mini terminal** de erro em Lua, no estilo
-  TIC-80: barra de título, log com numeração de linhas, rolagem por arraste ou
-  roda do mouse, cursor piscando e os comandos sempre visíveis
-  `> copiar erro` (clipboard) e `> reiniciar` (reinicia o aplicativo). É
-  chamada pelo C quando `main.lua` falha.
-- `selene/no_game.lua` — tela **No Game** no estilo LÖVE, com botões
-  responsivos para selecionar a pasta do jogo, tentar novamente e sair.
-- `selene/hot_reload.lua` — hot reload de arquivos `.lua` (veja abaixo).
-
-```lua
-local rl = require("selene")
-
-rl.InitWindow(1280, 720, "Meu Jogo")
-```
-
-### Hot reload
-
-O runtime registra cada arquivo `.lua` carregado com sucesso (armazenamento,
-alias SAF e caminho relativo) e verifica o *stamp* (mtime + tamanho) cerca de
-uma vez por segundo. Quando algo muda:
-
-1. `WindowShouldClose()` passa a retornar `true`, encerrando o loop do jogo;
-2. `CloseWindow()` vira no-op enquanto a recarga está pendente;
-3. quando já existe uma janela, o aplicativo é reiniciado pelo
-   `AlarmManager` (o `InitWindow` da raylib inicializa a plataforma de
-   verdade e não pode ser chamado duas vezes com segurança); quando ainda
-   não há janela, o estado Lua é recriado no mesmo processo.
-
-Os wrappers são instalados automaticamente em `raylib` e `selene` pelo
-bootstrap, então o jogo não precisa fazer nada. A API opcional fica em
-`selene.hot_reload`:
-
-```lua
-local hot = require("selene.hot_reload")
-
-hot.set_enabled(false)   -- desliga a verificação
-hot.reload()             -- força uma recarga no próximo frame
-hot.files()              -- lista os arquivos monitorados
-```
-
-Arquivos internos da API (`selene/`, `api/`, `deps/api/`) não são monitorados.
-
-
-## Identidade do aplicativo
-
-Definida em `gradle.properties`:
-
-```properties
-projectName=Selene
-app.name=Selene
-app.native_library_name=selene
-app.application_id=io.raylib.raymob.selene
-```
+A documentação externa pode corresponder a outra versão. Para assinaturas exatas, use os headers e bindings do commit do Selene que está compilando.
 
 ## Licença
 
-MIT — veja [LICENSE](LICENSE).
+Este repositório contém um arquivo [LICENSE](LICENSE). Verifique também as licenças dos submódulos e dependências de terceiros ao redistribuir builds.
