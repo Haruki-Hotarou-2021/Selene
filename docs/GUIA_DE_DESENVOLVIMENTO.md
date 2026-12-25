@@ -2,7 +2,7 @@
 
 > Guia de aprendizado para criar jogos 2D e 3D em Lua com o runtime Selene.
 >
-> Este documento descreve a implementação existente no repositório. A API nativa de gráficos, áudio, entrada e modelos vem principalmente da Raylib; a Selene acrescenta o bootstrap Lua, o Launcher, o VFS, eventos, integrações de plataforma e bindings para Box2D/Box3D.
+> Este guia é voltado a quem utiliza a Selene para criar jogos. A Selene é distribuída como um runtime pronto para uso: você não precisa acessar o código-fonte, clonar repositórios ou compilar o framework.
 
 ## Índice
 
@@ -25,8 +25,8 @@
 17. [Recursos específicos do Android](#17-recursos-específicos-do-android)
 18. [Depuração e erros comuns](#18-depuração-e-erros-comuns)
 19. [Boas práticas e desempenho](#19-boas-práticas-e-desempenho)
-20. [Compilar o runtime](#20-compilar-o-runtime)
-21. [Como consultar a API completa](#21-como-consultar-a-api-completa)
+20. [Baixar e instalar a Selene](#20-baixar-e-instalar-a-selene)
+21. [Consultar a API e continuar aprendendo](#21-consultar-a-api-e-continuar-aprendendo)
 22. [Glossário](#22-glossário)
 
 ---
@@ -55,45 +55,25 @@ A Selene não exige que o jogo use FFI. Os bindings convertem os valores Lua par
 
 ### Plataformas
 
-O repositório contém adaptadores para Android, Linux, Windows e Web. O script de build atualmente oferece Android, Linux e Windows. A presença de um adaptador Web no código não significa que exista um pacote Web pronto ou que persistência e seleção de arquivos no navegador estejam finalizadas.
-
-Consulte os workflows e os documentos de plataforma do repositório para verificar o estado de cada alvo antes de distribuir um jogo.
+A Selene é distribuída em versões para desktop e dispositivos móveis. A disponibilidade de cada sistema operacional e arquitetura depende dos pacotes publicados na página de Releases. Baixe sempre a versão estável mais recente compatível com seu dispositivo.
 
 ## 2. Preparar o ambiente
 
-### Para jogar e desenvolver scripts
+Para criar jogos com a Selene, você precisa apenas do runtime e de um editor de código.
 
-Para criar um jogo Lua e executá-lo no aplicativo Selene, não é necessário compilar o framework. É necessário:
+1. Abra a página oficial de [Releases da Selene](https://github.com/Haruki-Hotarou-2021/Selene/releases/latest).
+2. Baixe o pacote mais recente correspondente à sua plataforma:
+   - **Desktop:** escolha o instalador ou pacote para o seu sistema operacional, conforme os arquivos publicados na release.
+   - **Mobile:** baixe e instale o pacote destinado ao seu dispositivo. No Android, normalmente será um APK.
+3. Instale ou extraia o aplicativo conforme o formato do pacote.
+4. Instale um editor de texto ou editor Lua para escrever os scripts do jogo.
+5. Crie uma pasta para o seu projeto e adicione nela o arquivo `main.lua`.
 
-- uma instalação/build do runtime Selene;
-- um editor de texto ou editor Lua;
-- uma pasta para o projeto;
-- os arquivos de assets do jogo.
+Não é necessário clonar o projeto da Selene, instalar compiladores, configurar CMake ou compilar bibliotecas. Essas tarefas pertencem ao desenvolvimento do próprio runtime, não à criação de jogos.
 
-No Android, selecione a pasta do jogo pelo seletor de diretório do aplicativo quando a tela **No Game** aparecer. A seleção é feita por SAF (Storage Access Framework); o usuário concede acesso à pasta.
+### Atualizar a Selene
 
-### Para compilar o framework
-
-Requisitos variam por plataforma. Em linhas gerais:
-
-- Git com suporte a submódulos;
-- Python 3;
-- CMake e Ninja;
-- compilador C/C++ compatível;
-- Android SDK e NDK para APK;
-- dependências gráficas do Raylib no Linux;
-- toolchain MinGW-w64/MSYS2 no Windows, conforme o workflow.
-
-Clone o repositório e inicialize os submódulos:
-
-```bash
-git clone https://github.com/Haruki-Hotarou-2021/Selene.git
-cd Selene
-git switch development
-git submodule update --init --recursive
-```
-
-Não edite diretamente os submódulos de terceiros para implementar funcionalidades da Selene. Código específico de sistema deve ficar em `app/src/main/cpp/platform/<plataforma>/`; políticas comuns pertencem ao Core.
+Quando quiser atualizar o runtime, volte à página de Releases, baixe a versão mais recente para sua plataforma e siga as instruções de instalação incluídas no pacote. Mantenha uma cópia dos arquivos do seu jogo separada da pasta de instalação do runtime.
 
 ## 3. Como um jogo é iniciado
 
@@ -933,81 +913,64 @@ Use `print()` para mensagens de desenvolvimento. O runtime encaminha os logs par
 - Não altere arquivos internos de `deps/api` para resolver um problema de jogo.
 - Faça testes em cada plataforma alvo; o mesmo formato de arquivo pode depender de codecs, drivers ou capacidades diferentes.
 
-## 20. Compilar o runtime
+## 20. Baixar e instalar a Selene
 
-O script de build está na raiz do repositório. Ele regenera os bindings por padrão antes da compilação.
+A Selene é distribuída como aplicativo pronto para uso. O desenvolvedor de jogos não precisa compilar o runtime.
 
-### Android
+### Baixar a versão mais recente
 
-```bash
-python3 build.py --platform android
-python3 build.py --platform android --variant release
-python3 build.py --platform android --arch arm64-v8a
-python3 build.py --platform android --clean-native
+Acesse a [página oficial de Releases](https://github.com/Haruki-Hotarou-2021/Selene/releases/latest) e escolha o arquivo correspondente ao dispositivo:
+
+- **Desktop:** selecione o pacote para o sistema operacional indicado na release. Se houver mais de um formato, escolha o apropriado para sua instalação.
+- **Android/mobile:** selecione o pacote mobile disponibilizado, instale-o e conceda as permissões solicitadas durante o uso.
+- **Outras plataformas:** utilize somente pacotes identificados como disponíveis na release. Não presuma que um alvo experimental tenha uma versão pronta para uso.
+
+Se a página não apresentar um pacote para seu dispositivo, significa que não há um artefato publicado para essa combinação naquela versão.
+
+### Criar a pasta do jogo
+
+Crie uma pasta independente para cada jogo. Por exemplo:
+
+```text
+MeuJogo/
+├── main.lua
+├── scripts/
+├── scenes/
+└── assets/
+    ├── textures/
+    ├── models/
+    ├── sounds/
+    └── fonts/
 ```
 
-As ABIs Android configuradas são `armeabi-v7a`, `arm64-v8a`, `x86` e `x86_64`.
+O arquivo `main.lua` é o ponto de entrada. Comece com o exemplo do capítulo 4 e salve-o nesse arquivo.
 
-### Linux
+### Abrir e executar o projeto
 
-Instale as dependências de compilação do Raylib (CMake, Ninja, compilador, OpenGL e bibliotecas X11), depois:
+1. Inicie o aplicativo Selene.
+2. Quando o Launcher solicitar um jogo ou uma pasta, escolha a pasta `MeuJogo` que contém o `main.lua`.
+3. O runtime encontrará o ponto de entrada e executará o script.
+4. Para alterar o jogo, edite os arquivos Lua no seu editor, salve as mudanças e reinicie/recarregue o jogo pelo fluxo disponível no Launcher.
 
-```bash
-python3 build.py --platform linux
-```
+No Android, a seleção de pasta utiliza o seletor de documentos do sistema (SAF). Escolha a pasta do projeto e conceda acesso quando o Android solicitar. Mantenha os assets dentro dessa pasta ou em um armazenamento que o jogo tenha permissão para acessar.
 
-### Windows
+### Distribuir seu jogo
 
-Use ambiente MinGW-w64/MSYS2 com CMake, Ninja e Git:
+Mantenha os scripts e assets do jogo organizados na pasta do projeto. Para compartilhar o projeto, distribua essa pasta ou um arquivo compactado com a mesma estrutura. Quem for executar o jogo deverá ter a Selene instalada na plataforma compatível e abrir a pasta do jogo pelo Launcher.
 
-```bash
-python build.py --platform windows
-```
+## 21. Consultar a API e continuar aprendendo
 
-### Opções úteis
+A Selene disponibiliza a API de gráficos, áudio, entrada, matemática, câmera e física através de funções globais e dos namespaces `selene`, `sel` e `rl`. Consulte os capítulos deste guia para exemplos por funcionalidade.
 
-```bash
-python3 build.py --help
-python3 build.py --platform linux --build-type Debug
-python3 build.py --platform android --skip-generate
-python3 build.py --platform android --dry-run
-```
+Para detalhes das funções herdadas de bibliotecas conhecidas, estas referências públicas são úteis:
 
-Use `--skip-generate` somente quando tiver certeza de que os bindings versionados correspondem aos submódulos atuais. O modo normal regenera e executa as validações do gerador.
+- [Raylib cheatsheet](https://www.raylib.com/cheatsheet/cheatsheet.html) — funções de janela, desenho 2D/3D, entrada, áudio e recursos.
+- [Exemplos Raylib](https://www.raylib.com/examples.html) — exemplos práticos de gráficos, modelos, shaders e áudio.
+- [Manual Lua 5.1](https://www.lua.org/manual/5.1/) — linguagem Lua compatível com o ambiente LuaJIT.
+- [LuaJIT](https://luajit.org/) — informações sobre o runtime LuaJIT.
+- [Box2D](https://box2d.org/) — conceitos e documentação da biblioteca de física 2D.
 
-### Gerar e validar bindings manualmente
-
-```bash
-python3 app/src/main/cpp/tools/generate_lua_bindings.py
-```
-
-O gerador usa o parser C da Selene e o inventário descrito em `binding_manifest.json`. A política é falhar em declarações públicas não interpretadas e validar os layouts ABI necessários. A versão Raylib suportada pelo gerador deve ser 5.6 ou superior; o submódulo fixado no estado documentado do projeto é Raylib 6.5-dev.
-
-## 21. Como consultar a API completa
-
-A API é extensa e vem das versões fixadas das bibliotecas. Os bindings gerados e os headers públicos são a referência precisa para nomes e assinaturas.
-
-| Biblioteca | Binding Lua | Headers |
-|---|---|---|
-| Raylib | `deps/api/raylib/raylib.lua` | `deps/raylib/src/raylib.h` |
-| Raymath | `deps/api/raylib/raymath.lua` | `deps/raylib/src/raymath.h` |
-| RLGL | `deps/api/raylib/rlgl.lua` | `deps/raylib/src/rlgl.h` |
-| RCamera | `deps/api/raylib/rcamera.lua` | `deps/raylib/src/rcamera.h` |
-| Box2D | `deps/api/box2d/box2d.lua` | `deps/box2d/include/box2d/` |
-| Box3D | `deps/api/box3d/box3d.lua` | `deps/box3d/include/box3d/` |
-| Selene Core | `deps/api/selene/core.lua` | `core.h`, `vfs/vfs.h`, `events/events.h` |
-| Android | `deps/api/selene/android.lua` | implementação em `platform/android/` |
-
-Links úteis:
-
-- [Documentação oficial Raylib](https://www.raylib.com/cheatsheet/cheatsheet.html)
-- [Exemplos Raylib](https://www.raylib.com/examples.html)
-- [Lua 5.1 Reference Manual](https://www.lua.org/manual/5.1/)
-- [LuaJIT](https://luajit.org/)
-- [Box2D](https://box2d.org/)
-- [Repositório Selene](https://github.com/Haruki-Hotarou-2021/Selene)
-
-A documentação externa pode descrever uma versão diferente da incorporada. Sempre compare a assinatura com os headers e bindings do commit que você está usando.
+A API disponível pode variar conforme a versão instalada da Selene. Quando uma função ou constante não estiver presente, confira se ela pertence à versão da biblioteca usada pelo runtime e se está exposta pela API Lua da Selene. Não é necessário acessar arquivos internos do aplicativo para criar jogos.
 
 ## 22. Glossário
 
