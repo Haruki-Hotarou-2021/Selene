@@ -13,7 +13,7 @@ A Selene disponibiliza uma API Lua unificada. Os exemplos usam as funções dire
 - [Arquivos e recursos](#7-arquivos-e-recursos)
 - [Física](#8-física)
 - [Cenas e organização](#9-organização-e-cenas)
-- [Eventos](#10-eventos]
+- [Eventos](#10-eventos)
 - [Recursos Android](#11-recursos-android)
 - [Boas práticas](#12-boas-práticas)
 - [Referência completa da API](API_REFERENCE.md)
