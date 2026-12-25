@@ -554,7 +554,3 @@ Consulte [Android na referência da API](API_REFERENCE.md#seleneandroid) para se
 ## Referência da API
 
 A [Referência da API da Selene](API_REFERENCE.md) organiza os módulos disponíveis, explica como acessar cada namespace e fornece índices para localizar funções e constantes. Para funções herdadas da Raylib, Raymath, RLGL e RCamera, consulte também a [referência oficial da Raylib](https://www.raylib.com/cheatsheet/cheatsheet.html). Para física, consulte a documentação oficial do [Box2D](https://box2d.org/documentation/).
-
-## Referências de aprendizado
-
-A organização deste manual segue a abordagem prática e modular das documentações do [LÖVE](https://love2d.org/wiki/Main_Page) e do [LÖVR](https://lovr.org/docs/): projetos pequenos, exemplos executáveis, explicação por recurso e referência de API separada dos tutoriais.
