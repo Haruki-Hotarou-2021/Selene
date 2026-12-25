@@ -1,17 +1,16 @@
 -- AUTO-GENERATED FILE.
 -- Module: rlgl
--- Raylib version: 5.6-dev
--- Binding generator: 1.4.0
+-- Raylib version: 6.5-dev
+-- Binding generator: 3.0.0
 -- DO NOT EDIT MANUALLY.
 
 local ffi = require("ffi")
 
 -- Depends on raylib for shared types
 local _raylib = require("raylib")
+require("ffi_types")
 
 ffi.cdef[[
-
-
 
 
 
@@ -19,7 +18,7 @@ ffi.cdef[[
 
 /* OpenGL version */
 typedef enum {
-    RL_OPENGL_11_SOFTWARE = 0, /* Software rendering */
+    RL_OPENGL_SOFTWARE = 0, /* Software rendering */
     RL_OPENGL_11 = 1, /* OpenGL 1.1 */
     RL_OPENGL_21 = 2, /* OpenGL 2.1 (GLSL 120) */
     RL_OPENGL_33 = 3, /* OpenGL 3.3 (GLSL 330) */
@@ -70,7 +69,7 @@ typedef enum {
 
 /* Texture parameters: filter mode */
 typedef enum {
-    RL_TEXTURE_FILTER_POINT = 0, /* No filter, just pixel approximation */
+    RL_TEXTURE_FILTER_POINT = 0, /* No filter, pixel approximation */
     RL_TEXTURE_FILTER_BILINEAR = 1, /* Linear filtering */
     RL_TEXTURE_FILTER_TRILINEAR = 2, /* Trilinear filtering (linear with mipmaps) */
     RL_TEXTURE_FILTER_ANISOTROPIC_4X = 3, /* Anisotropic filtering 4x */
@@ -183,11 +182,6 @@ typedef struct rlVertexBuffer rlVertexBuffer;
 typedef struct rlDrawCall rlDrawCall;
 typedef struct rlRenderBatch rlRenderBatch;
 
-/* Callbacks */
-
-/* OpenGL extension functions loader signature (same as GLADloadproc) */
-typedef void* (*rlglLoadProc)(const char* name);
-
 /* Struct definitions */
 
 /* Dynamic vertex buffers (position + texcoords + colors + indices arrays) */
@@ -238,16 +232,16 @@ void rlRotatef(float angle, float x, float y, float z);
 void rlScalef(float x, float y, float z);
 /* Multiply the current matrix by another matrix */
 void rlMultMatrixf(const float* matf);
-void rlFrustum(double left, double right, double bottom, double top, double znear, double zfar);
-void rlOrtho(double left, double right, double bottom, double top, double znear, double zfar);
+void rlFrustum(float left, float right, float bottom, float top, float znear, float zfar);
+void rlOrtho(float left, float right, float bottom, float top, float znear, float zfar);
 /* Set the viewport area */
 void rlViewport(int x, int y, int width, int height);
 /* Set clip planes distances */
-void rlSetClipPlanes(double nearPlane, double farPlane);
+void rlSetClipPlanes(float nearPlane, float farPlane);
 /* Get cull plane distance near */
-double rlGetCullDistanceNear(void);
+float rlGetCullDistanceNear(void);
 /* Get cull plane distance far */
-double rlGetCullDistanceFar(void);
+float rlGetCullDistanceFar(void);
 /* Initialize drawing mode (how to organize vertex) */
 void rlBegin(int mode);
 /* Finish vertex providing */
@@ -458,6 +452,8 @@ unsigned int rlLoadTextureCubemap(const void* data, int size, int format, int mi
 void rlUpdateTexture(unsigned int id, int offsetX, int offsetY, int width, int height, int format, const void* data);
 /* Get OpenGL internal formats */
 void rlGetGlTextureFormats(int format, unsigned int* glInternalFormat, unsigned int* glFormat, unsigned int* glType);
+/* Get pixel data size in bytes (image or texture) */
+int rlGetPixelDataSize(int width, int height, int format);
 /* Get name string for pixel format */
 const char* rlGetPixelFormatName(unsigned int format);
 /* Unload texture from GPU memory */
@@ -471,7 +467,7 @@ unsigned char* rlReadScreenPixels(int width, int height);
 /* Load an empty framebuffer */
 unsigned int rlLoadFramebuffer(void);
 /* Attach texture/renderbuffer to a framebuffer */
-void rlFramebufferAttach(unsigned int fboId, unsigned int texId, int attachType, int texType, int mipLevel);
+void rlFramebufferAttach(unsigned int id, unsigned int texId, int attachType, int texType, int mipLevel);
 /* Verify framebuffer is complete */
 bool rlFramebufferComplete(unsigned int id);
 /* Delete framebuffer from GPU */
@@ -480,18 +476,22 @@ void rlUnloadFramebuffer(unsigned int id);
 void rlCopyFramebuffer(int x, int y, int width, int height, int format, void* pixels);
 /* Resize internal framebuffer */
 void rlResizeFramebuffer(int width, int height);
+/* Load (compile) shader and return shader id (type: RL_VERTEX_SHADER, RL_FRAGMENT_SHADER, RL_COMPUTE_SHADER) */
+unsigned int rlLoadShader(const char* code, int type);
 /* Load shader from code strings */
-unsigned int rlLoadShaderCode(const char* vsCode, const char* fsCode);
-/* Compile custom shader and return shader id (type: RL_VERTEX_SHADER, RL_FRAGMENT_SHADER, RL_COMPUTE_SHADER) */
-unsigned int rlCompileShader(const char* shaderCode, int type);
-/* Load custom shader program */
-unsigned int rlLoadShaderProgram(unsigned int vShaderId, unsigned int fShaderId);
+unsigned int rlLoadShaderProgram(const char* vsCode, const char* fsCode);
+/* Load shader program, using already loaded shader ids */
+unsigned int rlLoadShaderProgramEx(unsigned int vsId, unsigned int fsId);
+/* Load compute shader program */
+unsigned int rlLoadShaderProgramCompute(unsigned int csId);
+/* Unload shader, loaded with rlLoadShader() */
+void rlUnloadShader(unsigned int id);
 /* Unload shader program */
 void rlUnloadShaderProgram(unsigned int id);
 /* Get shader location uniform, requires shader program id */
-int rlGetLocationUniform(unsigned int shaderId, const char* uniformName);
+int rlGetLocationUniform(unsigned int id, const char* uniformName);
 /* Get shader location attribute, requires shader program id */
-int rlGetLocationAttrib(unsigned int shaderId, const char* attribName);
+int rlGetLocationAttrib(unsigned int id, const char* attribName);
 /* Set shader value uniform */
 void rlSetUniform(int locIndex, const void* value, int uniformType, int count);
 /* Set shader value matrix */
@@ -502,8 +502,6 @@ void rlSetUniformMatrices(int locIndex, const Matrix* mat, int count);
 void rlSetUniformSampler(int locIndex, unsigned int textureId);
 /* Set shader currently active (id and locations) */
 void rlSetShader(unsigned int id, int* locs);
-/* Load compute shader program */
-unsigned int rlLoadComputeShaderProgram(unsigned int shaderId);
 /* Dispatch compute shader (equivalent to *draw* for graphics pipeline) */
 void rlComputeShaderDispatch(unsigned int groupX, unsigned int groupY, unsigned int groupZ);
 /* Load shader storage buffer object (SSBO) */
@@ -561,7 +559,7 @@ end
 -- Enum constants
 -- ========================================================
 
-rlgl.RL_OPENGL_11_SOFTWARE = ffi.C.RL_OPENGL_11_SOFTWARE
+rlgl.RL_OPENGL_SOFTWARE = ffi.C.RL_OPENGL_SOFTWARE
 rlgl.RL_OPENGL_11 = ffi.C.RL_OPENGL_11
 rlgl.RL_OPENGL_21 = ffi.C.RL_OPENGL_21
 rlgl.RL_OPENGL_33 = ffi.C.RL_OPENGL_33
@@ -682,7 +680,7 @@ rlgl.RL_CULL_FACE_BACK = ffi.C.RL_CULL_FACE_BACK
 -- Constants / defines
 -- ========================================================
 
-rlgl.RLGL_VERSION = "5.0"
+rlgl.RLGL_VERSION = "6.0"
 rlgl.RL_DEFAULT_BATCH_BUFFER_ELEMENTS = 8192
 rlgl.RL_DEFAULT_BATCH_BUFFERS = 1
 rlgl.RL_DEFAULT_BATCH_DRAWCALLS = 256
@@ -764,50 +762,9 @@ rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR = 3
 rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_TANGENT = 4
 rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD2 = 5
 rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_INDICES = 6
-rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEIDS = 7
+rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEINDICES = 7
 rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS = 8
-rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_INSTANCE_TX = 9
-rlgl.PI = 3.141592653589793
-rlgl.GL_SHADING_LANGUAGE_VERSION = 35724
-rlgl.GL_COMPRESSED_RGB_S3TC_DXT1_EXT = 33776
-rlgl.GL_COMPRESSED_RGBA_S3TC_DXT1_EXT = 33777
-rlgl.GL_COMPRESSED_RGBA_S3TC_DXT3_EXT = 33778
-rlgl.GL_COMPRESSED_RGBA_S3TC_DXT5_EXT = 33779
-rlgl.GL_ETC1_RGB8_OES = 36196
-rlgl.GL_COMPRESSED_RGB8_ETC2 = 37492
-rlgl.GL_COMPRESSED_RGBA8_ETC2_EAC = 37496
-rlgl.GL_COMPRESSED_RGB_PVRTC_4BPPV1_IMG = 35840
-rlgl.GL_COMPRESSED_RGBA_PVRTC_4BPPV1_IMG = 35842
-rlgl.GL_COMPRESSED_RGBA_ASTC_4x4_KHR = 37808
-rlgl.GL_COMPRESSED_RGBA_ASTC_8x8_KHR = 37815
-rlgl.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 34047
-rlgl.GL_TEXTURE_MAX_ANISOTROPY_EXT = 34046
-rlgl.GL_PROGRAM_POINT_SIZE = 34370
-rlgl.GL_LINE_WIDTH = 2849
-rlgl.GL_UNSIGNED_SHORT_5_6_5 = 33635
-rlgl.GL_UNSIGNED_SHORT_5_5_5_1 = 32820
-rlgl.GL_UNSIGNED_SHORT_4_4_4_4 = 32819
-rlgl.GL_LUMINANCE = 6409
-rlgl.GL_LUMINANCE_ALPHA = 6410
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_POSITION = "vertexPosition"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_TEXCOORD = "vertexTexCoord"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_NORMAL = "vertexNormal"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_COLOR = "vertexColor"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_TANGENT = "vertexTangent"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_TEXCOORD2 = "vertexTexCoord2"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_BONEIDS = "vertexBoneIds"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_BONEWEIGHTS = "vertexBoneWeights"
-rlgl.RL_DEFAULT_SHADER_ATTRIB_NAME_INSTANCE_TX = "instanceTransform"
-rlgl.RL_DEFAULT_SHADER_UNIFORM_NAME_MVP = "mvp"
-rlgl.RL_DEFAULT_SHADER_UNIFORM_NAME_VIEW = "matView"
-rlgl.RL_DEFAULT_SHADER_UNIFORM_NAME_PROJECTION = "matProjection"
-rlgl.RL_DEFAULT_SHADER_UNIFORM_NAME_MODEL = "matModel"
-rlgl.RL_DEFAULT_SHADER_UNIFORM_NAME_NORMAL = "matNormal"
-rlgl.RL_DEFAULT_SHADER_UNIFORM_NAME_COLOR = "colDiffuse"
-rlgl.RL_DEFAULT_SHADER_UNIFORM_NAME_BONE_MATRICES = "boneMatrices"
-rlgl.RL_DEFAULT_SHADER_SAMPLER2D_NAME_TEXTURE0 = "texture0"
-rlgl.RL_DEFAULT_SHADER_SAMPLER2D_NAME_TEXTURE1 = "texture1"
-rlgl.RL_DEFAULT_SHADER_SAMPLER2D_NAME_TEXTURE2 = "texture2"
+rlgl.RL_DEFAULT_SHADER_ATTRIB_LOCATION_INSTANCETRANSFORM = 9
 
 -- ========================================================
 -- Automatic Lua <-> C conversion helpers
@@ -1815,6 +1772,10 @@ rawset(rlgl, 'rlGetGlTextureFormats', function(a1, a2, a3, a4)
     _b_unsigned_int(_a4, a4)
 end)
 
+rawset(rlgl, 'rlGetPixelDataSize', function(a1, a2, a3)
+    return ffi.C.rlGetPixelDataSize(a1, a2, a3)
+end)
+
 rawset(rlgl, 'rlGetPixelFormatName', function(a1)
     return _cstr(ffi.C.rlGetPixelFormatName(a1))
 end)
@@ -1863,16 +1824,24 @@ rawset(rlgl, 'rlResizeFramebuffer', function(a1, a2)
     ffi.C.rlResizeFramebuffer(a1, a2)
 end)
 
-rawset(rlgl, 'rlLoadShaderCode', function(a1, a2)
-    return ffi.C.rlLoadShaderCode(a1, a2)
-end)
-
-rawset(rlgl, 'rlCompileShader', function(a1, a2)
-    return ffi.C.rlCompileShader(a1, a2)
+rawset(rlgl, 'rlLoadShader', function(a1, a2)
+    return ffi.C.rlLoadShader(a1, a2)
 end)
 
 rawset(rlgl, 'rlLoadShaderProgram', function(a1, a2)
     return ffi.C.rlLoadShaderProgram(a1, a2)
+end)
+
+rawset(rlgl, 'rlLoadShaderProgramEx', function(a1, a2)
+    return ffi.C.rlLoadShaderProgramEx(a1, a2)
+end)
+
+rawset(rlgl, 'rlLoadShaderProgramCompute', function(a1)
+    return ffi.C.rlLoadShaderProgramCompute(a1)
+end)
+
+rawset(rlgl, 'rlUnloadShader', function(a1)
+    ffi.C.rlUnloadShader(a1)
 end)
 
 rawset(rlgl, 'rlUnloadShaderProgram', function(a1)
@@ -1910,10 +1879,6 @@ rawset(rlgl, 'rlSetShader', function(a1, a2)
     local _a2 = _p_int(a2, true)
     ffi.C.rlSetShader(a1, _a2)
     _b_int(_a2, a2)
-end)
-
-rawset(rlgl, 'rlLoadComputeShaderProgram', function(a1)
-    return ffi.C.rlLoadComputeShaderProgram(a1)
 end)
 
 rawset(rlgl, 'rlComputeShaderDispatch', function(a1, a2, a3)

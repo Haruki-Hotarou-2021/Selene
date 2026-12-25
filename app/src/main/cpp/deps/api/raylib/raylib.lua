@@ -1,25 +1,13 @@
 -- AUTO-GENERATED FILE.
 -- Module: raylib
--- Raylib version: 5.6-dev
--- Binding generator: 1.4.0
+-- Raylib version: 6.5-dev
+-- Binding generator: 3.0.0
 -- DO NOT EDIT MANUALLY.
 
 local ffi = require("ffi")
+require("ffi_types")
 
 ffi.cdef[[
-
-/* Basic integer types */
-typedef unsigned char uint8_t;
-typedef unsigned short uint16_t;
-typedef unsigned int uint32_t;
-typedef unsigned long long uint64_t;
-typedef signed char int8_t;
-typedef short int16_t;
-typedef int int32_t;
-typedef long long int64_t;
-
-/* stdarg */
-typedef struct __va_list_tag* va_list;
 
 /* Opaque internal types */
 
@@ -202,7 +190,7 @@ typedef enum {
 
 /* Gamepad buttons */
 typedef enum {
-    GAMEPAD_BUTTON_UNKNOWN = 0, /* Unknown button, just for error checking */
+    GAMEPAD_BUTTON_UNKNOWN = 0, /* Unknown button, for error checking */
     GAMEPAD_BUTTON_LEFT_FACE_UP = 1, /* Gamepad left DPAD up button */
     GAMEPAD_BUTTON_LEFT_FACE_RIGHT = 2, /* Gamepad left DPAD right button */
     GAMEPAD_BUTTON_LEFT_FACE_DOWN = 3, /* Gamepad left DPAD down button */
@@ -270,15 +258,15 @@ typedef enum {
     SHADER_LOC_MAP_ROUGHNESS = 18, /* Shader location: sampler2d texture: roughness */
     SHADER_LOC_MAP_OCCLUSION = 19, /* Shader location: sampler2d texture: occlusion */
     SHADER_LOC_MAP_EMISSION = 20, /* Shader location: sampler2d texture: emission */
-    SHADER_LOC_MAP_HEIGHT = 21, /* Shader location: sampler2d texture: height */
+    SHADER_LOC_MAP_HEIGHT = 21, /* Shader location: sampler2d texture: heightmap */
     SHADER_LOC_MAP_CUBEMAP = 22, /* Shader location: samplerCube texture: cubemap */
     SHADER_LOC_MAP_IRRADIANCE = 23, /* Shader location: samplerCube texture: irradiance */
     SHADER_LOC_MAP_PREFILTER = 24, /* Shader location: samplerCube texture: prefilter */
     SHADER_LOC_MAP_BRDF = 25, /* Shader location: sampler2d texture: brdf */
-    SHADER_LOC_VERTEX_BONEIDS = 26, /* Shader location: vertex attribute: boneIds */
-    SHADER_LOC_VERTEX_BONEWEIGHTS = 27, /* Shader location: vertex attribute: boneWeights */
-    SHADER_LOC_BONE_MATRICES = 28, /* Shader location: array of matrices uniform: boneMatrices */
-    SHADER_LOC_VERTEX_INSTANCE_TX = 29 /* Shader location: vertex attribute: instanceTransform */
+    SHADER_LOC_VERTEX_BONEIDS = 26, /* Shader location: vertex attribute: bone indices */
+    SHADER_LOC_VERTEX_BONEWEIGHTS = 27, /* Shader location: vertex attribute: bone weights */
+    SHADER_LOC_MATRIX_BONETRANSFORMS = 28, /* Shader location: matrix attribute: bone transforms (animation) */
+    SHADER_LOC_VERTEX_INSTANCETRANSFORM = 29 /* Shader location: vertex attribute: instance transforms */
 } ShaderLocationIndex;
 
 /* Shader uniform data type */
@@ -336,7 +324,7 @@ typedef enum {
 
 /* Texture parameters: filter mode */
 typedef enum {
-    TEXTURE_FILTER_POINT = 0, /* No filter, just pixel approximation */
+    TEXTURE_FILTER_POINT = 0, /* No filter, pixel approximation */
     TEXTURE_FILTER_BILINEAR = 1, /* Linear filtering */
     TEXTURE_FILTER_TRILINEAR = 2, /* Trilinear filtering (linear with mipmaps) */
     TEXTURE_FILTER_ANISOTROPIC_4X = 3, /* Anisotropic filtering 4x */
@@ -358,7 +346,8 @@ typedef enum {
     CUBEMAP_LAYOUT_LINE_VERTICAL = 1, /* Layout is defined by a vertical line with faces */
     CUBEMAP_LAYOUT_LINE_HORIZONTAL = 2, /* Layout is defined by a horizontal line with faces */
     CUBEMAP_LAYOUT_CROSS_THREE_BY_FOUR = 3, /* Layout is defined by a 3x4 cross with cubemap faces */
-    CUBEMAP_LAYOUT_CROSS_FOUR_BY_THREE = 4 /* Layout is defined by a 4x3 cross with cubemap faces */
+    CUBEMAP_LAYOUT_CROSS_FOUR_BY_THREE = 4, /* Layout is defined by a 4x3 cross with cubemap faces */
+    CUBEMAP_LAYOUT_PANORAMA = 5 /* Layout is defined by a 2:1 equirectangular panorama image */
 } CubemapLayout;
 
 /* Font type, defines generation method */
@@ -439,6 +428,7 @@ typedef struct MaterialMap MaterialMap;
 typedef struct Material Material;
 typedef struct Transform Transform;
 typedef struct BoneInfo BoneInfo;
+typedef struct ModelSkeleton ModelSkeleton;
 typedef struct Model Model;
 typedef struct ModelAnimation ModelAnimation;
 typedef struct Ray Ray;
@@ -463,7 +453,7 @@ typedef void (*TraceLogCallback)(int logLevel, const char* text, va_list args);
 typedef unsigned char* (*LoadFileDataCallback)(const char* fileName, int* dataSize);
 
 /* FileIO: Save binary data */
-typedef bool (*SaveFileDataCallback)(const char* fileName, void* data, int dataSize);
+typedef bool (*SaveFileDataCallback)(const char* fileName, const void* data, int dataSize);
 
 /* FileIO: Load text data */
 typedef char* (*LoadFileTextCallback)(const char* fileName);
@@ -597,10 +587,10 @@ struct Camera3D {
 
 /* Camera2D, defines position/orientation in 2d space */
 struct Camera2D {
-    Vector2 offset; /* Camera offset (displacement from target) */
-    Vector2 target; /* Camera target (rotation and zoom origin) */
-    float rotation; /* Camera rotation in degrees */
-    float zoom; /* Camera zoom (scaling), should be 1.0f by default */
+    Vector2 offset; /* Camera offset (screen space offset from window origin, unscaled by DPI, real pixel size) */
+    Vector2 target; /* Camera target (world space target point that is mapped to screen space offset) */
+    float rotation; /* Camera rotation in degrees (pivots around target) */
+    float zoom; /* Camera zoom (scaling around target), must not be set to 0, set to 1.0f for no scale */
 };
 
 /* Mesh, vertex data and vao/vbo */
@@ -614,12 +604,11 @@ struct Mesh {
     float* tangents; /* Vertex tangents (XYZW - 4 components per vertex) (shader-location = 4) */
     unsigned char* colors; /* Vertex colors (RGBA - 4 components per vertex) (shader-location = 3) */
     unsigned short* indices; /* Vertex indices (in case vertex data comes indexed) */
+    int boneCount; /* Number of bones (MAX: 256 bones) */
+    unsigned char* boneIndices; /* Vertex bone indices, up to 4 bones influence by vertex (skinning) (shader-location = 6) */
+    float* boneWeights; /* Vertex bone weight, up to 4 bones influence by vertex (skinning) (shader-location = 7) */
     float* animVertices; /* Animated vertex positions (after bones transformations) */
     float* animNormals; /* Animated normals (after bones transformations) */
-    unsigned char* boneIds; /* Vertex bone ids, max 255 bone ids, up to 4 bones influence by vertex (skinning) (shader-location = 6) */
-    float* boneWeights; /* Vertex bone weight, up to 4 bones influence by vertex (skinning) (shader-location = 7) */
-    Matrix* boneMatrices; /* Bones animated transformation matrices */
-    int boneCount; /* Number of bones */
     unsigned int vaoId; /* OpenGL Vertex Array Object id */
     unsigned int* vboId; /* OpenGL Vertex Buffer Objects id (default vertex data) */
 };
@@ -657,6 +646,13 @@ struct BoneInfo {
     int parent; /* Bone parent */
 };
 
+/* Skeleton, animation bones hierarchy */
+struct ModelSkeleton {
+    unsigned int boneCount; /* Number of bones */
+    BoneInfo* bones; /* Bones information (skeleton) */
+    Transform* bindPose; /* Bones base transformation (Transform[]) */
+};
+
 /* Model, meshes, materials and animation data */
 struct Model {
     Matrix transform; /* Local transform matrix */
@@ -665,18 +661,17 @@ struct Model {
     Mesh* meshes; /* Meshes array */
     Material* materials; /* Materials array */
     int* meshMaterial; /* Mesh material number */
-    int boneCount; /* Number of bones */
-    BoneInfo* bones; /* Bones information (skeleton) */
-    Transform* bindPose; /* Bones base transformation (pose) */
+    ModelSkeleton skeleton; /* Skeleton for animation */
+    Transform* currentPose; /* Current animation pose (Transform[]) */
+    Matrix* boneMatrices; /* Bones animated transformation matrices */
 };
 
-/* ModelAnimation */
+/* ModelAnimation, contains a full animation sequence */
 struct ModelAnimation {
-    int boneCount; /* Number of bones */
-    int frameCount; /* Number of animation frames */
-    BoneInfo* bones; /* Bones information (skeleton) */
-    Transform** framePoses; /* Poses array by frame */
     char name[32]; /* Animation name */
+    unsigned int boneCount; /* Number of bones (per pose) */
+    int keyframeCount; /* Number of animation key frames */
+    Transform** keyframePoses; /* Animation sequence keyframe poses [keyframe][pose] */
 };
 
 /* Ray, ray for raycasting */
@@ -759,7 +754,6 @@ struct VrStereoConfig {
 
 /* File path list */
 struct FilePathList {
-    unsigned int capacity; /* Filepaths max entries */
     unsigned int count; /* Filepaths entries count */
     char** paths; /* Filepaths entries */
 };
@@ -785,6 +779,7 @@ typedef Texture Texture2D;
 typedef Texture TextureCubemap;
 typedef RenderTexture RenderTexture2D;
 typedef Camera3D Camera;
+typedef Transform* ModelAnimPose;
 
 /* API */
 
@@ -880,41 +875,43 @@ const char* GetMonitorName(int monitor);
 void SetClipboardText(const char* text);
 /* Get clipboard text content */
 const char* GetClipboardText(void);
+/* Set clipboard image content */
+bool SetClipboardImage(Image image);
 /* Get clipboard image content */
 Image GetClipboardImage(void);
 /* Enable waiting for events on EndDrawing(), no automatic event polling */
 void EnableEventWaiting(void);
 /* Disable waiting for events on EndDrawing(), automatic events polling */
 void DisableEventWaiting(void);
-/* Shows cursor */
+/* Show cursor */
 void ShowCursor(void);
-/* Hides cursor */
+/* Hide cursor */
 void HideCursor(void);
 /* Check if cursor is not visible */
 bool IsCursorHidden(void);
-/* Enables cursor (unlock cursor) */
+/* Enable cursor (unlock cursor) */
 void EnableCursor(void);
-/* Disables cursor (lock cursor) */
+/* Disable cursor (lock cursor) */
 void DisableCursor(void);
 /* Check if cursor is on the screen */
 bool IsCursorOnScreen(void);
-/* Set background color (framebuffer clear color) */
+/* Clear background (framebuffer) to color */
 void ClearBackground(Color color);
-/* Setup canvas (framebuffer) to start drawing */
+/* Begin canvas (framebuffer) drawing */
 void BeginDrawing(void);
-/* End canvas drawing and swap buffers (double buffering) */
+/* End canvas (framebuffer) drawing and swap buffers (double buffering) */
 void EndDrawing(void);
 /* Begin 2D mode with custom camera (2D) */
 void BeginMode2D(Camera2D camera);
-/* Ends 2D mode with custom camera */
+/* End 2D mode with custom camera */
 void EndMode2D(void);
 /* Begin 3D mode with custom camera (3D) */
 void BeginMode3D(Camera3D camera);
-/* Ends 3D mode and returns to default 2D orthographic mode */
+/* End 3D mode and returns to default 2D orthographic mode */
 void EndMode3D(void);
 /* Begin drawing to render texture */
 void BeginTextureMode(RenderTexture target);
-/* Ends drawing to render texture */
+/* End drawing to render texture */
 void EndTextureMode(void);
 /* Begin custom shader drawing */
 void BeginShaderMode(Shader shader);
@@ -940,7 +937,7 @@ void UnloadVrStereoConfig(VrStereoConfig config);
 Shader LoadShader(const char* vsFileName, const char* fsFileName);
 /* Load shader from code strings and bind default locations */
 Shader LoadShaderFromMemory(const char* vsCode, const char* fsCode);
-/* Check if a shader is valid (loaded on GPU) */
+/* Check if shader is valid (loaded on GPU) */
 bool IsShaderValid(Shader shader);
 /* Get shader uniform location */
 int GetShaderLocation(Shader shader, const char* uniformName);
@@ -960,13 +957,13 @@ void UnloadShader(Shader shader);
 Ray GetScreenToWorldRay(Vector2 position, Camera3D camera);
 /* Get a ray trace from screen position (i.e mouse) in a viewport */
 Ray GetScreenToWorldRayEx(Vector2 position, Camera3D camera, int width, int height);
-/* Get the screen space position for a 3d world space position */
+/* Get screen space position for a 3d world space position */
 Vector2 GetWorldToScreen(Vector3 position, Camera3D camera);
-/* Get size position for a 3d world space position */
+/* Get sized screen space position for a 3d world space position */
 Vector2 GetWorldToScreenEx(Vector3 position, Camera3D camera, int width, int height);
-/* Get the screen space position for a 2d camera world space position */
+/* Get screen space position for a 2d camera world space position */
 Vector2 GetWorldToScreen2D(Vector2 position, Camera2D camera);
-/* Get the world space position for a 2d camera screen space position */
+/* Get world space position for a 2d camera screen space position */
 Vector2 GetScreenToWorld2D(Vector2 position, Camera2D camera);
 /* Get camera transform matrix (view matrix) */
 Matrix GetCameraMatrix(Camera3D camera);
@@ -996,36 +993,28 @@ int* LoadRandomSequence(unsigned int count, int min, int max);
 void UnloadRandomSequence(int* sequence);
 /* Takes a screenshot of current screen (filename extension defines format) */
 void TakeScreenshot(const char* fileName);
-/* Setup init configuration flags (view FLAGS) */
+/* Set init configuration flags (view FLAGS) */
 void SetConfigFlags(unsigned int flags);
 /* Open URL with default system browser (if available) */
 void OpenURL(const char* url);
-/* Show trace log messages (LOG_DEBUG, LOG_INFO, LOG_WARNING, LOG_ERROR...) */
-void TraceLog(int logLevel, const char* text, ...);
 /* Set the current threshold (minimum) log level */
 void SetTraceLogLevel(int logLevel);
+/* Show trace log messages (LOG_DEBUG, LOG_INFO, LOG_WARNING, LOG_ERROR...) */
+void TraceLog(int logLevel, const char* text, ...);
+/* Set custom trace log */
+void SetTraceLogCallback(TraceLogCallback callback);
 /* Internal memory allocator */
 void* MemAlloc(unsigned int size);
 /* Internal memory reallocator */
 void* MemRealloc(void* ptr, unsigned int size);
 /* Internal memory free */
 void MemFree(void* ptr);
-/* Set custom trace log */
-void SetTraceLogCallback(TraceLogCallback callback);
-/* Set custom file binary data loader */
-void SetLoadFileDataCallback(LoadFileDataCallback callback);
-/* Set custom file binary data saver */
-void SetSaveFileDataCallback(SaveFileDataCallback callback);
-/* Set custom file text data loader */
-void SetLoadFileTextCallback(LoadFileTextCallback callback);
-/* Set custom file text data saver */
-void SetSaveFileTextCallback(SaveFileTextCallback callback);
 /* Load file data as byte array (read) */
 unsigned char* LoadFileData(const char* fileName, int* dataSize);
 /* Unload file data allocated by LoadFileData() */
 void UnloadFileData(unsigned char* data);
 /* Save data to file from byte array (write), returns true on success */
-bool SaveFileData(const char* fileName, void* data, int dataSize);
+bool SaveFileData(const char* fileName, const void* data, int dataSize);
 /* Export data to code (.h), returns true on success */
 bool ExportDataAsCode(const unsigned char* data, int dataSize, const char* fileName);
 /* Load text data from file (read), returns a '\0' terminated string */
@@ -1034,24 +1023,34 @@ char* LoadFileText(const char* fileName);
 void UnloadFileText(char* text);
 /* Save text data to file (write), string must be '\0' terminated, returns true on success */
 bool SaveFileText(const char* fileName, const char* text);
-/* Rename file (if exists) */
+/* Set custom file binary data loader */
+void SetLoadFileDataCallback(LoadFileDataCallback callback);
+/* Set custom file binary data saver */
+void SetSaveFileDataCallback(SaveFileDataCallback callback);
+/* Set custom file text data loader */
+void SetLoadFileTextCallback(LoadFileTextCallback callback);
+/* Set custom file text data saver */
+void SetSaveFileTextCallback(SaveFileTextCallback callback);
+/* Rename file (if exists), returns 0 on success */
 int FileRename(const char* fileName, const char* fileRename);
-/* Remove file (if exists) */
+/* Remove file (if exists), returns 0 on success */
 int FileRemove(const char* fileName);
-/* Copy file from one path to another, dstPath created if it doesn't exist */
+/* Copy file from one path to another, dstPath created if it doesn't exist, returns 0 on success */
 int FileCopy(const char* srcPath, const char* dstPath);
-/* Move file from one directory to another, dstPath created if it doesn't exist */
+/* Move file from one directory to another, dstPath created if it doesn't exist, returns 0 on success */
 int FileMove(const char* srcPath, const char* dstPath);
-/* Replace text in an existing file */
+/* Replace text in an existing file, returns 0 on success */
 int FileTextReplace(const char* fileName, const char* search, const char* replacement);
-/* Find text in existing file */
+/* Find text in existing file, returns -1 if index not found or index otherwise */
 int FileTextFindIndex(const char* fileName, const char* search);
 /* Check if file exists */
 bool FileExists(const char* fileName);
-/* Check if a directory path exists */
+/* Check if directory path exists */
 bool DirectoryExists(const char* dirPath);
 /* Check file extension (recommended include point: .png, .wav) */
 bool IsFileExtension(const char* fileName, const char* ext);
+/* Check if file path (file or directory) is hidden by OS */
+bool IsFileHidden(const char* filePath);
 /* Get file length in bytes (NOTE: GetFileSize() conflicts with windows.h) */
 int GetFileLength(const char* fileName);
 /* Get file modification time (last write time) */
@@ -1062,9 +1061,9 @@ const char* GetFileExtension(const char* fileName);
 const char* GetFileName(const char* filePath);
 /* Get filename string without extension (uses static string) */
 const char* GetFileNameWithoutExt(const char* filePath);
-/* Get full path for a given fileName with path (uses static string) */
+/* Get full path for a provided fileName with path (uses static string) */
 const char* GetDirectoryPath(const char* filePath);
-/* Get previous directory path for a given path (uses static string) */
+/* Get previous directory path for a provided path (uses static string) */
 const char* GetPrevDirectoryPath(const char* dirPath);
 /* Get current working directory (uses static string) */
 const char* GetWorkingDirectory(void);
@@ -1072,24 +1071,32 @@ const char* GetWorkingDirectory(void);
 const char* GetApplicationDirectory(void);
 /* Create directories (including full path requested), returns 0 on success */
 int MakeDirectory(const char* dirPath);
-/* Change working directory, return true on success */
-bool ChangeDirectory(const char* dir);
-/* Check if a given path is a file or a directory */
+/* Change working directory, returns 0 on success */
+int ChangeDirectory(const char* dirPath);
+/* Check if provided path points to a file */
 bool IsPathFile(const char* path);
+/* Check if provided path points to a directory */
+bool IsPathDirectory(const char* path);
+/* Check if provided path is an absolute path */
+bool IsPathAbsolute(const char* path);
 /* Check if fileName is valid for the platform/OS */
 bool IsFileNameValid(const char* fileName);
-/* Load directory filepaths */
+/* Load directory filepaths, files and directories, no subdirs scan */
 FilePathList LoadDirectoryFiles(const char* dirPath);
-/* Load directory filepaths with extension filtering and recursive directory scan. Use 'DIR' in the filter string to include directories in the result */
+/* Load directory filepaths with extension filtering and subdir scan; some filters available: '*.*','FILES*','DIRS*' */
 FilePathList LoadDirectoryFilesEx(const char* basePath, const char* filter, bool scanSubdirs);
 /* Unload filepaths */
 void UnloadDirectoryFiles(FilePathList files);
-/* Check if a file has been dropped into window */
+/* Check if file has been dropped into window */
 bool IsFileDropped(void);
 /* Load dropped filepaths */
 FilePathList LoadDroppedFiles(void);
 /* Unload dropped filepaths */
 void UnloadDroppedFiles(FilePathList files);
+/* Get the file count in a directory */
+unsigned int GetDirectoryFileCount(const char* dirPath);
+/* Get the file count in a directory with extension filtering and recursive directory scan. Use 'DIR' in the filter string to include directories in the result */
+unsigned int GetDirectoryFileCountEx(const char* basePath, const char* filter, bool scanSubdirs);
 /* Compress data (DEFLATE algorithm), memory must be MemFree() */
 unsigned char* CompressData(const unsigned char* data, int dataSize, int* compDataSize);
 /* Decompress data (DEFLATE algorithm), memory must be MemFree() */
@@ -1099,13 +1106,13 @@ char* EncodeDataBase64(const unsigned char* data, int dataSize, int* outputSize)
 /* Decode Base64 string (expected NULL terminated), memory must be MemFree() */
 unsigned char* DecodeDataBase64(const char* text, int* outputSize);
 /* Compute CRC32 hash code */
-unsigned int ComputeCRC32(unsigned char* data, int dataSize);
+unsigned int ComputeCRC32(const unsigned char* data, int dataSize);
 /* Compute MD5 hash code, returns static int[4] (16 bytes) */
-unsigned int* ComputeMD5(unsigned char* data, int dataSize);
+unsigned int* ComputeMD5(const unsigned char* data, int dataSize);
 /* Compute SHA1 hash code, returns static int[5] (20 bytes) */
-unsigned int* ComputeSHA1(unsigned char* data, int dataSize);
+unsigned int* ComputeSHA1(const unsigned char* data, int dataSize);
 /* Compute SHA256 hash code, returns static int[8] (32 bytes) */
-unsigned int* ComputeSHA256(unsigned char* data, int dataSize);
+unsigned int* ComputeSHA256(const unsigned char* data, int dataSize);
 /* Load automation events list from file, NULL for empty list, capacity = MAX_AUTOMATION_EVENTS */
 AutomationEventList LoadAutomationEventList(const char* fileName);
 /* Unload automation events list from file */
@@ -1122,15 +1129,15 @@ void StartAutomationEventRecording(void);
 void StopAutomationEventRecording(void);
 /* Play a recorded automation event */
 void PlayAutomationEvent(AutomationEvent event);
-/* Check if a key has been pressed once */
+/* Check if key has been pressed once */
 bool IsKeyPressed(int key);
-/* Check if a key has been pressed again */
+/* Check if key has been pressed again */
 bool IsKeyPressedRepeat(int key);
-/* Check if a key is being pressed */
+/* Check if key is being pressed */
 bool IsKeyDown(int key);
-/* Check if a key has been released once */
+/* Check if key has been released once */
 bool IsKeyReleased(int key);
-/* Check if a key is NOT being pressed */
+/* Check if key is NOT being pressed */
 bool IsKeyUp(int key);
 /* Get key pressed (keycode), call it multiple times for keys queued, returns 0 when the queue is empty */
 int GetKeyPressed(void);
@@ -1140,17 +1147,17 @@ int GetCharPressed(void);
 const char* GetKeyName(int key);
 /* Set a custom key to exit program (default is ESC) */
 void SetExitKey(int key);
-/* Check if a gamepad is available */
+/* Check if gamepad is available */
 bool IsGamepadAvailable(int gamepad);
 /* Get gamepad internal name id */
 const char* GetGamepadName(int gamepad);
-/* Check if a gamepad button has been pressed once */
+/* Check if gamepad button has been pressed once */
 bool IsGamepadButtonPressed(int gamepad, int button);
-/* Check if a gamepad button is being pressed */
+/* Check if gamepad button is being pressed */
 bool IsGamepadButtonDown(int gamepad, int button);
-/* Check if a gamepad button has been released once */
+/* Check if gamepad button has been released once */
 bool IsGamepadButtonReleased(int gamepad, int button);
-/* Check if a gamepad button is NOT being pressed */
+/* Check if gamepad button is NOT being pressed */
 bool IsGamepadButtonUp(int gamepad, int button);
 /* Get the last gamepad button pressed */
 int GetGamepadButtonPressed(void);
@@ -1162,13 +1169,13 @@ float GetGamepadAxisMovement(int gamepad, int axis);
 int SetGamepadMappings(const char* mappings);
 /* Set gamepad vibration for both motors (duration in seconds) */
 void SetGamepadVibration(int gamepad, float leftMotor, float rightMotor, float duration);
-/* Check if a mouse button has been pressed once */
+/* Check if mouse button has been pressed once */
 bool IsMouseButtonPressed(int button);
-/* Check if a mouse button is being pressed */
+/* Check if mouse button is being pressed */
 bool IsMouseButtonDown(int button);
-/* Check if a mouse button has been released once */
+/* Check if mouse button has been released once */
 bool IsMouseButtonReleased(int button);
-/* Check if a mouse button is NOT being pressed */
+/* Check if mouse button is NOT being pressed */
 bool IsMouseButtonUp(int button);
 /* Get mouse position X */
 int GetMouseX(void);
@@ -1196,13 +1203,13 @@ int GetTouchX(void);
 int GetTouchY(void);
 /* Get touch position XY for a touch point index (relative to screen size) */
 Vector2 GetTouchPosition(int index);
-/* Get touch point identifier for given index */
+/* Get touch point identifier for provided index */
 int GetTouchPointId(int index);
 /* Get number of touch points */
 int GetTouchPointCount(void);
 /* Enable a set of gestures using flags */
 void SetGesturesEnabled(unsigned int flags);
-/* Check if a gesture have been detected */
+/* Check if gesture has been detected */
 bool IsGestureDetected(unsigned int gesture);
 /* Get latest detected gesture */
 int GetGestureDetected(void);
@@ -1221,7 +1228,7 @@ void UpdateCamera(Camera3D* camera, int mode);
 /* Update camera movement/rotation */
 void UpdateCameraPro(Camera3D* camera, Vector3 movement, Vector3 rotation, float zoom);
 /* Set texture and rectangle to be used on shapes drawing */
-void SetShapesTexture(Texture texture, Rectangle source);
+void SetShapesTexture(Texture texture, Rectangle rec);
 /* Get texture that is used for shapes drawing */
 Texture GetShapesTexture(void);
 /* Get texture source rectangle that is used for shapes drawing */
@@ -1242,32 +1249,18 @@ void DrawLineStrip(const Vector2* points, int pointCount, Color color);
 void DrawLineBezier(Vector2 startPos, Vector2 endPos, float thick, Color color);
 /* Draw a dashed line */
 void DrawLineDashed(Vector2 startPos, Vector2 endPos, int dashSize, int spaceSize, Color color);
-/* Draw a color-filled circle */
-void DrawCircle(int centerX, int centerY, float radius, Color color);
-/* Draw a piece of a circle */
-void DrawCircleSector(Vector2 center, float radius, float startAngle, float endAngle, int segments, Color color);
-/* Draw circle sector outline */
-void DrawCircleSectorLines(Vector2 center, float radius, float startAngle, float endAngle, int segments, Color color);
-/* Draw a gradient-filled circle */
-void DrawCircleGradient(int centerX, int centerY, float radius, Color inner, Color outer);
-/* Draw a color-filled circle (Vector version) */
-void DrawCircleV(Vector2 center, float radius, Color color);
-/* Draw circle outline */
-void DrawCircleLines(int centerX, int centerY, float radius, Color color);
-/* Draw circle outline (Vector version) */
-void DrawCircleLinesV(Vector2 center, float radius, Color color);
-/* Draw ellipse */
-void DrawEllipse(int centerX, int centerY, float radiusH, float radiusV, Color color);
-/* Draw ellipse (Vector version) */
-void DrawEllipseV(Vector2 center, float radiusH, float radiusV, Color color);
-/* Draw ellipse outline */
-void DrawEllipseLines(int centerX, int centerY, float radiusH, float radiusV, Color color);
-/* Draw ellipse outline (Vector version) */
-void DrawEllipseLinesV(Vector2 center, float radiusH, float radiusV, Color color);
-/* Draw ring */
-void DrawRing(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, Color color);
-/* Draw ring outline */
-void DrawRingLines(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, Color color);
+/* Draw a color-filled triangle, counter-clockwise vertex order */
+void DrawTriangle(Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+/* Draw triangle with interpolated colors, counter-clockwise vertex/color order */
+void DrawTriangleGradient(Vector2 v1, Vector2 v2, Vector2 v3, Color c1, Color c2, Color c3);
+/* Draw triangle outline, counter-clockwise vertex order */
+void DrawTriangleLines(Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+/* Draw triangle outline with line thickness, counter-clockwise vertex order */
+void DrawTriangleLinesEx(Vector2 v1, Vector2 v2, Vector2 v3, float thick, Color color);
+/* Draw a triangle fan defined by points (first vertex is the center) */
+void DrawTriangleFan(const Vector2* points, int pointCount, Color color);
+/* Draw a triangle strip defined by points */
+void DrawTriangleStrip(const Vector2* points, int pointCount, Color color);
 /* Draw a color-filled rectangle */
 void DrawRectangle(int posX, int posY, int width, int height, Color color);
 /* Draw a color-filled rectangle (Vector version) */
@@ -1280,32 +1273,58 @@ void DrawRectanglePro(Rectangle rec, Vector2 origin, float rotation, Color color
 void DrawRectangleGradientV(int posX, int posY, int width, int height, Color top, Color bottom);
 /* Draw a horizontal-gradient-filled rectangle */
 void DrawRectangleGradientH(int posX, int posY, int width, int height, Color left, Color right);
-/* Draw a gradient-filled rectangle with custom vertex colors */
-void DrawRectangleGradientEx(Rectangle rec, Color topLeft, Color bottomLeft, Color bottomRight, Color topRight);
+/* Draw a gradient-filled rectangle with custom vertex colors, counter-clockwise color order */
+void DrawRectangleGradientEx(Rectangle rec, Color col1, Color col2, Color col3, Color col4);
 /* Draw rectangle outline */
 void DrawRectangleLines(int posX, int posY, int width, int height, Color color);
-/* Draw rectangle outline with extended parameters */
-void DrawRectangleLinesEx(Rectangle rec, float lineThick, Color color);
+/* Draw rectangle outline with line thickness */
+void DrawRectangleLinesEx(Rectangle rec, float thick, Color color);
 /* Draw rectangle with rounded edges */
 void DrawRectangleRounded(Rectangle rec, float roundness, int segments, Color color);
 /* Draw rectangle lines with rounded edges */
 void DrawRectangleRoundedLines(Rectangle rec, float roundness, int segments, Color color);
-/* Draw rectangle with rounded edges outline */
-void DrawRectangleRoundedLinesEx(Rectangle rec, float roundness, int segments, float lineThick, Color color);
-/* Draw a color-filled triangle (vertex in counter-clockwise order!) */
-void DrawTriangle(Vector2 v1, Vector2 v2, Vector2 v3, Color color);
-/* Draw triangle outline (vertex in counter-clockwise order!) */
-void DrawTriangleLines(Vector2 v1, Vector2 v2, Vector2 v3, Color color);
-/* Draw a triangle fan defined by points (first vertex is the center) */
-void DrawTriangleFan(const Vector2* points, int pointCount, Color color);
-/* Draw a triangle strip defined by points */
-void DrawTriangleStrip(const Vector2* points, int pointCount, Color color);
-/* Draw a regular polygon (Vector version) */
+/* Draw rectangle lines with rounded edges outline and line thickness */
+void DrawRectangleRoundedLinesEx(Rectangle rec, float roundness, int segments, float thick, Color color);
+/* Draw a polygon of n sides */
 void DrawPoly(Vector2 center, int sides, float radius, float rotation, Color color);
 /* Draw a polygon outline of n sides */
 void DrawPolyLines(Vector2 center, int sides, float radius, float rotation, Color color);
-/* Draw a polygon outline of n sides with extended parameters */
-void DrawPolyLinesEx(Vector2 center, int sides, float radius, float rotation, float lineThick, Color color);
+/* Draw a polygon outline of n sides with line thickness */
+void DrawPolyLinesEx(Vector2 center, int sides, float radius, float rotation, float thick, Color color);
+/* Draw a color-filled circle */
+void DrawCircle(int centerX, int centerY, float radius, Color color);
+/* Draw a color-filled circle (Vector version) */
+void DrawCircleV(Vector2 center, float radius, Color color);
+/* Draw a gradient-filled circle */
+void DrawCircleGradient(Vector2 center, float radius, Color inner, Color outer);
+/* Draw a piece of a circle */
+void DrawCircleSector(Vector2 center, float radius, float startAngle, float endAngle, int segments, Color color);
+/* Draw circle sector outline */
+void DrawCircleSectorLines(Vector2 center, float radius, float startAngle, float endAngle, int segments, Color color);
+/* Draw circle sector outline with thickness */
+void DrawCircleSectorLinesEx(Vector2 center, float radius, float startAngle, float endAngle, int segments, float thick, Color color);
+/* Draw circle outline */
+void DrawCircleLines(int centerX, int centerY, float radius, Color color);
+/* Draw circle outline (Vector version) */
+void DrawCircleLinesV(Vector2 center, float radius, Color color);
+/* Draw circle outline with line thickness */
+void DrawCircleLinesEx(Vector2 center, float radius, float thick, Color color);
+/* Draw ellipse */
+void DrawEllipse(int centerX, int centerY, float radiusH, float radiusV, Color color);
+/* Draw ellipse (Vector version) */
+void DrawEllipseV(Vector2 center, float radiusH, float radiusV, Color color);
+/* Draw ellipse outline */
+void DrawEllipseLines(int centerX, int centerY, float radiusH, float radiusV, Color color);
+/* Draw ellipse outline (Vector version) */
+void DrawEllipseLinesV(Vector2 center, float radiusH, float radiusV, Color color);
+/* Draw ellipse outline with line thickness */
+void DrawEllipseLinesEx(Vector2 center, float radiusH, float radiusV, float thick, Color color);
+/* Draw ring */
+void DrawRing(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, Color color);
+/* Draw ring outline */
+void DrawRingLines(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, Color color);
+/* Draw ring outline with line thickness */
+void DrawRingLinesEx(Vector2 center, float innerRadius, float outerRadius, float startAngle, float endAngle, int segments, float thick, Color color);
 /* Draw spline: Linear, minimum 2 points */
 void DrawSplineLinear(const Vector2* points, int pointCount, float thick, Color color);
 /* Draw spline: B-Spline, minimum 4 points */
@@ -1333,7 +1352,7 @@ Vector2 GetSplinePointBasis(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4, floa
 /* Get (evaluate) spline point: Catmull-Rom */
 Vector2 GetSplinePointCatmullRom(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4, float t);
 /* Get (evaluate) spline point: Quadratic Bezier */
-Vector2 GetSplinePointBezierQuad(Vector2 p1, Vector2 c2, Vector2 p3, float t);
+Vector2 GetSplinePointBezierQuadratic(Vector2 p1, Vector2 c2, Vector2 p3, float t);
 /* Get (evaluate) spline point: Cubic Bezier */
 Vector2 GetSplinePointBezierCubic(Vector2 p1, Vector2 c2, Vector2 c3, Vector2 p4, float t);
 /* Check collision between two rectangles */
@@ -1342,7 +1361,7 @@ bool CheckCollisionRecs(Rectangle rec1, Rectangle rec2);
 bool CheckCollisionCircles(Vector2 center1, float radius1, Vector2 center2, float radius2);
 /* Check collision between circle and rectangle */
 bool CheckCollisionCircleRec(Vector2 center, float radius, Rectangle rec);
-/* Check if circle collides with a line created betweeen two points [p1] and [p2] */
+/* Check if circle collides with a line created between two points [p1] and [p2] */
 bool CheckCollisionCircleLine(Vector2 center, float radius, Vector2 p1, Vector2 p2);
 /* Check if point is inside rectangle */
 bool CheckCollisionPointRec(Vector2 point, Rectangle rec);
@@ -1370,7 +1389,7 @@ Image LoadImageAnimFromMemory(const char* fileType, const unsigned char* fileDat
 Image LoadImageFromMemory(const char* fileType, const unsigned char* fileData, int dataSize);
 /* Load image from GPU texture data */
 Image LoadImageFromTexture(Texture texture);
-/* Load image from screen buffer and (screenshot) */
+/* Load image from screen buffer (screenshot) */
 Image LoadImageFromScreen(void);
 /* Check if an image is valid (data and parameters) */
 bool IsImageValid(Image image);
@@ -1378,7 +1397,7 @@ bool IsImageValid(Image image);
 void UnloadImage(Image image);
 /* Export image data to file, returns true on success */
 bool ExportImage(Image image, const char* fileName);
-/* Export image to memory buffer */
+/* Export image to memory buffer, memory must be MemFree() */
 unsigned char* ExportImageToMemory(Image image, const char* fileType, int* fileSize);
 /* Export image as code file defining an array of bytes, returns true on success */
 bool ExportImageAsCode(Image image, const char* fileName);
@@ -1455,7 +1474,7 @@ void ImageColorInvert(Image* image);
 /* Modify image color: grayscale */
 void ImageColorGrayscale(Image* image);
 /* Modify image color: contrast (-100 to 100) */
-void ImageColorContrast(Image* image, float contrast);
+void ImageColorContrast(Image* image, int contrast);
 /* Modify image color: brightness (-255 to 255) */
 void ImageColorBrightness(Image* image, int brightness);
 /* Modify image color: replace color */
@@ -1472,7 +1491,7 @@ void UnloadImagePalette(Color* colors);
 Rectangle GetImageAlphaBorder(Image image, float threshold);
 /* Get image pixel color at (x, y) position */
 Color GetImageColor(Image image, int x, int y);
-/* Clear image background with given color */
+/* Clear image background with provided color */
 void ImageClearBackground(Image* dst, Color color);
 /* Draw pixel within an image */
 void ImageDrawPixel(Image* dst, int posX, int posY, Color color);
@@ -1484,6 +1503,32 @@ void ImageDrawLine(Image* dst, int startPosX, int startPosY, int endPosX, int en
 void ImageDrawLineV(Image* dst, Vector2 start, Vector2 end, Color color);
 /* Draw a line defining thickness within an image */
 void ImageDrawLineEx(Image* dst, Vector2 start, Vector2 end, int thick, Color color);
+/* Draw a lines sequence within an image */
+void ImageDrawLineStrip(Image* dst, const Vector2* points, int pointCount, Color color);
+/* Draw triangle within an image */
+void ImageDrawTriangle(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+/* Draw triangle with interpolated colors within an image */
+void ImageDrawTriangleGradient(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color c1, Color c2, Color c3);
+/* Draw triangle outline within an image */
+void ImageDrawTriangleLines(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+/* Draw a triangle fan defined by points within an image (first vertex is the center) */
+void ImageDrawTriangleFan(Image* dst, const Vector2* points, int pointCount, Color color);
+/* Draw a triangle strip defined by points within an image */
+void ImageDrawTriangleStrip(Image* dst, const Vector2* points, int pointCount, Color color);
+/* Draw rectangle within an image */
+void ImageDrawRectangle(Image* dst, int posX, int posY, int width, int height, Color color);
+/* Draw rectangle within an image (Vector version) */
+void ImageDrawRectangleV(Image* dst, Vector2 position, Vector2 size, Color color);
+/* Draw rectangle within an image */
+void ImageDrawRectangleRec(Image* dst, Rectangle rec, Color color);
+/* Draw a color-filled rectangle with pro parameters within and image */
+void ImageDrawRectanglePro(Image* dst, Rectangle rec, Vector2 origin, float rotation, Color color);
+/* Draw rectangle lines within an image */
+void ImageDrawRectangleLines(Image* dst, int posX, int posY, int width, int height, Color color);
+/* Draw rectangle lines within an image with line thickness */
+void ImageDrawRectangleLinesEx(Image* dst, Rectangle rec, int thick, Color color);
+/* Draw rectangle with gradient colors within an image, counter-clockwise color order */
+void ImageDrawRectangleGradientEx(Image* dst, Rectangle rec, Color col1, Color col2, Color col3, Color col4);
 /* Draw a filled circle within an image */
 void ImageDrawCircle(Image* dst, int centerX, int centerY, int radius, Color color);
 /* Draw a filled circle within an image (Vector version) */
@@ -1492,30 +1537,22 @@ void ImageDrawCircleV(Image* dst, Vector2 center, int radius, Color color);
 void ImageDrawCircleLines(Image* dst, int centerX, int centerY, int radius, Color color);
 /* Draw circle outline within an image (Vector version) */
 void ImageDrawCircleLinesV(Image* dst, Vector2 center, int radius, Color color);
-/* Draw rectangle within an image */
-void ImageDrawRectangle(Image* dst, int posX, int posY, int width, int height, Color color);
-/* Draw rectangle within an image (Vector version) */
-void ImageDrawRectangleV(Image* dst, Vector2 position, Vector2 size, Color color);
-/* Draw rectangle within an image */
-void ImageDrawRectangleRec(Image* dst, Rectangle rec, Color color);
-/* Draw rectangle lines within an image */
-void ImageDrawRectangleLines(Image* dst, Rectangle rec, int thick, Color color);
-/* Draw triangle within an image */
-void ImageDrawTriangle(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color color);
-/* Draw triangle with interpolated colors within an image */
-void ImageDrawTriangleEx(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color c1, Color c2, Color c3);
-/* Draw triangle outline within an image */
-void ImageDrawTriangleLines(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color color);
-/* Draw a triangle fan defined by points within an image (first vertex is the center) */
-void ImageDrawTriangleFan(Image* dst, const Vector2* points, int pointCount, Color color);
-/* Draw a triangle strip defined by points within an image */
-void ImageDrawTriangleStrip(Image* dst, const Vector2* points, int pointCount, Color color);
-/* Draw a source image within a destination image (tint applied to source) */
-void ImageDraw(Image* dst, Image src, Rectangle srcRec, Rectangle dstRec, Color tint);
+/* Draw a gradient-filled circle within an image */
+void ImageDrawCircleGradient(Image* dst, Vector2 center, float radius, Color inner, Color outer);
+/* Draw an image within an image */
+void ImageDrawImage(Image* dst, Image src, int posX, int posY, Color tint);
+/* Draw an image with scaling and rotation within an image */
+void ImageDrawImageEx(Image* dst, Image src, Vector2 position, float rotation, float scale, Color tint);
+/* Draw a part of an image defined by a rectangle within an image */
+void ImageDrawImageRec(Image* dst, Image src, Rectangle srcRec, Vector2 position, Color tint);
+/* Draw a part of an image defined by a rectangle into destination rectangle, with scaling and rotation, within an image */
+void ImageDrawImagePro(Image* dst, Image src, Rectangle srcRec, Rectangle dstRec, Vector2 origin, float rotation, Color tint);
 /* Draw text (using default font) within an image (destination) */
 void ImageDrawText(Image* dst, const char* text, int posX, int posY, int fontSize, Color color);
 /* Draw text (custom sprite font) within an image (destination) */
 void ImageDrawTextEx(Image* dst, Font font, const char* text, Vector2 position, float fontSize, float spacing, Color tint);
+/* Draw text using Font and pro parameters (rotation) */
+void ImageDrawTextPro(Image* dst, Font font, const char* text, Vector2 position, Vector2 origin, float rotation, float fontSize, float spacing, Color tint);
 /* Load texture from file into GPU memory (VRAM) */
 Texture LoadTexture(const char* fileName);
 /* Load texture from image data */
@@ -1524,11 +1561,13 @@ Texture LoadTextureFromImage(Image image);
 Texture LoadTextureCubemap(Image image, int layout);
 /* Load texture for rendering (framebuffer) */
 RenderTexture LoadRenderTexture(int width, int height);
-/* Check if a texture is valid (loaded in GPU) */
+/* Load texture for rendering (framebuffer), with specific format */
+RenderTexture LoadRenderTextureEx(int width, int height, int format);
+/* Check if texture is valid (loaded in GPU) */
 bool IsTextureValid(Texture texture);
 /* Unload texture from GPU memory (VRAM) */
 void UnloadTexture(Texture texture);
-/* Check if a render texture is valid (loaded in GPU) */
+/* Check if render texture is valid (loaded in GPU) */
 bool IsRenderTextureValid(RenderTexture target);
 /* Unload render texture from GPU memory (VRAM) */
 void UnloadRenderTexture(RenderTexture target);
@@ -1546,14 +1585,14 @@ void SetTextureWrap(Texture texture, int wrap);
 void DrawTexture(Texture texture, int posX, int posY, Color tint);
 /* Draw a Texture2D with position defined as Vector2 */
 void DrawTextureV(Texture texture, Vector2 position, Color tint);
-/* Draw a Texture2D with extended parameters */
+/* Draw a Texture2D with rotation and scale */
 void DrawTextureEx(Texture texture, Vector2 position, float rotation, float scale, Color tint);
 /* Draw a part of a texture defined by a rectangle */
-void DrawTextureRec(Texture texture, Rectangle source, Vector2 position, Color tint);
-/* Draw a part of a texture defined by a rectangle with 'pro' parameters */
-void DrawTexturePro(Texture texture, Rectangle source, Rectangle dest, Vector2 origin, float rotation, Color tint);
-/* Draws a texture (or part of it) that stretches or shrinks nicely */
-void DrawTextureNPatch(Texture texture, NPatchInfo nPatchInfo, Rectangle dest, Vector2 origin, float rotation, Color tint);
+void DrawTextureRec(Texture texture, Rectangle rec, Vector2 position, Color tint);
+/* Draw a part of a texture defined by a source rectangle to destination rectangle, with scaling and rotation */
+void DrawTexturePro(Texture texture, Rectangle srcrec, Rectangle dstrec, Vector2 origin, float rotation, Color tint);
+/* Draw a texture (or part of it) that stretches or shrinks nicely */
+void DrawTextureNPatch(Texture texture, NPatchInfo nPatchInfo, Rectangle dstrec, Vector2 origin, float rotation, Color tint);
 /* Check if two colors are equal */
 bool ColorIsEqual(Color col1, Color col2);
 /* Get color with alpha applied, alpha goes from 0.0f to 1.0f */
@@ -1583,7 +1622,7 @@ Color ColorLerp(Color color1, Color color2, float factor);
 /* Get Color structure from hexadecimal value */
 Color GetColor(unsigned int hexValue);
 /* Get Color from a source pixel pointer of certain format */
-Color GetPixelColor(void* srcPtr, int format);
+Color GetPixelColor(const void* srcPtr, int format);
 /* Set color formatted into destination pixel pointer */
 void SetPixelColor(void* dstPtr, Color color, int format);
 /* Get pixel data size in bytes for certain format */
@@ -1592,13 +1631,13 @@ int GetPixelDataSize(int width, int height, int format);
 Font GetFontDefault(void);
 /* Load font from file into GPU memory (VRAM) */
 Font LoadFont(const char* fileName);
-/* Load font from file with extended parameters, use NULL for codepoints and 0 for codepointCount to load the default character set, font size is provided in pixels height */
+/* Load font from file with defined codepoints and generation size, use NULL for codepoints and 0 for codepointCount to load the default character set, font size is provided in pixels height */
 Font LoadFontEx(const char* fileName, int fontSize, const int* codepoints, int codepointCount);
 /* Load font from Image (XNA style) */
 Font LoadFontFromImage(Image image, Color key, int firstChar);
 /* Load font from memory buffer, fileType refers to extension: i.e. '.ttf' */
 Font LoadFontFromMemory(const char* fileType, const unsigned char* fileData, int dataSize, int fontSize, const int* codepoints, int codepointCount);
-/* Check if a font is valid (font data loaded, WARNING: GPU texture not checked) */
+/* Check if font is valid (font data loaded, WARNING: GPU texture not checked) */
 bool IsFontValid(Font font);
 /* Load font data for further use */
 GlyphInfo* LoadFontData(const unsigned char* fileData, int dataSize, int fontSize, const int* codepoints, int codepointCount, int type, int* glyphCount);
@@ -1620,7 +1659,7 @@ void DrawTextEx(Font font, const char* text, Vector2 position, float fontSize, f
 void DrawTextPro(Font font, const char* text, Vector2 position, Vector2 origin, float rotation, float fontSize, float spacing, Color tint);
 /* Draw one character (codepoint) */
 void DrawTextCodepoint(Font font, int codepoint, Vector2 position, float fontSize, Color tint);
-/* Draw multiple character (codepoint) */
+/* Draw multiple characters (codepoint) */
 void DrawTextCodepoints(Font font, const int* codepoints, int codepointCount, Vector2 position, float fontSize, float spacing, Color tint);
 /* Set vertical line spacing when drawing with line-breaks */
 void SetTextLineSpacing(int spacing);
@@ -1628,6 +1667,8 @@ void SetTextLineSpacing(int spacing);
 int MeasureText(const char* text, int fontSize);
 /* Measure string size for Font */
 Vector2 MeasureTextEx(Font font, const char* text, float fontSize, float spacing);
+/* Measure string size for an existing array of codepoints for Font */
+Vector2 MeasureTextCodepoints(Font font, const int* codepoints, int length, float fontSize, float spacing);
 /* Get glyph index position in font for a codepoint (unicode character), fallback to '?' if not found */
 int GetGlyphIndex(Font font, int codepoint);
 /* Get glyph font info data for a codepoint (unicode character), fallback to '?' if not found */
@@ -1658,7 +1699,7 @@ char** LoadTextLines(const char* text, int* count);
 void UnloadTextLines(char** text, int lineCount);
 /* Copy one string to another, returns bytes copied */
 int TextCopy(char* dst, const char* src);
-/* Check if two text string are equal */
+/* Check if two text strings are equal */
 bool TextIsEqual(const char* text1, const char* text2);
 /* Get text length, checks for '\0' ending */
 unsigned int TextLength(const char* text);
@@ -1670,12 +1711,18 @@ const char* TextSubtext(const char* text, int position, int length);
 const char* TextRemoveSpaces(const char* text);
 /* Get text between two strings */
 char* GetTextBetween(const char* text, const char* begin, const char* end);
-/* Replace text string (WARNING: memory must be freed!) */
+/* Replace text string with new string */
 char* TextReplace(const char* text, const char* search, const char* replacement);
-/* Replace text between two specific strings (WARNING: memory must be freed!) */
+/* Replace text string with new string, memory must be MemFree() */
+char* TextReplaceAlloc(const char* text, const char* search, const char* replacement);
+/* Replace text between two specific strings */
 char* TextReplaceBetween(const char* text, const char* begin, const char* end, const char* replacement);
-/* Insert text in a position (WARNING: memory must be freed!) */
+/* Replace text between two specific strings, memory must be MemFree() */
+char* TextReplaceBetweenAlloc(const char* text, const char* begin, const char* end, const char* replacement);
+/* Insert text in a defined byte position */
 char* TextInsert(const char* text, const char* insert, int position);
+/* Insert text in a defined byte position, memory must be MemFree() */
+char* TextInsertAlloc(const char* text, const char* insert, int position);
 /* Join text strings with delimiter */
 char* TextJoin(char** textList, int count, const char* delimiter);
 /* Split text into multiple strings, using MAX_TEXTSPLIT_COUNT static strings */
@@ -1704,7 +1751,7 @@ void DrawLine3D(Vector3 startPos, Vector3 endPos, Color color);
 void DrawPoint3D(Vector3 position, Color color);
 /* Draw a circle in 3D world space */
 void DrawCircle3D(Vector3 center, float radius, Vector3 rotationAxis, float rotationAngle, Color color);
-/* Draw a color-filled triangle (vertex in counter-clockwise order!) */
+/* Draw a color-filled triangle, counter-clockwise vertex order */
 void DrawTriangle3D(Vector3 v1, Vector3 v2, Vector3 v3, Color color);
 /* Draw a triangle strip defined by points */
 void DrawTriangleStrip3D(const Vector3* points, int pointCount, Color color);
@@ -1718,22 +1765,22 @@ void DrawCubeWires(Vector3 position, float width, float height, float length, Co
 void DrawCubeWiresV(Vector3 position, Vector3 size, Color color);
 /* Draw sphere */
 void DrawSphere(Vector3 centerPos, float radius, Color color);
-/* Draw sphere with extended parameters */
+/* Draw sphere with defined rings and slices */
 void DrawSphereEx(Vector3 centerPos, float radius, int rings, int slices, Color color);
 /* Draw sphere wires */
 void DrawSphereWires(Vector3 centerPos, float radius, int rings, int slices, Color color);
 /* Draw a cylinder/cone */
-void DrawCylinder(Vector3 position, float radiusTop, float radiusBottom, float height, int slices, Color color);
+void DrawCylinder(Vector3 position, float radiusTop, float radiusBottom, float height, int sides, Color color);
 /* Draw a cylinder with base at startPos and top at endPos */
 void DrawCylinderEx(Vector3 startPos, Vector3 endPos, float startRadius, float endRadius, int sides, Color color);
 /* Draw a cylinder/cone wires */
-void DrawCylinderWires(Vector3 position, float radiusTop, float radiusBottom, float height, int slices, Color color);
+void DrawCylinderWires(Vector3 position, float radiusTop, float radiusBottom, float height, int sides, Color color);
 /* Draw a cylinder wires with base at startPos and top at endPos */
 void DrawCylinderWiresEx(Vector3 startPos, Vector3 endPos, float startRadius, float endRadius, int sides, Color color);
 /* Draw a capsule with the center of its sphere caps at startPos and endPos */
-void DrawCapsule(Vector3 startPos, Vector3 endPos, float radius, int slices, int rings, Color color);
+void DrawCapsule(Vector3 startPos, Vector3 endPos, float radius, int rings, int slices, Color color);
 /* Draw capsule wireframe with the center of its sphere caps at startPos and endPos */
-void DrawCapsuleWires(Vector3 startPos, Vector3 endPos, float radius, int slices, int rings, Color color);
+void DrawCapsuleWires(Vector3 startPos, Vector3 endPos, float radius, int rings, int slices, Color color);
 /* Draw a plane XZ */
 void DrawPlane(Vector3 centerPos, Vector2 size, Color color);
 /* Draw a ray line */
@@ -1744,7 +1791,7 @@ void DrawGrid(int slices, float spacing);
 Model LoadModel(const char* fileName);
 /* Load model from generated mesh (default material) */
 Model LoadModelFromMesh(Mesh mesh);
-/* Check if a model is valid (loaded in GPU, VAO/VBOs) */
+/* Check if model is valid (loaded in GPU, VAO/VBOs) */
 bool IsModelValid(Model model);
 /* Unload model (including meshes) from memory (RAM and/or VRAM) */
 void UnloadModel(Model model);
@@ -1752,24 +1799,20 @@ void UnloadModel(Model model);
 BoundingBox GetModelBoundingBox(Model model);
 /* Draw a model (with texture if set) */
 void DrawModel(Model model, Vector3 position, float scale, Color tint);
-/* Draw a model with extended parameters */
+/* Draw a model with custom transform */
 void DrawModelEx(Model model, Vector3 position, Vector3 rotationAxis, float rotationAngle, Vector3 scale, Color tint);
 /* Draw a model wires (with texture if set) */
 void DrawModelWires(Model model, Vector3 position, float scale, Color tint);
-/* Draw a model wires (with texture if set) with extended parameters */
+/* Draw a model wires with custom transform */
 void DrawModelWiresEx(Model model, Vector3 position, Vector3 rotationAxis, float rotationAngle, Vector3 scale, Color tint);
-/* Draw a model as points */
-void DrawModelPoints(Model model, Vector3 position, float scale, Color tint);
-/* Draw a model as points with extended parameters */
-void DrawModelPointsEx(Model model, Vector3 position, Vector3 rotationAxis, float rotationAngle, Vector3 scale, Color tint);
 /* Draw bounding box (wires) */
 void DrawBoundingBox(BoundingBox box, Color color);
 /* Draw a billboard texture */
 void DrawBillboard(Camera3D camera, Texture texture, Vector3 position, float scale, Color tint);
-/* Draw a billboard texture defined by source */
-void DrawBillboardRec(Camera3D camera, Texture texture, Rectangle source, Vector3 position, Vector2 size, Color tint);
-/* Draw a billboard texture defined by source and rotation */
-void DrawBillboardPro(Camera3D camera, Texture texture, Rectangle source, Vector3 position, Vector3 up, Vector2 size, Vector2 origin, float rotation, Color tint);
+/* Draw a billboard texture defined by rectangle */
+void DrawBillboardRec(Camera3D camera, Texture texture, Rectangle rec, Vector3 position, Vector2 size, Color tint);
+/* Draw a billboard texture defined by source rectangle with scaling and rotation */
+void DrawBillboardPro(Camera3D camera, Texture texture, Rectangle rec, Vector3 position, Vector3 up, Vector2 size, Vector2 origin, float rotation, Color tint);
 /* Upload mesh vertex data in GPU and provide VAO/VBO ids */
 void UploadMesh(Mesh* mesh, bool dynamic);
 /* Update mesh vertex data in GPU for a specific buffer index */
@@ -1814,7 +1857,7 @@ Mesh GenMeshCubicmap(Image cubicmap, Vector3 cubeSize);
 Material* LoadMaterials(const char* fileName, int* materialCount);
 /* Load default material (Supports: DIFFUSE, SPECULAR, NORMAL maps) */
 Material LoadMaterialDefault(void);
-/* Check if a material is valid (shader assigned, map textures loaded in GPU) */
+/* Check if material is valid (shader assigned, map textures loaded in GPU) */
 bool IsMaterialValid(Material material);
 /* Unload material from GPU memory (VRAM) */
 void UnloadMaterial(Material material);
@@ -1824,12 +1867,10 @@ void SetMaterialTexture(Material* material, int mapType, Texture texture);
 void SetModelMeshMaterial(Model* model, int meshId, int materialId);
 /* Load model animations from file */
 ModelAnimation* LoadModelAnimations(const char* fileName, int* animCount);
-/* Update model animation pose (CPU) */
-void UpdateModelAnimation(Model model, ModelAnimation anim, int frame);
-/* Update model animation mesh bone matrices (GPU skinning) */
-void UpdateModelAnimationBones(Model model, ModelAnimation anim, int frame);
-/* Unload animation data */
-void UnloadModelAnimation(ModelAnimation anim);
+/* Update model animation pose (vertex buffers and bone matrices) */
+void UpdateModelAnimation(Model model, ModelAnimation anim, float frame);
+/* Update model animation pose, blending two animations */
+void UpdateModelAnimationEx(Model model, ModelAnimation animA, float frameA, ModelAnimation animB, float frameB, float blend);
 /* Unload animation array data */
 void UnloadModelAnimations(ModelAnimation* animations, int animCount);
 /* Check model animation skeleton match */
@@ -1864,23 +1905,23 @@ float GetMasterVolume(void);
 Wave LoadWave(const char* fileName);
 /* Load wave from memory buffer, fileType refers to extension: i.e. '.wav' */
 Wave LoadWaveFromMemory(const char* fileType, const unsigned char* fileData, int dataSize);
-/* Checks if wave data is valid (data loaded and parameters) */
+/* Check if wave data is valid (data loaded and parameters) */
 bool IsWaveValid(Wave wave);
 /* Load sound from file */
 Sound LoadSound(const char* fileName);
 /* Load sound from wave data */
 Sound LoadSoundFromWave(Wave wave);
-/* Create a new sound that shares the same sample data as the source sound, does not own the sound data */
+/* Load sound alias, new sound that shares the same sample data as the source sound, does not own the sound data */
 Sound LoadSoundAlias(Sound source);
-/* Checks if a sound is valid (data loaded and buffers initialized) */
+/* Check if sound is valid (data loaded and buffers initialized) */
 bool IsSoundValid(Sound sound);
-/* Update sound buffer with new data (data and frame count should fit in sound) */
-void UpdateSound(Sound sound, const void* data, int sampleCount);
+/* Update sound buffer with new data (default data format: 32 bit float, stereo) */
+void UpdateSound(Sound sound, const void* data, int frameCount);
 /* Unload wave data */
 void UnloadWave(Wave wave);
 /* Unload sound */
 void UnloadSound(Sound sound);
-/* Unload a sound alias (does not deallocate sample data) */
+/* Unload sound alias (does not deallocate sample data) */
 void UnloadSoundAlias(Sound alias);
 /* Export wave data to file, returns true on success */
 bool ExportWave(Wave wave, const char* fileName);
@@ -1894,13 +1935,13 @@ void StopSound(Sound sound);
 void PauseSound(Sound sound);
 /* Resume a paused sound */
 void ResumeSound(Sound sound);
-/* Check if a sound is currently playing */
+/* Check if sound is currently playing */
 bool IsSoundPlaying(Sound sound);
 /* Set volume for a sound (1.0 is max level) */
 void SetSoundVolume(Sound sound, float volume);
 /* Set pitch for a sound (1.0 is base level) */
 void SetSoundPitch(Sound sound, float pitch);
-/* Set pan for a sound (0.5 is center) */
+/* Set pan for a sound (-1.0 left, 0.0 center, 1.0 right) */
 void SetSoundPan(Sound sound, float pan);
 /* Copy a wave to a new wave */
 Wave WaveCopy(Wave wave);
@@ -1916,7 +1957,7 @@ void UnloadWaveSamples(float* samples);
 Music LoadMusicStream(const char* fileName);
 /* Load music stream from data */
 Music LoadMusicStreamFromMemory(const char* fileType, const unsigned char* data, int dataSize);
-/* Checks if a music stream is valid (context and buffers initialized) */
+/* Check if music stream is valid (context and buffers initialized) */
 bool IsMusicValid(Music music);
 /* Unload music stream */
 void UnloadMusicStream(Music music);
@@ -1924,7 +1965,7 @@ void UnloadMusicStream(Music music);
 void PlayMusicStream(Music music);
 /* Check if music is playing */
 bool IsMusicStreamPlaying(Music music);
-/* Updates buffers for music streaming */
+/* Update buffers for music streaming */
 void UpdateMusicStream(Music music);
 /* Stop music playing */
 void StopMusicStream(Music music);
@@ -1936,9 +1977,9 @@ void ResumeMusicStream(Music music);
 void SeekMusicStream(Music music, float position);
 /* Set volume for music (1.0 is max level) */
 void SetMusicVolume(Music music, float volume);
-/* Set pitch for a music (1.0 is base level) */
+/* Set pitch for music (1.0 is base level) */
 void SetMusicPitch(Music music, float pitch);
-/* Set pan for a music (0.5 is center) */
+/* Set pan for music (-1.0 left, 0.0 center, 1.0 right) */
 void SetMusicPan(Music music, float pan);
 /* Get music time length (in seconds) */
 float GetMusicTimeLength(Music music);
@@ -1946,7 +1987,7 @@ float GetMusicTimeLength(Music music);
 float GetMusicTimePlayed(Music music);
 /* Load audio stream (to stream raw audio pcm data) */
 AudioStream LoadAudioStream(unsigned int sampleRate, unsigned int sampleSize, unsigned int channels);
-/* Checks if an audio stream is valid (buffers initialized) */
+/* Check if an audio stream is valid (buffers initialized) */
 bool IsAudioStreamValid(AudioStream stream);
 /* Unload audio stream and free memory */
 void UnloadAudioStream(AudioStream stream);
@@ -1968,7 +2009,7 @@ void StopAudioStream(AudioStream stream);
 void SetAudioStreamVolume(AudioStream stream, float volume);
 /* Set pitch for audio stream (1.0 is base level) */
 void SetAudioStreamPitch(AudioStream stream, float pitch);
-/* Set pan for audio stream (0.5 is centered) */
+/* Set pan for audio stream (-1.0 left, 0.0 center, 1.0 right) */
 void SetAudioStreamPan(AudioStream stream, float pan);
 /* Default size for new audio streams */
 void SetAudioStreamBufferSizeDefault(int size);
@@ -2252,8 +2293,8 @@ raylib.SHADER_LOC_MAP_PREFILTER = ffi.C.SHADER_LOC_MAP_PREFILTER
 raylib.SHADER_LOC_MAP_BRDF = ffi.C.SHADER_LOC_MAP_BRDF
 raylib.SHADER_LOC_VERTEX_BONEIDS = ffi.C.SHADER_LOC_VERTEX_BONEIDS
 raylib.SHADER_LOC_VERTEX_BONEWEIGHTS = ffi.C.SHADER_LOC_VERTEX_BONEWEIGHTS
-raylib.SHADER_LOC_BONE_MATRICES = ffi.C.SHADER_LOC_BONE_MATRICES
-raylib.SHADER_LOC_VERTEX_INSTANCE_TX = ffi.C.SHADER_LOC_VERTEX_INSTANCE_TX
+raylib.SHADER_LOC_MATRIX_BONETRANSFORMS = ffi.C.SHADER_LOC_MATRIX_BONETRANSFORMS
+raylib.SHADER_LOC_VERTEX_INSTANCETRANSFORM = ffi.C.SHADER_LOC_VERTEX_INSTANCETRANSFORM
 raylib.SHADER_UNIFORM_FLOAT = ffi.C.SHADER_UNIFORM_FLOAT
 raylib.SHADER_UNIFORM_VEC2 = ffi.C.SHADER_UNIFORM_VEC2
 raylib.SHADER_UNIFORM_VEC3 = ffi.C.SHADER_UNIFORM_VEC3
@@ -2310,6 +2351,7 @@ raylib.CUBEMAP_LAYOUT_LINE_VERTICAL = ffi.C.CUBEMAP_LAYOUT_LINE_VERTICAL
 raylib.CUBEMAP_LAYOUT_LINE_HORIZONTAL = ffi.C.CUBEMAP_LAYOUT_LINE_HORIZONTAL
 raylib.CUBEMAP_LAYOUT_CROSS_THREE_BY_FOUR = ffi.C.CUBEMAP_LAYOUT_CROSS_THREE_BY_FOUR
 raylib.CUBEMAP_LAYOUT_CROSS_FOUR_BY_THREE = ffi.C.CUBEMAP_LAYOUT_CROSS_FOUR_BY_THREE
+raylib.CUBEMAP_LAYOUT_PANORAMA = ffi.C.CUBEMAP_LAYOUT_PANORAMA
 raylib.FONT_DEFAULT = ffi.C.FONT_DEFAULT
 raylib.FONT_BITMAP = ffi.C.FONT_BITMAP
 raylib.FONT_SDF = ffi.C.FONT_SDF
@@ -2347,10 +2389,10 @@ raylib.NPATCH_THREE_PATCH_HORIZONTAL = ffi.C.NPATCH_THREE_PATCH_HORIZONTAL
 -- Constants / defines
 -- ========================================================
 
-raylib.RAYLIB_VERSION_MAJOR = 5
-raylib.RAYLIB_VERSION_MINOR = 6
+raylib.RAYLIB_VERSION_MAJOR = 6
+raylib.RAYLIB_VERSION_MINOR = 5
 raylib.RAYLIB_VERSION_PATCH = 0
-raylib.RAYLIB_VERSION = "5.6-dev"
+raylib.RAYLIB_VERSION = "6.5-dev"
 raylib.PI = 3.141592653589793
 raylib.DEG2RAD = raylib.PI / 180.0
 raylib.RAD2DEG = 180.0 / raylib.PI
@@ -2387,7 +2429,6 @@ raylib.MATERIAL_MAP_DIFFUSE = raylib.MATERIAL_MAP_ALBEDO
 raylib.MATERIAL_MAP_SPECULAR = raylib.MATERIAL_MAP_METALNESS
 raylib.SHADER_LOC_MAP_DIFFUSE = raylib.SHADER_LOC_MAP_ALBEDO
 raylib.SHADER_LOC_MAP_SPECULAR = raylib.SHADER_LOC_MAP_METALNESS
-raylib.GetMouseRay = raylib.GetScreenToWorldRay
 
 -- ========================================================
 -- Automatic Lua <-> C conversion helpers
@@ -2592,9 +2633,9 @@ local _sv_Matrix, _sp_Matrix, _cp_Matrix, _sb_Matrix
 local _sv_Mesh, _sp_Mesh, _cp_Mesh, _sb_Mesh
 local _sv_Model, _sp_Model, _cp_Model, _sb_Model
 local _sv_ModelAnimation, _sp_ModelAnimation, _cp_ModelAnimation, _sb_ModelAnimation
+local _sv_ModelSkeleton, _sp_ModelSkeleton, _cp_ModelSkeleton, _sb_ModelSkeleton
 local _sv_Music, _sp_Music, _cp_Music, _sb_Music
 local _sv_NPatchInfo, _sp_NPatchInfo, _cp_NPatchInfo, _sb_NPatchInfo
-local _sv_Quaternion, _sp_Quaternion, _cp_Quaternion, _sb_Quaternion
 local _sv_Ray, _sp_Ray, _cp_Ray, _sb_Ray
 local _sv_RayCollision, _sp_RayCollision, _cp_RayCollision, _sb_RayCollision
 local _sv_Rectangle, _sp_Rectangle, _cp_Rectangle, _sb_Rectangle
@@ -2604,7 +2645,6 @@ local _sv_Sound, _sp_Sound, _cp_Sound, _sb_Sound
 local _sv_Texture, _sp_Texture, _cp_Texture, _sb_Texture
 local _sv_Texture2D, _sp_Texture2D, _cp_Texture2D, _sb_Texture2D
 local _sv_TextureCubemap, _sp_TextureCubemap, _cp_TextureCubemap, _sb_TextureCubemap
-local _sv_Transform, _sp_Transform, _cp_Transform, _sb_Transform
 local _sv_Vector2, _sp_Vector2, _cp_Vector2, _sb_Vector2
 local _sv_Vector3, _sp_Vector3, _cp_Vector3, _sb_Vector3
 local _sv_Vector4, _sp_Vector4, _cp_Vector4, _sb_Vector4
@@ -3011,8 +3051,7 @@ _sv_FilePathList = function(v)
     if v == nil or _isc(v) then return v end
     if type(v) ~= 'table' then return v end
     local o = ffi.new('FilePathList')
-    o.capacity = _f(v, 'capacity', 1, 0)
-    o.count = _f(v, 'count', 2, 0)
+    o.count = _f(v, 'count', 1, 0)
     if _isc(v.paths) then o.paths = v.paths end
     return o
 end
@@ -3032,10 +3071,8 @@ _sp_FilePathList = function(v)
 end
 
 _cp_FilePathList = function(q, t)
-    t.capacity = q.capacity
-    if t[1] ~= nil then t[1] = q.capacity end
     t.count = q.count
-    if t[2] ~= nil then t[2] = q.count end
+    if t[1] ~= nil then t[1] = q.count end
 end
 
 _sb_FilePathList = function(p, v)
@@ -3372,13 +3409,12 @@ _sv_Mesh = function(v)
     if _isc(v.tangents) then o.tangents = v.tangents end
     if _isc(v.colors) then o.colors = v.colors end
     if _isc(v.indices) then o.indices = v.indices end
+    o.boneCount = _f(v, 'boneCount', 10, 0)
+    if _isc(v.boneIndices) then o.boneIndices = v.boneIndices end
+    if _isc(v.boneWeights) then o.boneWeights = v.boneWeights end
     if _isc(v.animVertices) then o.animVertices = v.animVertices end
     if _isc(v.animNormals) then o.animNormals = v.animNormals end
-    if _isc(v.boneIds) then o.boneIds = v.boneIds end
-    if _isc(v.boneWeights) then o.boneWeights = v.boneWeights end
-    if _isc(v.boneMatrices) then o.boneMatrices = v.boneMatrices end
-    o.boneCount = _f(v, 'boneCount', 15, 0)
-    o.vaoId = _f(v, 'vaoId', 16, 0)
+    o.vaoId = _f(v, 'vaoId', 15, 0)
     if _isc(v.vboId) then o.vboId = v.vboId end
     return o
 end
@@ -3403,9 +3439,9 @@ _cp_Mesh = function(q, t)
     t.triangleCount = q.triangleCount
     if t[2] ~= nil then t[2] = q.triangleCount end
     t.boneCount = q.boneCount
-    if t[15] ~= nil then t[15] = q.boneCount end
+    if t[10] ~= nil then t[10] = q.boneCount end
     t.vaoId = q.vaoId
-    if t[16] ~= nil then t[16] = q.vaoId end
+    if t[15] ~= nil then t[15] = q.vaoId end
 end
 
 _sb_Mesh = function(p, v)
@@ -3429,9 +3465,9 @@ _sv_Model = function(v)
     if _isc(v.meshes) then o.meshes = v.meshes end
     if _isc(v.materials) then o.materials = v.materials end
     if _isc(v.meshMaterial) then o.meshMaterial = v.meshMaterial end
-    o.boneCount = _f(v, 'boneCount', 7, 0)
-    if _isc(v.bones) then o.bones = v.bones end
-    if _isc(v.bindPose) then o.bindPose = v.bindPose end
+    if v.skeleton ~= nil then o.skeleton = _sv_ModelSkeleton(v.skeleton) end
+    o.currentPose = _f(v, 'currentPose', 8, 0)
+    if _isc(v.boneMatrices) then o.boneMatrices = v.boneMatrices end
     return o
 end
 
@@ -3455,8 +3491,9 @@ _cp_Model = function(q, t)
     if t[2] ~= nil then t[2] = q.meshCount end
     t.materialCount = q.materialCount
     if t[3] ~= nil then t[3] = q.materialCount end
-    t.boneCount = q.boneCount
-    if t[7] ~= nil then t[7] = q.boneCount end
+    if type(t.skeleton) == 'table' then _cp_ModelSkeleton(q.skeleton, t.skeleton) end
+    t.currentPose = q.currentPose
+    if t[8] ~= nil then t[8] = q.currentPose end
 end
 
 _sb_Model = function(p, v)
@@ -3474,11 +3511,10 @@ _sv_ModelAnimation = function(v)
     if v == nil or _isc(v) then return v end
     if type(v) ~= 'table' then return v end
     local o = ffi.new('ModelAnimation')
-    o.boneCount = _f(v, 'boneCount', 1, 0)
-    o.frameCount = _f(v, 'frameCount', 2, 0)
-    if _isc(v.bones) then o.bones = v.bones end
-    if _isc(v.framePoses) then o.framePoses = v.framePoses end
     if type(v.name) == 'string' then ffi.copy(o.name, v.name, math.min(#v.name, 31)) end
+    o.boneCount = _f(v, 'boneCount', 2, 0)
+    o.keyframeCount = _f(v, 'keyframeCount', 3, 0)
+    if _isc(v.keyframePoses) then o.keyframePoses = v.keyframePoses end
     return o
 end
 
@@ -3498,9 +3534,9 @@ end
 
 _cp_ModelAnimation = function(q, t)
     t.boneCount = q.boneCount
-    if t[1] ~= nil then t[1] = q.boneCount end
-    t.frameCount = q.frameCount
-    if t[2] ~= nil then t[2] = q.frameCount end
+    if t[2] ~= nil then t[2] = q.boneCount end
+    t.keyframeCount = q.keyframeCount
+    if t[3] ~= nil then t[3] = q.keyframeCount end
 end
 
 _sb_ModelAnimation = function(p, v)
@@ -3512,6 +3548,48 @@ _sb_ModelAnimation = function(p, v)
         return
     end
     _cp_ModelAnimation(p[0], v)
+end
+
+_sv_ModelSkeleton = function(v)
+    if v == nil or _isc(v) then return v end
+    if type(v) ~= 'table' then return v end
+    local o = ffi.new('ModelSkeleton')
+    o.boneCount = _f(v, 'boneCount', 1, 0)
+    if _isc(v.bones) then o.bones = v.bones end
+    o.bindPose = _f(v, 'bindPose', 3, 0)
+    return o
+end
+
+_sp_ModelSkeleton = function(v)
+    if v == nil or _isc(v) then return v end
+    if type(v) ~= 'table' then return v end
+    if type(v[1]) == 'table' then
+        local n = #v
+        local o = ffi.new('ModelSkeleton[?]', n)
+        for i = 1, n do o[i-1] = _sv_ModelSkeleton(v[i]) end
+        return o
+    end
+    local o = ffi.new('ModelSkeleton[1]')
+    o[0] = _sv_ModelSkeleton(v)
+    return o
+end
+
+_cp_ModelSkeleton = function(q, t)
+    t.boneCount = q.boneCount
+    if t[1] ~= nil then t[1] = q.boneCount end
+    t.bindPose = q.bindPose
+    if t[3] ~= nil then t[3] = q.bindPose end
+end
+
+_sb_ModelSkeleton = function(p, v)
+    if p == nil or type(v) ~= 'table' then return end
+    if type(v[1]) == 'table' then
+        for i = 1, #v do
+            _cp_ModelSkeleton(p[i-1], v[i])
+        end
+        return
+    end
+    _cp_ModelSkeleton(p[0], v)
 end
 
 _sv_Music = function(v)
@@ -3611,53 +3689,6 @@ _sb_NPatchInfo = function(p, v)
         return
     end
     _cp_NPatchInfo(p[0], v)
-end
-
-_sv_Quaternion = function(v)
-    if v == nil or _isc(v) then return v end
-    if type(v) ~= 'table' then return v end
-    local o = ffi.new('Quaternion')
-    o.x = _f(v, 'x', 1, 0)
-    o.y = _f(v, 'y', 2, 0)
-    o.z = _f(v, 'z', 3, 0)
-    o.w = _f(v, 'w', 4, 0)
-    return o
-end
-
-_sp_Quaternion = function(v)
-    if v == nil or _isc(v) then return v end
-    if type(v) ~= 'table' then return v end
-    if type(v[1]) == 'table' then
-        local n = #v
-        local o = ffi.new('Quaternion[?]', n)
-        for i = 1, n do o[i-1] = _sv_Quaternion(v[i]) end
-        return o
-    end
-    local o = ffi.new('Quaternion[1]')
-    o[0] = _sv_Quaternion(v)
-    return o
-end
-
-_cp_Quaternion = function(q, t)
-    t.x = q.x
-    if t[1] ~= nil then t[1] = q.x end
-    t.y = q.y
-    if t[2] ~= nil then t[2] = q.y end
-    t.z = q.z
-    if t[3] ~= nil then t[3] = q.z end
-    t.w = q.w
-    if t[4] ~= nil then t[4] = q.w end
-end
-
-_sb_Quaternion = function(p, v)
-    if p == nil or type(v) ~= 'table' then return end
-    if type(v[1]) == 'table' then
-        for i = 1, #v do
-            _cp_Quaternion(p[i-1], v[i])
-        end
-        return
-    end
-    _cp_Quaternion(p[0], v)
 end
 
 _sv_Ray = function(v)
@@ -4060,47 +4091,6 @@ _sb_TextureCubemap = function(p, v)
         return
     end
     _cp_TextureCubemap(p[0], v)
-end
-
-_sv_Transform = function(v)
-    if v == nil or _isc(v) then return v end
-    if type(v) ~= 'table' then return v end
-    local o = ffi.new('Transform')
-    if v.translation ~= nil then o.translation = _sv_Vector3(v.translation) end
-    if v.rotation ~= nil then o.rotation = _sv_Quaternion(v.rotation) end
-    if v.scale ~= nil then o.scale = _sv_Vector3(v.scale) end
-    return o
-end
-
-_sp_Transform = function(v)
-    if v == nil or _isc(v) then return v end
-    if type(v) ~= 'table' then return v end
-    if type(v[1]) == 'table' then
-        local n = #v
-        local o = ffi.new('Transform[?]', n)
-        for i = 1, n do o[i-1] = _sv_Transform(v[i]) end
-        return o
-    end
-    local o = ffi.new('Transform[1]')
-    o[0] = _sv_Transform(v)
-    return o
-end
-
-_cp_Transform = function(q, t)
-    if type(t.translation) == 'table' then _cp_Vector3(q.translation, t.translation) end
-    if type(t.rotation) == 'table' then _cp_Quaternion(q.rotation, t.rotation) end
-    if type(t.scale) == 'table' then _cp_Vector3(q.scale, t.scale) end
-end
-
-_sb_Transform = function(p, v)
-    if p == nil or type(v) ~= 'table' then return end
-    if type(v[1]) == 'table' then
-        for i = 1, #v do
-            _cp_Transform(p[i-1], v[i])
-        end
-        return
-    end
-    _cp_Transform(p[0], v)
 end
 
 _sv_Vector2 = function(v)
@@ -4671,6 +4661,11 @@ rawset(raylib, 'GetClipboardText', function()
     return _cstr(ffi.C.GetClipboardText())
 end)
 
+rawset(raylib, 'SetClipboardImage', function(a1)
+    local _a1 = _sv_Image(a1)
+    return ffi.C.SetClipboardImage(_a1)
+end)
+
 rawset(raylib, 'GetClipboardImage', function()
     return ffi.C.GetClipboardImage()
 end)
@@ -4951,6 +4946,11 @@ rawset(raylib, 'SetTraceLogLevel', function(a1)
     ffi.C.SetTraceLogLevel(a1)
 end)
 
+rawset(raylib, 'SetTraceLogCallback', function(a1)
+    local _a1 = _cb('TraceLogCallback', a1)
+    ffi.C.SetTraceLogCallback(_a1)
+end)
+
 rawset(raylib, 'MemAlloc', function(a1)
     return ffi.C.MemAlloc(a1)
 end)
@@ -4968,9 +4968,32 @@ rawset(raylib, 'MemFree', function(a1)
     _bvoid(_a1, a1)
 end)
 
-rawset(raylib, 'SetTraceLogCallback', function(a1)
-    local _a1 = _cb('TraceLogCallback', a1)
-    ffi.C.SetTraceLogCallback(_a1)
+rawset(raylib, 'UnloadFileData', function(a1)
+    local _a1 = _pbytes(a1)
+    ffi.C.UnloadFileData(_a1)
+    _bbytes(_a1, a1)
+end)
+
+rawset(raylib, 'SaveFileData', function(a1, a2, a3)
+    local _a2 = _pvoid(a2)
+    return ffi.C.SaveFileData(a1, _a2, a3)
+end)
+
+rawset(raylib, 'ExportDataAsCode', function(a1, a2, a3)
+    local _a1 = _pbytes(a1)
+    return ffi.C.ExportDataAsCode(_a1, a2, a3)
+end)
+
+rawset(raylib, 'UnloadFileText', function(a1)
+    local _a1 = _pchar(a1, nil)
+    local _o1 = (type(a1) ~= 'cdata')
+    ffi.C.UnloadFileText(_a1)
+    local _x_a1 = _o1 and _cstr(_a1) or nil
+    return _x_a1
+end)
+
+rawset(raylib, 'SaveFileText', function(a1, a2)
+    return ffi.C.SaveFileText(a1, a2)
 end)
 
 rawset(raylib, 'SetLoadFileDataCallback', function(a1)
@@ -4991,36 +5014,6 @@ end)
 rawset(raylib, 'SetSaveFileTextCallback', function(a1)
     local _a1 = _cb('SaveFileTextCallback', a1)
     ffi.C.SetSaveFileTextCallback(_a1)
-end)
-
-rawset(raylib, 'UnloadFileData', function(a1)
-    local _a1 = _pbytes(a1)
-    ffi.C.UnloadFileData(_a1)
-    _bbytes(_a1, a1)
-end)
-
-rawset(raylib, 'SaveFileData', function(a1, a2, a3)
-    local _a2 = _pvoid(a2)
-    local _r = ffi.C.SaveFileData(a1, _a2, a3)
-    _bvoid(_a2, a2)
-    return _r
-end)
-
-rawset(raylib, 'ExportDataAsCode', function(a1, a2, a3)
-    local _a1 = _pbytes(a1)
-    return ffi.C.ExportDataAsCode(_a1, a2, a3)
-end)
-
-rawset(raylib, 'UnloadFileText', function(a1)
-    local _a1 = _pchar(a1, nil)
-    local _o1 = (type(a1) ~= 'cdata')
-    ffi.C.UnloadFileText(_a1)
-    local _x_a1 = _o1 and _cstr(_a1) or nil
-    return _x_a1
-end)
-
-rawset(raylib, 'SaveFileText', function(a1, a2)
-    return ffi.C.SaveFileText(a1, a2)
 end)
 
 rawset(raylib, 'FileRename', function(a1, a2)
@@ -5057,6 +5050,10 @@ end)
 
 rawset(raylib, 'IsFileExtension', function(a1, a2)
     return ffi.C.IsFileExtension(a1, a2)
+end)
+
+rawset(raylib, 'IsFileHidden', function(a1)
+    return ffi.C.IsFileHidden(a1)
 end)
 
 rawset(raylib, 'GetFileLength', function(a1)
@@ -5107,6 +5104,14 @@ rawset(raylib, 'IsPathFile', function(a1)
     return ffi.C.IsPathFile(a1)
 end)
 
+rawset(raylib, 'IsPathDirectory', function(a1)
+    return ffi.C.IsPathDirectory(a1)
+end)
+
+rawset(raylib, 'IsPathAbsolute', function(a1)
+    return ffi.C.IsPathAbsolute(a1)
+end)
+
 rawset(raylib, 'IsFileNameValid', function(a1)
     return ffi.C.IsFileNameValid(a1)
 end)
@@ -5135,6 +5140,14 @@ end)
 rawset(raylib, 'UnloadDroppedFiles', function(a1)
     local _a1 = _sv_FilePathList(a1)
     ffi.C.UnloadDroppedFiles(_a1)
+end)
+
+rawset(raylib, 'GetDirectoryFileCount', function(a1)
+    return ffi.C.GetDirectoryFileCount(a1)
+end)
+
+rawset(raylib, 'GetDirectoryFileCountEx', function(a1, a2, a3)
+    return ffi.C.GetDirectoryFileCountEx(a1, a2, a3)
 end)
 
 rawset(raylib, 'CompressData', function(a1, a2, a3)
@@ -5173,30 +5186,22 @@ end)
 
 rawset(raylib, 'ComputeCRC32', function(a1, a2)
     local _a1 = _pbytes(a1)
-    local _r = ffi.C.ComputeCRC32(_a1, a2)
-    _bbytes(_a1, a1)
-    return _r
+    return ffi.C.ComputeCRC32(_a1, a2)
 end)
 
 rawset(raylib, 'ComputeMD5', function(a1, a2)
     local _a1 = _pbytes(a1)
-    local _r = ffi.C.ComputeMD5(_a1, a2)
-    _bbytes(_a1, a1)
-    return _r
+    return ffi.C.ComputeMD5(_a1, a2)
 end)
 
 rawset(raylib, 'ComputeSHA1', function(a1, a2)
     local _a1 = _pbytes(a1)
-    local _r = ffi.C.ComputeSHA1(_a1, a2)
-    _bbytes(_a1, a1)
-    return _r
+    return ffi.C.ComputeSHA1(_a1, a2)
 end)
 
 rawset(raylib, 'ComputeSHA256', function(a1, a2)
     local _a1 = _pbytes(a1)
-    local _r = ffi.C.ComputeSHA256(_a1, a2)
-    _bbytes(_a1, a1)
-    return _r
+    return ffi.C.ComputeSHA256(_a1, a2)
 end)
 
 rawset(raylib, 'LoadAutomationEventList', function(a1)
@@ -5502,78 +5507,50 @@ rawset(raylib, 'DrawLineDashed', function(a1, a2, a3, a4, a5)
     ffi.C.DrawLineDashed(_a1, _a2, a3, a4, _a5)
 end)
 
-rawset(raylib, 'DrawCircle', function(a1, a2, a3, a4)
+rawset(raylib, 'DrawTriangle', function(a1, a2, a3, a4)
+    local _a1 = _sv_Vector2(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
     local _a4 = _sv_Color(a4)
-    ffi.C.DrawCircle(a1, a2, a3, _a4)
+    ffi.C.DrawTriangle(_a1, _a2, _a3, _a4)
 end)
 
-rawset(raylib, 'DrawCircleSector', function(a1, a2, a3, a4, a5, a6)
+rawset(raylib, 'DrawTriangleGradient', function(a1, a2, a3, a4, a5, a6)
     local _a1 = _sv_Vector2(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
+    local _a4 = _sv_Color(a4)
+    local _a5 = _sv_Color(a5)
     local _a6 = _sv_Color(a6)
-    ffi.C.DrawCircleSector(_a1, a2, a3, a4, a5, _a6)
+    ffi.C.DrawTriangleGradient(_a1, _a2, _a3, _a4, _a5, _a6)
 end)
 
-rawset(raylib, 'DrawCircleSectorLines', function(a1, a2, a3, a4, a5, a6)
+rawset(raylib, 'DrawTriangleLines', function(a1, a2, a3, a4)
     local _a1 = _sv_Vector2(a1)
-    local _a6 = _sv_Color(a6)
-    ffi.C.DrawCircleSectorLines(_a1, a2, a3, a4, a5, _a6)
-end)
-
-rawset(raylib, 'DrawCircleGradient', function(a1, a2, a3, a4, a5)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
     local _a4 = _sv_Color(a4)
-    local _a5 = _sv_Color(a5)
-    ffi.C.DrawCircleGradient(a1, a2, a3, _a4, _a5)
+    ffi.C.DrawTriangleLines(_a1, _a2, _a3, _a4)
 end)
 
-rawset(raylib, 'DrawCircleV', function(a1, a2, a3)
+rawset(raylib, 'DrawTriangleLinesEx', function(a1, a2, a3, a4, a5)
     local _a1 = _sv_Vector2(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
+    local _a5 = _sv_Color(a5)
+    ffi.C.DrawTriangleLinesEx(_a1, _a2, _a3, a4, _a5)
+end)
+
+rawset(raylib, 'DrawTriangleFan', function(a1, a2, a3)
+    local _a1 = _sp_Vector2(a1)
     local _a3 = _sv_Color(a3)
-    ffi.C.DrawCircleV(_a1, a2, _a3)
+    ffi.C.DrawTriangleFan(_a1, a2, _a3)
 end)
 
-rawset(raylib, 'DrawCircleLines', function(a1, a2, a3, a4)
-    local _a4 = _sv_Color(a4)
-    ffi.C.DrawCircleLines(a1, a2, a3, _a4)
-end)
-
-rawset(raylib, 'DrawCircleLinesV', function(a1, a2, a3)
-    local _a1 = _sv_Vector2(a1)
+rawset(raylib, 'DrawTriangleStrip', function(a1, a2, a3)
+    local _a1 = _sp_Vector2(a1)
     local _a3 = _sv_Color(a3)
-    ffi.C.DrawCircleLinesV(_a1, a2, _a3)
-end)
-
-rawset(raylib, 'DrawEllipse', function(a1, a2, a3, a4, a5)
-    local _a5 = _sv_Color(a5)
-    ffi.C.DrawEllipse(a1, a2, a3, a4, _a5)
-end)
-
-rawset(raylib, 'DrawEllipseV', function(a1, a2, a3, a4)
-    local _a1 = _sv_Vector2(a1)
-    local _a4 = _sv_Color(a4)
-    ffi.C.DrawEllipseV(_a1, a2, a3, _a4)
-end)
-
-rawset(raylib, 'DrawEllipseLines', function(a1, a2, a3, a4, a5)
-    local _a5 = _sv_Color(a5)
-    ffi.C.DrawEllipseLines(a1, a2, a3, a4, _a5)
-end)
-
-rawset(raylib, 'DrawEllipseLinesV', function(a1, a2, a3, a4)
-    local _a1 = _sv_Vector2(a1)
-    local _a4 = _sv_Color(a4)
-    ffi.C.DrawEllipseLinesV(_a1, a2, a3, _a4)
-end)
-
-rawset(raylib, 'DrawRing', function(a1, a2, a3, a4, a5, a6, a7)
-    local _a1 = _sv_Vector2(a1)
-    local _a7 = _sv_Color(a7)
-    ffi.C.DrawRing(_a1, a2, a3, a4, a5, a6, _a7)
-end)
-
-rawset(raylib, 'DrawRingLines', function(a1, a2, a3, a4, a5, a6, a7)
-    local _a1 = _sv_Vector2(a1)
-    local _a7 = _sv_Color(a7)
-    ffi.C.DrawRingLines(_a1, a2, a3, a4, a5, a6, _a7)
+    ffi.C.DrawTriangleStrip(_a1, a2, _a3)
 end)
 
 rawset(raylib, 'DrawRectangle', function(a1, a2, a3, a4, a5)
@@ -5651,34 +5628,6 @@ rawset(raylib, 'DrawRectangleRoundedLinesEx', function(a1, a2, a3, a4, a5)
     ffi.C.DrawRectangleRoundedLinesEx(_a1, a2, a3, a4, _a5)
 end)
 
-rawset(raylib, 'DrawTriangle', function(a1, a2, a3, a4)
-    local _a1 = _sv_Vector2(a1)
-    local _a2 = _sv_Vector2(a2)
-    local _a3 = _sv_Vector2(a3)
-    local _a4 = _sv_Color(a4)
-    ffi.C.DrawTriangle(_a1, _a2, _a3, _a4)
-end)
-
-rawset(raylib, 'DrawTriangleLines', function(a1, a2, a3, a4)
-    local _a1 = _sv_Vector2(a1)
-    local _a2 = _sv_Vector2(a2)
-    local _a3 = _sv_Vector2(a3)
-    local _a4 = _sv_Color(a4)
-    ffi.C.DrawTriangleLines(_a1, _a2, _a3, _a4)
-end)
-
-rawset(raylib, 'DrawTriangleFan', function(a1, a2, a3)
-    local _a1 = _sp_Vector2(a1)
-    local _a3 = _sv_Color(a3)
-    ffi.C.DrawTriangleFan(_a1, a2, _a3)
-end)
-
-rawset(raylib, 'DrawTriangleStrip', function(a1, a2, a3)
-    local _a1 = _sp_Vector2(a1)
-    local _a3 = _sv_Color(a3)
-    ffi.C.DrawTriangleStrip(_a1, a2, _a3)
-end)
-
 rawset(raylib, 'DrawPoly', function(a1, a2, a3, a4, a5)
     local _a1 = _sv_Vector2(a1)
     local _a5 = _sv_Color(a5)
@@ -5695,6 +5644,105 @@ rawset(raylib, 'DrawPolyLinesEx', function(a1, a2, a3, a4, a5, a6)
     local _a1 = _sv_Vector2(a1)
     local _a6 = _sv_Color(a6)
     ffi.C.DrawPolyLinesEx(_a1, a2, a3, a4, a5, _a6)
+end)
+
+rawset(raylib, 'DrawCircle', function(a1, a2, a3, a4)
+    local _a4 = _sv_Color(a4)
+    ffi.C.DrawCircle(a1, a2, a3, _a4)
+end)
+
+rawset(raylib, 'DrawCircleV', function(a1, a2, a3)
+    local _a1 = _sv_Vector2(a1)
+    local _a3 = _sv_Color(a3)
+    ffi.C.DrawCircleV(_a1, a2, _a3)
+end)
+
+rawset(raylib, 'DrawCircleGradient', function(a1, a2, a3, a4)
+    local _a1 = _sv_Vector2(a1)
+    local _a3 = _sv_Color(a3)
+    local _a4 = _sv_Color(a4)
+    ffi.C.DrawCircleGradient(_a1, a2, _a3, _a4)
+end)
+
+rawset(raylib, 'DrawCircleSector', function(a1, a2, a3, a4, a5, a6)
+    local _a1 = _sv_Vector2(a1)
+    local _a6 = _sv_Color(a6)
+    ffi.C.DrawCircleSector(_a1, a2, a3, a4, a5, _a6)
+end)
+
+rawset(raylib, 'DrawCircleSectorLines', function(a1, a2, a3, a4, a5, a6)
+    local _a1 = _sv_Vector2(a1)
+    local _a6 = _sv_Color(a6)
+    ffi.C.DrawCircleSectorLines(_a1, a2, a3, a4, a5, _a6)
+end)
+
+rawset(raylib, 'DrawCircleSectorLinesEx', function(a1, a2, a3, a4, a5, a6, a7)
+    local _a1 = _sv_Vector2(a1)
+    local _a7 = _sv_Color(a7)
+    ffi.C.DrawCircleSectorLinesEx(_a1, a2, a3, a4, a5, a6, _a7)
+end)
+
+rawset(raylib, 'DrawCircleLines', function(a1, a2, a3, a4)
+    local _a4 = _sv_Color(a4)
+    ffi.C.DrawCircleLines(a1, a2, a3, _a4)
+end)
+
+rawset(raylib, 'DrawCircleLinesV', function(a1, a2, a3)
+    local _a1 = _sv_Vector2(a1)
+    local _a3 = _sv_Color(a3)
+    ffi.C.DrawCircleLinesV(_a1, a2, _a3)
+end)
+
+rawset(raylib, 'DrawCircleLinesEx', function(a1, a2, a3, a4)
+    local _a1 = _sv_Vector2(a1)
+    local _a4 = _sv_Color(a4)
+    ffi.C.DrawCircleLinesEx(_a1, a2, a3, _a4)
+end)
+
+rawset(raylib, 'DrawEllipse', function(a1, a2, a3, a4, a5)
+    local _a5 = _sv_Color(a5)
+    ffi.C.DrawEllipse(a1, a2, a3, a4, _a5)
+end)
+
+rawset(raylib, 'DrawEllipseV', function(a1, a2, a3, a4)
+    local _a1 = _sv_Vector2(a1)
+    local _a4 = _sv_Color(a4)
+    ffi.C.DrawEllipseV(_a1, a2, a3, _a4)
+end)
+
+rawset(raylib, 'DrawEllipseLines', function(a1, a2, a3, a4, a5)
+    local _a5 = _sv_Color(a5)
+    ffi.C.DrawEllipseLines(a1, a2, a3, a4, _a5)
+end)
+
+rawset(raylib, 'DrawEllipseLinesV', function(a1, a2, a3, a4)
+    local _a1 = _sv_Vector2(a1)
+    local _a4 = _sv_Color(a4)
+    ffi.C.DrawEllipseLinesV(_a1, a2, a3, _a4)
+end)
+
+rawset(raylib, 'DrawEllipseLinesEx', function(a1, a2, a3, a4, a5)
+    local _a1 = _sv_Vector2(a1)
+    local _a5 = _sv_Color(a5)
+    ffi.C.DrawEllipseLinesEx(_a1, a2, a3, a4, _a5)
+end)
+
+rawset(raylib, 'DrawRing', function(a1, a2, a3, a4, a5, a6, a7)
+    local _a1 = _sv_Vector2(a1)
+    local _a7 = _sv_Color(a7)
+    ffi.C.DrawRing(_a1, a2, a3, a4, a5, a6, _a7)
+end)
+
+rawset(raylib, 'DrawRingLines', function(a1, a2, a3, a4, a5, a6, a7)
+    local _a1 = _sv_Vector2(a1)
+    local _a7 = _sv_Color(a7)
+    ffi.C.DrawRingLines(_a1, a2, a3, a4, a5, a6, _a7)
+end)
+
+rawset(raylib, 'DrawRingLinesEx', function(a1, a2, a3, a4, a5, a6, a7, a8)
+    local _a1 = _sv_Vector2(a1)
+    local _a8 = _sv_Color(a8)
+    ffi.C.DrawRingLinesEx(_a1, a2, a3, a4, a5, a6, a7, _a8)
 end)
 
 rawset(raylib, 'DrawSplineLinear', function(a1, a2, a3, a4)
@@ -5791,11 +5839,11 @@ rawset(raylib, 'GetSplinePointCatmullRom', function(a1, a2, a3, a4, a5)
     return ffi.C.GetSplinePointCatmullRom(_a1, _a2, _a3, _a4, a5)
 end)
 
-rawset(raylib, 'GetSplinePointBezierQuad', function(a1, a2, a3, a4)
+rawset(raylib, 'GetSplinePointBezierQuadratic', function(a1, a2, a3, a4)
     local _a1 = _sv_Vector2(a1)
     local _a2 = _sv_Vector2(a2)
     local _a3 = _sv_Vector2(a3)
-    return ffi.C.GetSplinePointBezierQuad(_a1, _a2, _a3, a4)
+    return ffi.C.GetSplinePointBezierQuadratic(_a1, _a2, _a3, a4)
 end)
 
 rawset(raylib, 'GetSplinePointBezierCubic', function(a1, a2, a3, a4, a5)
@@ -6259,6 +6307,121 @@ rawset(raylib, 'ImageDrawLineEx', function(a1, a2, a3, a4, a5)
     _sb_Image(_a1, a1)
 end)
 
+rawset(raylib, 'ImageDrawLineStrip', function(a1, a2, a3, a4)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sp_Vector2(a2)
+    local _a4 = _sv_Color(a4)
+    ffi.C.ImageDrawLineStrip(_a1, _a2, a3, _a4)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawTriangle', function(a1, a2, a3, a4, a5)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
+    local _a4 = _sv_Vector2(a4)
+    local _a5 = _sv_Color(a5)
+    ffi.C.ImageDrawTriangle(_a1, _a2, _a3, _a4, _a5)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawTriangleGradient', function(a1, a2, a3, a4, a5, a6, a7)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
+    local _a4 = _sv_Vector2(a4)
+    local _a5 = _sv_Color(a5)
+    local _a6 = _sv_Color(a6)
+    local _a7 = _sv_Color(a7)
+    ffi.C.ImageDrawTriangleGradient(_a1, _a2, _a3, _a4, _a5, _a6, _a7)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawTriangleLines', function(a1, a2, a3, a4, a5)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
+    local _a4 = _sv_Vector2(a4)
+    local _a5 = _sv_Color(a5)
+    ffi.C.ImageDrawTriangleLines(_a1, _a2, _a3, _a4, _a5)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawTriangleFan', function(a1, a2, a3, a4)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sp_Vector2(a2)
+    local _a4 = _sv_Color(a4)
+    ffi.C.ImageDrawTriangleFan(_a1, _a2, a3, _a4)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawTriangleStrip', function(a1, a2, a3, a4)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sp_Vector2(a2)
+    local _a4 = _sv_Color(a4)
+    ffi.C.ImageDrawTriangleStrip(_a1, _a2, a3, _a4)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawRectangle', function(a1, a2, a3, a4, a5, a6)
+    local _a1 = _sp_Image(a1)
+    local _a6 = _sv_Color(a6)
+    ffi.C.ImageDrawRectangle(_a1, a2, a3, a4, a5, _a6)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawRectangleV', function(a1, a2, a3, a4)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a3 = _sv_Vector2(a3)
+    local _a4 = _sv_Color(a4)
+    ffi.C.ImageDrawRectangleV(_a1, _a2, _a3, _a4)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawRectangleRec', function(a1, a2, a3)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Rectangle(a2)
+    local _a3 = _sv_Color(a3)
+    ffi.C.ImageDrawRectangleRec(_a1, _a2, _a3)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawRectanglePro', function(a1, a2, a3, a4, a5)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Rectangle(a2)
+    local _a3 = _sv_Vector2(a3)
+    local _a5 = _sv_Color(a5)
+    ffi.C.ImageDrawRectanglePro(_a1, _a2, _a3, a4, _a5)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawRectangleLines', function(a1, a2, a3, a4, a5, a6)
+    local _a1 = _sp_Image(a1)
+    local _a6 = _sv_Color(a6)
+    ffi.C.ImageDrawRectangleLines(_a1, a2, a3, a4, a5, _a6)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawRectangleLinesEx', function(a1, a2, a3, a4)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Rectangle(a2)
+    local _a4 = _sv_Color(a4)
+    ffi.C.ImageDrawRectangleLinesEx(_a1, _a2, a3, _a4)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawRectangleGradientEx', function(a1, a2, a3, a4, a5, a6)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Rectangle(a2)
+    local _a3 = _sv_Color(a3)
+    local _a4 = _sv_Color(a4)
+    local _a5 = _sv_Color(a5)
+    local _a6 = _sv_Color(a6)
+    ffi.C.ImageDrawRectangleGradientEx(_a1, _a2, _a3, _a4, _a5, _a6)
+    _sb_Image(_a1, a1)
+end)
+
 rawset(raylib, 'ImageDrawCircle', function(a1, a2, a3, a4, a5)
     local _a1 = _sp_Image(a1)
     local _a5 = _sv_Color(a5)
@@ -6289,93 +6452,50 @@ rawset(raylib, 'ImageDrawCircleLinesV', function(a1, a2, a3, a4)
     _sb_Image(_a1, a1)
 end)
 
-rawset(raylib, 'ImageDrawRectangle', function(a1, a2, a3, a4, a5, a6)
+rawset(raylib, 'ImageDrawCircleGradient', function(a1, a2, a3, a4, a5)
     local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Vector2(a2)
+    local _a4 = _sv_Color(a4)
+    local _a5 = _sv_Color(a5)
+    ffi.C.ImageDrawCircleGradient(_a1, _a2, a3, _a4, _a5)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawImage', function(a1, a2, a3, a4, a5)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Image(a2)
+    local _a5 = _sv_Color(a5)
+    ffi.C.ImageDrawImage(_a1, _a2, a3, a4, _a5)
+    _sb_Image(_a1, a1)
+end)
+
+rawset(raylib, 'ImageDrawImageEx', function(a1, a2, a3, a4, a5, a6)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Image(a2)
+    local _a3 = _sv_Vector2(a3)
     local _a6 = _sv_Color(a6)
-    ffi.C.ImageDrawRectangle(_a1, a2, a3, a4, a5, _a6)
+    ffi.C.ImageDrawImageEx(_a1, _a2, _a3, a4, a5, _a6)
     _sb_Image(_a1, a1)
 end)
 
-rawset(raylib, 'ImageDrawRectangleV', function(a1, a2, a3, a4)
+rawset(raylib, 'ImageDrawImageRec', function(a1, a2, a3, a4, a5)
     local _a1 = _sp_Image(a1)
-    local _a2 = _sv_Vector2(a2)
-    local _a3 = _sv_Vector2(a3)
-    local _a4 = _sv_Color(a4)
-    ffi.C.ImageDrawRectangleV(_a1, _a2, _a3, _a4)
-    _sb_Image(_a1, a1)
-end)
-
-rawset(raylib, 'ImageDrawRectangleRec', function(a1, a2, a3)
-    local _a1 = _sp_Image(a1)
-    local _a2 = _sv_Rectangle(a2)
-    local _a3 = _sv_Color(a3)
-    ffi.C.ImageDrawRectangleRec(_a1, _a2, _a3)
-    _sb_Image(_a1, a1)
-end)
-
-rawset(raylib, 'ImageDrawRectangleLines', function(a1, a2, a3, a4)
-    local _a1 = _sp_Image(a1)
-    local _a2 = _sv_Rectangle(a2)
-    local _a4 = _sv_Color(a4)
-    ffi.C.ImageDrawRectangleLines(_a1, _a2, a3, _a4)
-    _sb_Image(_a1, a1)
-end)
-
-rawset(raylib, 'ImageDrawTriangle', function(a1, a2, a3, a4, a5)
-    local _a1 = _sp_Image(a1)
-    local _a2 = _sv_Vector2(a2)
-    local _a3 = _sv_Vector2(a3)
+    local _a2 = _sv_Image(a2)
+    local _a3 = _sv_Rectangle(a3)
     local _a4 = _sv_Vector2(a4)
     local _a5 = _sv_Color(a5)
-    ffi.C.ImageDrawTriangle(_a1, _a2, _a3, _a4, _a5)
+    ffi.C.ImageDrawImageRec(_a1, _a2, _a3, _a4, _a5)
     _sb_Image(_a1, a1)
 end)
 
-rawset(raylib, 'ImageDrawTriangleEx', function(a1, a2, a3, a4, a5, a6, a7)
-    local _a1 = _sp_Image(a1)
-    local _a2 = _sv_Vector2(a2)
-    local _a3 = _sv_Vector2(a3)
-    local _a4 = _sv_Vector2(a4)
-    local _a5 = _sv_Color(a5)
-    local _a6 = _sv_Color(a6)
-    local _a7 = _sv_Color(a7)
-    ffi.C.ImageDrawTriangleEx(_a1, _a2, _a3, _a4, _a5, _a6, _a7)
-    _sb_Image(_a1, a1)
-end)
-
-rawset(raylib, 'ImageDrawTriangleLines', function(a1, a2, a3, a4, a5)
-    local _a1 = _sp_Image(a1)
-    local _a2 = _sv_Vector2(a2)
-    local _a3 = _sv_Vector2(a3)
-    local _a4 = _sv_Vector2(a4)
-    local _a5 = _sv_Color(a5)
-    ffi.C.ImageDrawTriangleLines(_a1, _a2, _a3, _a4, _a5)
-    _sb_Image(_a1, a1)
-end)
-
-rawset(raylib, 'ImageDrawTriangleFan', function(a1, a2, a3, a4)
-    local _a1 = _sp_Image(a1)
-    local _a2 = _sp_Vector2(a2)
-    local _a4 = _sv_Color(a4)
-    ffi.C.ImageDrawTriangleFan(_a1, _a2, a3, _a4)
-    _sb_Image(_a1, a1)
-end)
-
-rawset(raylib, 'ImageDrawTriangleStrip', function(a1, a2, a3, a4)
-    local _a1 = _sp_Image(a1)
-    local _a2 = _sp_Vector2(a2)
-    local _a4 = _sv_Color(a4)
-    ffi.C.ImageDrawTriangleStrip(_a1, _a2, a3, _a4)
-    _sb_Image(_a1, a1)
-end)
-
-rawset(raylib, 'ImageDraw', function(a1, a2, a3, a4, a5)
+rawset(raylib, 'ImageDrawImagePro', function(a1, a2, a3, a4, a5, a6, a7)
     local _a1 = _sp_Image(a1)
     local _a2 = _sv_Image(a2)
     local _a3 = _sv_Rectangle(a3)
     local _a4 = _sv_Rectangle(a4)
-    local _a5 = _sv_Color(a5)
-    ffi.C.ImageDraw(_a1, _a2, _a3, _a4, _a5)
+    local _a5 = _sv_Vector2(a5)
+    local _a7 = _sv_Color(a7)
+    ffi.C.ImageDrawImagePro(_a1, _a2, _a3, _a4, _a5, a6, _a7)
     _sb_Image(_a1, a1)
 end)
 
@@ -6395,6 +6515,16 @@ rawset(raylib, 'ImageDrawTextEx', function(a1, a2, a3, a4, a5, a6, a7)
     _sb_Image(_a1, a1)
 end)
 
+rawset(raylib, 'ImageDrawTextPro', function(a1, a2, a3, a4, a5, a6, a7, a8, a9)
+    local _a1 = _sp_Image(a1)
+    local _a2 = _sv_Font(a2)
+    local _a4 = _sv_Vector2(a4)
+    local _a5 = _sv_Vector2(a5)
+    local _a9 = _sv_Color(a9)
+    ffi.C.ImageDrawTextPro(_a1, _a2, a3, _a4, _a5, a6, a7, a8, _a9)
+    _sb_Image(_a1, a1)
+end)
+
 rawset(raylib, 'LoadTexture', function(a1)
     return ffi.C.LoadTexture(a1)
 end)
@@ -6411,6 +6541,10 @@ end)
 
 rawset(raylib, 'LoadRenderTexture', function(a1, a2)
     return ffi.C.LoadRenderTexture(a1, a2)
+end)
+
+rawset(raylib, 'LoadRenderTextureEx', function(a1, a2, a3)
+    return ffi.C.LoadRenderTextureEx(a1, a2, a3)
 end)
 
 rawset(raylib, 'IsTextureValid', function(a1)
@@ -6583,9 +6717,7 @@ end)
 
 rawset(raylib, 'GetPixelColor', function(a1, a2)
     local _a1 = _pvoid(a1)
-    local _r = ffi.C.GetPixelColor(_a1, a2)
-    _bvoid(_a1, a1)
-    return _r
+    return ffi.C.GetPixelColor(_a1, a2)
 end)
 
 rawset(raylib, 'SetPixelColor', function(a1, a2, a3)
@@ -6709,6 +6841,12 @@ end)
 rawset(raylib, 'MeasureTextEx', function(a1, a2, a3, a4)
     local _a1 = _sv_Font(a1)
     return ffi.C.MeasureTextEx(_a1, a2, a3, a4)
+end)
+
+rawset(raylib, 'MeasureTextCodepoints', function(a1, a2, a3, a4, a5)
+    local _a1 = _sv_Font(a1)
+    local _a2 = _p_int(a2)
+    return ffi.C.MeasureTextCodepoints(_a1, _a2, a3, a4, a5)
 end)
 
 rawset(raylib, 'GetGlyphIndex', function(a1, a2)
@@ -6850,6 +6988,10 @@ rawset(raylib, 'TextReplace', function(a1, a2, a3)
     return _s
 end)
 
+rawset(raylib, 'TextReplaceAlloc', function(a1, a2, a3)
+    return _cstr(ffi.C.TextReplaceAlloc(a1, a2, a3))
+end)
+
 rawset(raylib, 'TextReplaceBetween', function(a1, a2, a3, a4)
     local _p = ffi.C.TextReplaceBetween(a1, a2, a3, a4)
     if _p == nil or _p == ffi.NULL then return nil end
@@ -6858,12 +7000,20 @@ rawset(raylib, 'TextReplaceBetween', function(a1, a2, a3, a4)
     return _s
 end)
 
+rawset(raylib, 'TextReplaceBetweenAlloc', function(a1, a2, a3, a4)
+    return _cstr(ffi.C.TextReplaceBetweenAlloc(a1, a2, a3, a4))
+end)
+
 rawset(raylib, 'TextInsert', function(a1, a2, a3)
     local _p = ffi.C.TextInsert(a1, a2, a3)
     if _p == nil or _p == ffi.NULL then return nil end
     local _s = ffi.string(_p)
     ffi.C.MemFree(_p)
     return _s
+end)
+
+rawset(raylib, 'TextInsertAlloc', function(a1, a2, a3)
+    return _cstr(ffi.C.TextInsertAlloc(a1, a2, a3))
 end)
 
 rawset(raylib, 'TextJoin', function(a1, a2, a3)
@@ -7145,22 +7295,6 @@ rawset(raylib, 'DrawModelWiresEx', function(a1, a2, a3, a4, a5, a6)
     ffi.C.DrawModelWiresEx(_a1, _a2, _a3, a4, _a5, _a6)
 end)
 
-rawset(raylib, 'DrawModelPoints', function(a1, a2, a3, a4)
-    local _a1 = _sv_Model(a1)
-    local _a2 = _sv_Vector3(a2)
-    local _a4 = _sv_Color(a4)
-    ffi.C.DrawModelPoints(_a1, _a2, a3, _a4)
-end)
-
-rawset(raylib, 'DrawModelPointsEx', function(a1, a2, a3, a4, a5, a6)
-    local _a1 = _sv_Model(a1)
-    local _a2 = _sv_Vector3(a2)
-    local _a3 = _sv_Vector3(a3)
-    local _a5 = _sv_Vector3(a5)
-    local _a6 = _sv_Color(a6)
-    ffi.C.DrawModelPointsEx(_a1, _a2, _a3, a4, _a5, _a6)
-end)
-
 rawset(raylib, 'DrawBoundingBox', function(a1, a2)
     local _a1 = _sv_BoundingBox(a1)
     local _a2 = _sv_Color(a2)
@@ -7344,15 +7478,11 @@ rawset(raylib, 'UpdateModelAnimation', function(a1, a2, a3)
     ffi.C.UpdateModelAnimation(_a1, _a2, a3)
 end)
 
-rawset(raylib, 'UpdateModelAnimationBones', function(a1, a2, a3)
+rawset(raylib, 'UpdateModelAnimationEx', function(a1, a2, a3, a4, a5, a6)
     local _a1 = _sv_Model(a1)
     local _a2 = _sv_ModelAnimation(a2)
-    ffi.C.UpdateModelAnimationBones(_a1, _a2, a3)
-end)
-
-rawset(raylib, 'UnloadModelAnimation', function(a1)
-    local _a1 = _sv_ModelAnimation(a1)
-    ffi.C.UnloadModelAnimation(_a1)
+    local _a4 = _sv_ModelAnimation(a4)
+    ffi.C.UpdateModelAnimationEx(_a1, _a2, a3, _a4, a5, a6)
 end)
 
 rawset(raylib, 'UnloadModelAnimations', function(a1, a2)
