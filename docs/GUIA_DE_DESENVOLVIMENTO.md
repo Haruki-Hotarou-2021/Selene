@@ -1,6 +1,6 @@
 # Desenvolvendo jogos com Selene
 
-Este manual ensina a criar jogos 2D e 3D em Lua usando a Selene. Ele foi organizado para servir tanto como tutorial progressivo quanto como referência de consulta, inspirado na clareza dos manuais do LÖVE e do LÖVR.
+Este manual ensina a criar jogos 2D e 3D em Lua usando a Selene. Ele foi organizado para servir tanto como tutorial progressivo quanto como referência de consulta.
 
 A Selene disponibiliza uma API Lua unificada. Os exemplos usam as funções diretamente, sem importar bibliotecas nativas.
 
