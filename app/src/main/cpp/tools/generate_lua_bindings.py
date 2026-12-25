@@ -8020,6 +8020,18 @@ def main() -> None:
         raylib_source
     )
 
+    # Selene's generated API and runtime are maintained against Raylib 5.6+
+    # (the currently pinned submodule is 6.5-dev). Refuse to generate stale
+    # or incompatible bindings from an older/unknown header set.
+    version_match = re.fullmatch(r"(\\d+)\\.(\\d+)(?:\\.(\\d+))?(?:[-+].*)?", raylib_version)
+    if not version_match:
+        fail(f"Unsupported or unknown Raylib version: {raylib_version}")
+    raylib_version_tuple = tuple(int(part or 0) for part in version_match.groups())
+    if raylib_version_tuple < (5, 6, 0):
+        fail(
+            f"Raylib 5.6 or newer is required; found {raylib_version}."
+        )
+
     print(
         f"Raylib version: {raylib_version}"
     )
