@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,6 +33,22 @@ jobs:
 
       - name: Regenerate and audit Lua bindings
         run: python3 app/src/main/cpp/tools/generate_lua_bindings.py
+
+      # Keep committed bindings in sync with the pinned submodules. The
+      # generated commit skips CI to avoid a push/build loop.
+      - name: Commit regenerated Lua bindings
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip ci]')
+        run: |
+          set -euo pipefail
+          git add app/src/main/cpp/deps/api
+          if git diff --cached --quiet; then
+            echo "Generated bindings are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: regenerate Lua bindings [skip ci]"
+          git push origin HEAD:development
 
       - name: Configure release signing
         env:
