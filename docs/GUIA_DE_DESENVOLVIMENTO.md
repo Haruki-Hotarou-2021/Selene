@@ -69,12 +69,6 @@ Para criar jogos com a Selene, você precisa apenas do runtime e de um editor de
 4. Instale um editor de texto ou editor Lua para escrever os scripts do jogo.
 5. Crie uma pasta para o seu projeto e adicione nela o arquivo `main.lua`.
 
-Não é necessário clonar o projeto da Selene, instalar compiladores, configurar CMake ou compilar bibliotecas. Essas tarefas pertencem ao desenvolvimento do próprio runtime, não à criação de jogos.
-
-### Atualizar a Selene
-
-Quando quiser atualizar o runtime, volte à página de Releases, baixe a versão mais recente para sua plataforma e siga as instruções de instalação incluídas no pacote. Mantenha uma cópia dos arquivos do seu jogo separada da pasta de instalação do runtime.
-
 ## 3. Como um jogo é iniciado
 
 Ao iniciar, o runtime prepara automaticamente o ambiente Lua e a API da Selene. Esse processo:
