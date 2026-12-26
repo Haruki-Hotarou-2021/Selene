@@ -99,11 +99,15 @@ function M.setOrientation(value)
     assert(type(value) == "number" and value == math.floor(value)
         and value >= 0 and value <= 15, "invalid Android orientation: " .. tostring(value))
     ffi.C.SeleneAndroidSetScreenOrientation(value)
+    -- O Launcher usa este hook para manter a orientação isolada por cena.
+    -- O valor é registrado somente depois que a solicitação nativa foi feita.
+    local on_changed = rawget(M, "_onOrientationChanged")
+    if type(on_changed) == "function" then on_changed(value) end
 end
 M.set_orientation = M.setOrientation
 function M.getOrientation() return tonumber(ffi.C.SeleneAndroidGetScreenOrientation()) end
 M.get_orientation = M.getOrientation
-function M.unlockOrientation() ffi.C.SeleneAndroidSetScreenOrientation(M.ORIENTATION_FULL_SENSOR) end
+function M.unlockOrientation() return M.setOrientation(M.ORIENTATION_FULL_SENSOR) end
 M.unlock_orientation = M.unlockOrientation
 function M.portrait() M.setOrientation("portrait") end
 function M.portraitReversed() M.setOrientation("portrait_reversed") end
