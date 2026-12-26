@@ -316,6 +316,9 @@ function guards.InitWindow(w, h, title)
     c.w = call("GetScreenWidth") or w
     c.h = call("GetScreenHeight") or h
     c.title = title
+    -- A primeira chamada também precisa respeitar a orientação indicada
+    -- pelas dimensões. Antes, esse caminho ignorava apply_initwindow_size().
+    if android_runtime then apply_initwindow_size(w, h) end
     return
   end
 
@@ -690,36 +693,15 @@ function launcher.install()
     end
   end
 
-  -- Rastreia a orientação solicitada por cada cena. getOrientation()
-  -- informa a rotação física do display, que não pode ser usada para
-  -- restaurar modos como FULL_SENSOR, USER_PORTRAIT ou LOCKED.
+  -- Cada contexto (main.lua e cada jogo) mantém sua própria orientação.
+  -- O hook fica dentro da API Android, assim também captura aliases como
+  -- portrait(), sensorOrientation(), set_orientation() e unlockOrientation().
   local api = rawget(_G, "selene")
   local android = type(api) == "table" and rawget(api, "android")
-  if type(android) == "table" and type(android.setOrientation) == "function"
-      and not android._selene_launcher_orientation_wrapped then
-    local set_orientation = android.setOrientation
-    local orientation_names = {
-      portrait=0, portrait_reversed=1, reverse_portrait=1, portrait_reverse=1,
-      landscape=2, landscape_reversed=3, reverse_landscape=3, landscape_reverse=3,
-      sensor=4, full_sensor=5, user=6, locked=7, unspecified=8, behind=9,
-      nosensor=10, no_sensor=10, sensor_landscape=11, sensor_portrait=12,
-      user_landscape=13, user_portrait=14, full_user=15,
-    }
-    android.setOrientation = function(value)
-      local numeric = tonumber(value)
-      if numeric == nil and type(value) == "string" then
-        local name = value:gsub("(%l)(%u)", "%1_%2"):lower():gsub("[%s%-]+", "_")
-        name = name:gsub("^screen_orientation_", "")
-        numeric = orientation_names[name]
-      end
-      local result = set_orientation(value)
-      if type(numeric) == "number" and numeric >= 0 and numeric <= 15
-          and numeric == math.floor(numeric) then
-        state.cur.orientation = numeric
-      end
-      return result
+  if type(android) == "table" then
+    android._onOrientationChanged = function(value)
+      state.cur.orientation = value
     end
-    android._selene_launcher_orientation_wrapped = true
   end
 
   -- Integra os carregadores Lua ao Launcher sem exigir require("launcher")
@@ -837,7 +819,7 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
     local android = type(api) == "table" and rawget(api, "android")
     if saved.orientation ~= nil and type(android) == "table"
         and type(android.setOrientation) == "function" then
-      pcall(android.setOrientation, saved.orientation)
+      pcall(android.setOrientation, saved.orientation or 8)
     end
   elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
     pcall(apply_initwindow_size, saved.w, saved.h)
