@@ -461,7 +461,7 @@ local function run_loop(load)
         local core_pump = rawget(_G, "__selene_core_pump")
         if type(core_pump) == "function" then
             local ok, err = pcall(core_pump)
-            if not ok then pcall(print, "[Selene core pump] " .. tostring(err)) end
+            if not ok then error("[Selene core pump] " .. tostring(err), 0) end
         end
         if rl.WindowShouldClose() then break end
 
