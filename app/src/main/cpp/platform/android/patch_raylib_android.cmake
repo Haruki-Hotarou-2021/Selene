@@ -64,9 +64,18 @@ macro(SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE)
 endmacro()
 
 if(RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_SET_WINDOW_SIZE")
+    # Older builds injected framebuffer refreshes directly into Android
+    # APP_CMD_* and EGL context-rebind callbacks. Remove those calls even when
+    # the Raylib source was already patched by an earlier configure/build.
+    string(REPLACE
+        "SeleneRefreshAndroidFramebuffer(0, 0, true);"
+        ""
+        RAYLIB_ANDROID_CONTENT
+        "${RAYLIB_ANDROID_CONTENT}")
+
     SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
     file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
-    message(STATUS "Raylib Android framebuffer, viewport and physical-surface patches already applied")
+    message(STATUS "Raylib Android SetWindowSize patch already applied; legacy parallel resize hooks removed")
     return()
 endif()
 
