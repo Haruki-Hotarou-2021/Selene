@@ -230,9 +230,12 @@ end
 
 local function apply_initwindow_title(title)
   if title == nil then return end
-  -- Não dependa do cache: SetWindowTitle pode ter sido chamado diretamente.
-  call("SetWindowTitle", title)
-  state.cur.title = title
+  local c = state.cur
+  -- Evita chamadas repetidas à API nativa de título, especialmente no Android.
+  if c.title ~= title then
+    call("SetWindowTitle", title)
+    c.title = title
+  end
 end
 
 function guards.InitWindow(w, h, title)
