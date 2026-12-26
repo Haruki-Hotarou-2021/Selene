@@ -985,6 +985,9 @@ function launcher.run(path, opts)
   local ok, err, result
   while true do
     ok, err, result = run_once(path, opts)
+    -- Erros de cenas filhas não são resultados normais de navegação:
+    -- propaga-os até StartSelene(), que abre a tela global de erros.
+    if not ok then error(err or "launcher: erro desconhecido ao executar a cena", 0) end
 
     -- back/home/navigate/X pediram para voltar mais de uma tela:
     -- fecha também a tela que chamou run() e deixa o próximo run() continuar
