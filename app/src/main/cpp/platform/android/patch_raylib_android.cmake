@@ -175,48 +175,11 @@ endif()
 
 string(REPLACE "${OLD_SET_WINDOW_SIZE}" "${NEW_SET_WINDOW_SIZE}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
 
-# Recalculate dimensions after Android reports a configuration/orientation
-# change. This runs on Raylib's event/render thread with its EGL context.
-set(OLD_CONFIG_CHANGED "        case APP_CMD_CONFIG_CHANGED:
-        {
-            //AConfiguration_fromAssetManager(platform.app->config, platform.app->activity->assetManager);
-            //print_cur_config(platform.app);
-
-            // Check screen orientation here!
-        } break;")
-set(NEW_CONFIG_CHANGED "        case APP_CMD_CONFIG_CHANGED:
-        case APP_CMD_WINDOW_RESIZED:
-        case APP_CMD_CONTENT_RECT_CHANGED:
-        {
-            // Follow Android's new surface dimensions after rotation so the
-            // logical screen, render target and viewport all switch orientation.
-            SeleneRefreshAndroidFramebuffer(0, 0, true);
-        } break;")
-
-if(NOT RAYLIB_ANDROID_CONTENT MATCHES "case APP_CMD_CONFIG_CHANGED:")
-    message(FATAL_ERROR "Raylib Android APP_CMD_CONFIG_CHANGED handler not found")
-endif()
-
-
-string(REPLACE "${OLD_CONFIG_CHANGED}" "${NEW_CONFIG_CHANGED}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
-
-# A rotated Activity can destroy and recreate the ANativeWindow surface.
-# Refresh only after the existing EGL context has been rebound.
-set(OLD_CONTEXT_REBIND "                    platform.contextRebindRequired = false;
-                }
-                else")
-set(NEW_CONTEXT_REBIND "                    platform.contextRebindRequired = false;
-
-                    SeleneRefreshAndroidFramebuffer(0, 0, true);
-                }
-                else")
-
-string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_CONTEXT_REBIND}" OLD_CONTEXT_REBIND_INDEX)
-if(OLD_CONTEXT_REBIND_INDEX EQUAL -1)
-    message(FATAL_ERROR "Raylib Android EGL context-rebind block not found")
-endif()
-
-string(REPLACE "${OLD_CONTEXT_REBIND}" "${NEW_CONTEXT_REBIND}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+# Android surface notifications are handled by Selene's lifecycle queue.
+# SeleneLifeResize() calls the public SetWindowSize() on the runtime thread,
+# after the Activity reports its new layout. Keeping framebuffer updates out
+# of APP_CMD_CONFIG_CHANGED / APP_CMD_WINDOW_RESIZED / context-rebind avoids
+# a second, competing resize path inside Raylib.
 
 # Raylib initially constrains Android's native buffer geometry to its logical
 # render size. After rotation that makes ANativeWindow_getWidth/Height report
