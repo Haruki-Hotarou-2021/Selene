@@ -122,13 +122,16 @@ function M.setDefaultOrientation(value)
             numeric = orientations[name]
         end
     end
-    M._defaultOrientation = numeric
+    local on_default_changed = rawget(M, "_onDefaultOrientationChanged")
+    if type(on_default_changed) == "function" then on_default_changed(numeric) end
     return numeric
 end
 M.set_default_orientation = M.setDefaultOrientation
 
 function M.getDefaultOrientation()
-    return M._defaultOrientation
+    local on_default_get = rawget(M, "_onGetDefaultOrientation")
+    if type(on_default_get) == "function" then return on_default_get() end
+    return nil
 end
 M.get_default_orientation = M.getDefaultOrientation
 
