@@ -504,9 +504,11 @@ package.loaded["rl"] = rl
 -- o bootstrap e não no meio do primeiro frame.
 local internal_ui = require("selene.ui")
 local no_game = require("selene.no_game")
+local error_screen = require("selene.error_screen")
 
-if type(internal_ui) ~= "table" or type(no_game) ~= "table"
-    or type(no_game.show) ~= "function" then
+if type(internal_ui) ~= "table"
+    or type(no_game) ~= "table" or type(no_game.show) ~= "function"
+    or type(error_screen) ~= "table" or type(error_screen.show) ~= "function" then
     error("Selene API: falha ao inicializar os módulos internos de interface.", 0)
 end
 
