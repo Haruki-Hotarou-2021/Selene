@@ -690,6 +690,38 @@ function launcher.install()
     end
   end
 
+  -- Rastreia a orientação solicitada por cada cena. getOrientation()
+  -- informa a rotação física do display, que não pode ser usada para
+  -- restaurar modos como FULL_SENSOR, USER_PORTRAIT ou LOCKED.
+  local api = rawget(_G, "selene")
+  local android = type(api) == "table" and rawget(api, "android")
+  if type(android) == "table" and type(android.setOrientation) == "function"
+      and not android._selene_launcher_orientation_wrapped then
+    local set_orientation = android.setOrientation
+    local orientation_names = {
+      portrait=0, portrait_reversed=1, reverse_portrait=1, portrait_reverse=1,
+      landscape=2, landscape_reversed=3, reverse_landscape=3, landscape_reverse=3,
+      sensor=4, full_sensor=5, user=6, locked=7, unspecified=8, behind=9,
+      nosensor=10, no_sensor=10, sensor_landscape=11, sensor_portrait=12,
+      user_landscape=13, user_portrait=14, full_user=15,
+    }
+    android.setOrientation = function(value)
+      local numeric = tonumber(value)
+      if numeric == nil and type(value) == "string" then
+        local name = value:gsub("(%l)(%u)", "%1_%2"):lower():gsub("[%s%-]+", "_")
+        name = name:gsub("^screen_orientation_", "")
+        numeric = orientation_names[name]
+      end
+      local result = set_orientation(value)
+      if type(numeric) == "number" and numeric >= 0 and numeric <= 15
+          and numeric == math.floor(numeric) then
+        state.cur.orientation = numeric
+      end
+      return result
+    end
+    android._selene_launcher_orientation_wrapped = true
+  end
+
   -- Integra os carregadores Lua ao Launcher sem exigir require("launcher")
   -- nos projetos. O main.lua raiz é o único dofile executado diretamente
   -- pelo bootstrap; os demais scripts entram no histórico automaticamente.
@@ -870,15 +902,11 @@ local function run_once(path, opts)
   local open0 = shallow_copy(state.open)
   local snap = { flags = snapshot_flags() }
 
-  -- A orientação é estado da Activity, não do framebuffer Raylib. Capture
-  -- antes de executar o filho, inclusive quando o pai a definiu diretamente
-  -- por selene.android.setOrientation()/portrait()/landscape().
-  if android and type(android.getOrientation) == "function" then
-    local orientation_ok, orientation = pcall(android.getOrientation)
-    if orientation_ok and type(orientation) == "number" then
-      saved.orientation = orientation
-    end
-  end
+  -- A orientação solicitada pertence à Activity. O getter público atual
+  -- retorna a rotação física do display (0..3), não o SCREEN_ORIENTATION
+  -- solicitado; por isso o Launcher mantém o valor exato interceptando
+  -- setOrientation() e salva o contexto pai aqui.
+  saved.orientation = saved.orientation
 
   if call("IsAudioDeviceReady") then snap.volume = call("GetMasterVolume") end
 
