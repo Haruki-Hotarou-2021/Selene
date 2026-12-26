@@ -241,6 +241,7 @@ local function emit_event(name, ...)
             called = called + 1
             local ok, err = pcall(e.callback, ...)
             if not ok then
+                polling_events = false
                 error("[Selene event:" .. name .. "] " .. tostring(err), 0)
             end
         end
@@ -265,7 +266,10 @@ local function poll_events()
     local core_pump = rawget(_G, "__selene_core_pump")
     if type(core_pump) == "function" then
         local ok, err = pcall(core_pump)
-        if not ok then error("[Selene core pump] " .. tostring(err), 0) end
+        if not ok then
+            polling_events = false
+            error("[Selene core pump] " .. tostring(err), 0)
+        end
     end
 
     -- Android lifecycle and resize state comes from the queued native bridge.
@@ -284,7 +288,10 @@ local function poll_events()
         local callback = rawget(_G, "resize")
         if type(callback) == "function" then
             local ok, err = pcall(callback, w, h)
-            if not ok then error("[Selene resize] " .. tostring(err), 0) end
+            if not ok then
+                polling_events = false
+                error("[Selene resize] " .. tostring(err), 0)
+            end
         end
         emit_event("resize", w, h)
         local o = w >= h and "landscape" or "portrait"
@@ -297,7 +304,10 @@ local function poll_events()
             local callback = rawget(_G, "focus")
             if type(callback) == "function" then
                 local ok, err = pcall(callback, focused)
-                if not ok then error("[Selene focus] " .. tostring(err), 0) end
+                if not ok then
+                    polling_events = false
+                    error("[Selene focus] " .. tostring(err), 0)
+                end
             end
             emit_event("focus", focused)
             if not focused then emit_event("blur") end
