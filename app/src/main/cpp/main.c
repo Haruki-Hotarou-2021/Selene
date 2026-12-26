@@ -5005,7 +5005,9 @@ static int SeleneErrorComesFromApi(const char *message)
            strstr(message, "box2d.lua") != NULL ||
            strstr(message, "@box3d") != NULL ||
            strstr(message, "box3d.lua") != NULL ||
-           strstr(message, "ffi_types.lua") != NULL;
+           strstr(message, "ffi_types.lua") != NULL ||
+           strstr(message, "Selene API") != NULL ||
+           strstr(message, "Selene VFS") != NULL;
 }
 
 static const char *SeleneClassifyLuaErrorPhase(const char *message)
