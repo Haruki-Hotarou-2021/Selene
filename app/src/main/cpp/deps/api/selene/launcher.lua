@@ -243,12 +243,16 @@ local function apply_initwindow_size(w, h)
     w, h = mw, mh
   end
 
-  if c.w ~= w or c.h ~= h then
+  -- Compare com as dimensões efetivas da Raylib, não apenas com o cache:
+  -- o jogo pode ter chamado SetWindowSize diretamente desde o último InitWindow.
+  local current_w = call("GetScreenWidth")
+  local current_h = call("GetScreenHeight")
+  if current_w ~= w or current_h ~= h then
     -- Implementa o efeito de InitWindow sobre a janela existente sem
     -- destruir/recriar o contexto nativo nem inicializar Raylib novamente.
     call("SetWindowSize", w, h)
-    c.w, c.h = w, h
   end
+  c.w, c.h = w, h
 end
 
 local function apply_initwindow_title(title)
