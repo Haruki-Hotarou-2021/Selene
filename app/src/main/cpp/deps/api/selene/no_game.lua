@@ -108,16 +108,6 @@ local function is_missing_main(err)
     return name == "main.lua"
 end
 
-local function describe_failure(alias, err)
-    if is_missing_main(err) then
-        state.status = "main.lua não encontrado em \"" .. tostring(alias) .. "\"."
-    else
-        state.status = "Erro ao carregar main.lua em \"" .. tostring(alias) .. "\"."
-    end
-
-    state.detail = tostring(err or "")
-end
-
 -----------------------------------------------------------------------
 -- Ações
 -----------------------------------------------------------------------
@@ -132,22 +122,13 @@ local function pick_folder(_load)
     if vfs == nil or type(vfs.OpenFolder) ~= "function"
         or type(vfs.PollOpenFolder) ~= "function"
         or type(vfs.IsOpenFolderPending) ~= "function" then
-        state.status = "Seletor de pastas indisponível neste dispositivo."
-        state.detail = "O módulo Selene VFS não disponibilizou a API assíncrona do seletor."
-        return false
+        error("Selene API VFS: o seletor de pastas não disponibilizou OpenFolder/PollOpenFolder.", 0)
     end
 
     local ok, opened = pcall(vfs.OpenFolder)
     if not ok or not opened then
-        state.status = "Não foi possível abrir o seletor de pastas."
-        if rawget(_G, "__selene_platform") == "linux" then
-            state.detail = ok
-                and "Instale Zenity, KDialog, YAD, Qarma ou Python 3 com Tkinter."
-                or tostring(opened)
-        else
-            state.detail = tostring(opened or "A plataforma recusou a solicitação.")
-        end
-        return false
+        error("Selene VFS: não foi possível abrir o seletor de pastas: "
+            .. tostring(opened or "a plataforma recusou a solicitação."), 0)
     end
 
     state.busy = true
