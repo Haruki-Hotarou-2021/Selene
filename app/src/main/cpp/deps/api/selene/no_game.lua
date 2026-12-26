@@ -175,16 +175,27 @@ local function process_picker(load)
     end
 
     local pending_ok, pending = pcall(vfs.IsOpenFolderPending)
-    if pending_ok and not pending then
-        local cancelled_ok, cancelled = pcall(vfs.WasOpenFolderCancelled)
+    if not pending_ok then
         state.busy = false
         state.picker_pending = false
-        if cancelled_ok and cancelled then
+        error("Selene API VFS: falha em IsOpenFolderPending: " .. tostring(pending), 0)
+    end
+    if not pending then
+        if type(vfs.WasOpenFolderCancelled) ~= "function" then
+            error("Selene API VFS: WasOpenFolderCancelled indisponível.", 0)
+        end
+        local cancelled_ok, cancelled = pcall(vfs.WasOpenFolderCancelled)
+        if not cancelled_ok then
+            error("Selene API VFS: falha em WasOpenFolderCancelled: " .. tostring(cancelled), 0)
+        end
+        state.busy = false
+        state.picker_pending = false
+        if cancelled then
             state.status = "Seleção cancelada."
-            state.detail = "Toque em \"Selecionar pasta do jogo\" para tentar novamente."
+            state.detail = nil
         else
             state.status = "Nenhuma pasta selecionada."
-            state.detail = "O seletor foi encerrado sem retornar uma pasta."
+            state.detail = nil
         end
     end
     return false
@@ -199,12 +210,6 @@ local function retry(load)
     if loaded then
         state.started = true
         return true
-    end
-
-    if is_missing_main(err) then
-        state.status = "main.lua não foi encontrado."
-    else
-        state.status = "Erro ao carregar main.lua."
     end
 
     if is_missing_main(err) then
