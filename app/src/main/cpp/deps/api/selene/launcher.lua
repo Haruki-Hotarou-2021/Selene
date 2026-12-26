@@ -817,8 +817,9 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
     -- full_sensor etc.). Inferir apenas pela proporção perde essas opções.
     local api = rawget(_G, "selene")
     local android = type(api) == "table" and rawget(api, "android")
-    if saved.orientation ~= nil and type(android) == "table"
-        and type(android.setOrientation) == "function" then
+    if type(android) == "table" and type(android.setOrientation) == "function" then
+      -- nil significa que o contexto pai não definiu orientação própria:
+      -- restaura UNSPECIFIED (padrão do Android), nunca herda a do jogo filho.
       pcall(android.setOrientation, saved.orientation or 8)
     end
   elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
