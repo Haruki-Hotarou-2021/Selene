@@ -226,203 +226,91 @@ local function monitor_size()
   if mw and mh and mw > 0 and mh > 0 then return mw, mh end
 end
 
-local function center_window(w, h)
-  pcall(function()
-    local mw, mh = monitor_size()
-    if mw then
-      call("SetWindowPosition", math.floor((mw - w) / 2), math.floor((mh - h) / 2))
-    end
-  end)
-end
-
--- InitWindow(0, 0) = tamanho do monitor, como na Raylib
-local function apply_size(w, h)
+local function apply_initwindow_size(w, h)
   local c = state.cur
-  local cfg = top_cfg() or launcher.config
   local auto = type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0
+
   if auto then
+    -- No Android, 0x0 significa usar a superfície nativa atual.
+    local platform = rawget(_G, "__selene_platform")
+    if platform == "android" or is_mobile_runtime() then
+      return
+    end
     local mw, mh = monitor_size()
-    if not mw then return end
+    if not mw then
+      error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 3)
+    end
     w, h = mw, mh
   end
-  -- TEMPORÁRIO: o Launcher não cria nem compõe uma janela virtual.
-  -- O tamanho solicitado é encaminhado diretamente à Raylib em todas
-  -- as plataformas, inclusive Android.
-  -- Lógica virtual original preservada:
-  --[[
-  local virtual = virtual_enabled(cfg)
-  if not virtual then call("SetWindowSize", w, h) end
-  c.w, c.h = w, h
-  if auto or not virtual then c.vw, c.vh = nil, nil else c.vw, c.vh = w, h end
-  ]]
-  call("SetWindowSize", w, h)
-  c.w, c.h = w, h
-  c.vw, c.vh = nil, nil
-  if cfg.center then center_window(w, h) end
-end
 
-local function apply_flags(flags)
-  flags = flags or 0
-  for _, b in ipairs(RUNTIME_FLAGS) do
-    if band(flags, b) ~= 0 and not call("IsWindowState", b) then
-      pcall(call, "SetWindowState", b)
-    end
+  if c.w ~= w or c.h ~= h then
+    -- Implementa o efeito de InitWindow sobre a janela existente sem
+    -- destruir/recriar o contexto nativo nem inicializar Raylib novamente.
+    call("SetWindowSize", w, h)
+    c.w, c.h = w, h
   end
 end
 
-local function snapshot_flags()
-  local m = 0
-  for _, b in ipairs(RUNTIME_FLAGS) do
-    if call("IsWindowState", b) then m = bor(m, b) end
-  end
-  return m
-end
-
-local function restore_flags(saved)
-  for _, b in ipairs(RUNTIME_FLAGS) do
-    local was = band(saved, b) ~= 0
-    local now = call("IsWindowState", b) and true or false
-    if was and not now then
-      pcall(call, "SetWindowState", b)
-    elseif now and not was then
-      pcall(call, "ClearWindowState", b)
-    end
-  end
-end
-
--- ESC fica 0 na Raylib real enquanto há filho (o launcher trata a saída)
-local function apply_exit_key()
-  local cfg = top_cfg()
-  if cfg and cfg.escape then
-    call("SetExitKey", KEY_NULL)
-  else
-    call("SetExitKey", state.cur.exit_key)
-  end
-end
-
-function guards.InitWindow(w, h, title)
+local function apply_initwindow_title(title)
+  if title == nil then return end
   local c = state.cur
-  if depth() == 0 then -- o bootstrap possui a janela nativa; main.lua usa a API Raylib normalmente
-    if state.window or call("IsWindowReady") then
-      -- InitWindow no main.lua não cria uma segunda janela. Ele atualiza a
-      -- configuração lógica da janela já criada pelo bootstrap, respeitando
-      -- SetWindowSize no desktop e a resolução virtual no Android.
-      state.window, c.window = true, true
-      c.want_close = false
-
-      if type(w) == "number" and type(h) == "number" and
-          w > 0 and h > 0 and (c.w ~= w or c.h ~= h) then
-        apply_size(w, h)
-      else
-        c.w = c.w or call("GetScreenWidth")
-        c.h = c.h or call("GetScreenHeight")
-      end
-
-      if title and c.title ~= title then
-        call("SetWindowTitle", title)
-        c.title = title
-      end
-      return
-    else
-      -- Android controla a dimensão da superfície pela ANativeWindow.
-      -- Não consulte GetMonitorWidth/Height nem converta 0x0: o backend
-      -- Android da Raylib usa a superfície nativa e não possui monitor desktop.
-      local platform = rawget(_G, "__selene_platform")
-      local android_runtime = platform == "android" or is_mobile_runtime()
-
-      if not android_runtime and
-         (type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0) then
-        local mw, mh = monitor_size()
-        if mw and mh then
-          w, h = mw, mh
-        else
-          error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 2)
-        end
-      end
-      call("InitWindow", w, h, title)
-      state.window, c.window = true, true
-      c.w = call("GetScreenWidth") or w
-      c.h = call("GetScreenHeight") or h
-      c.title = title
-    end
-    return
-  end
-  -- jogo filho: a janela já existe; só aplica tamanho, título e flags
-  if not c.window then
-    c.window = true
-    c.want_close = false -- reabriu depois de um CloseWindow
-  end
-  apply_flags(c.pending_flags)
-  c.pending_flags = 0
-  apply_size(w, h)
-  if title then
+  if c.title ~= title then
     call("SetWindowTitle", title)
     c.title = title
   end
 end
 
+function guards.InitWindow(w, h, title)
+  local c = state.cur
+
+  if depth() == 0 and not (state.window or call("IsWindowReady")) then
+    -- Primeira e única criação da janela nativa do processo.
+    local platform = rawget(_G, "__selene_platform")
+    local android_runtime = platform == "android" or is_mobile_runtime()
+    if not android_runtime and
+       (type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0) then
+      local mw, mh = monitor_size()
+      if not mw then
+        error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 2)
+      end
+      w, h = mw, mh
+    end
+
+    call("InitWindow", w, h, title)
+    state.window, c.window = true, true
+    c.w = call("GetScreenWidth") or w
+    c.h = call("GetScreenHeight") or h
+    c.title = title
+    return
+  end
+
+  -- A janela já existe. Reproduz os efeitos públicos de InitWindow,
+  -- mas preserva a janela/contexto e os dispositivos globais do processo.
+  if not c.window then
+    c.window = true
+    c.want_close = false
+  end
+
+  apply_flags(c.pending_flags)
+  c.pending_flags = 0
+  apply_initwindow_size(w, h)
+  apply_initwindow_title(title)
+end
+
 function guards.CloseWindow()
   local c = state.cur
   if depth() == 0 then
-    -- CloseWindow também só pode encerrar uma janela real existente.
     if state.window or call("IsWindowReady") then call("CloseWindow") end
     state.window, c.window = false, false
   else
     c.window = false
-    c.want_close = true -- o filho só "fecha" o próprio jogo
+    c.want_close = true
   end
 end
 
 function guards.IsWindowReady()
   if depth() == 0 then return call("IsWindowReady") end
   return state.cur.window and true or false
-end
-
--- Frameworks costumam chamar SetWindowSize/SetWindowTitle/SetTargetFPS todo
--- frame. Se nada mudou, a chamada é ignorada (no Android cada uma vira um
--- aviso no logcat e uma ida à Raylib à toa).
-function guards.SetWindowSize(w, h)
-  local c = state.cur
-  assert(type(w) == "number" and type(h) == "number" and
-    w > 0 and h > 0 and w == math.floor(w) and h == math.floor(h),
-    "SetWindowSize: dimensões devem ser inteiros positivos")
-
-  -- TEMPORÁRIO: interceptação virtual desabilitada para testar a implementação
-  -- nativa de SetWindowSize() no backend Android.
-  --
-  -- Código original preservado para restauração após os testes:
-  --[[
-  local same = c.w == w and c.h == h
-  local cfg = top_cfg() or launcher.config
-  local virtual = virtual_enabled(cfg)
-  if same and ((virtual and c.vw == w and c.vh == h) or
-      (not virtual and c.vw == nil and c.vh == nil)) then
-    return
-  end
-  c.w, c.h = w, h
-  if virtual then
-    c.vw, c.vh = w, h
-    state.vfail = false
-  else
-    c.vw, c.vh = nil, nil
-    state.vfail = false
-    drop_rt()
-    return call("SetWindowSize", w, h)
-  end
-  ]]
-
-  c.w, c.h = w, h
-  c.vw, c.vh = nil, nil
-  state.vfail = false
-  drop_rt()
-  return call("SetWindowSize", w, h)
-end
-
-function guards.SetWindowTitle(title)
-  local c = state.cur
-  if c.title == title then return end
-  c.title = title
-  return call("SetWindowTitle", title)
 end
 
 -- tecla de saída pressionada neste frame? (marca a tecla como "consumida")
