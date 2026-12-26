@@ -112,6 +112,21 @@ static int s_last_lifecycle_orientation = -1;
 
 static void SeleneLifeResize(int width, int height)
 {
+    if (width <= 0 || height <= 0) return;
+
+    /*
+     * A single resize path is shared with desktop:
+     * - Android has already received its new native surface from the OS.
+     * - SetWindowSize synchronizes Raylib's logical framebuffer, render
+     *   target, projection and viewport against that surface.
+     * - Only after the graphics state is coherent do we notify Lua.
+     *
+     * Do not refresh the framebuffer from Android APP_CMD_* callbacks:
+     * those callbacks are independent of this lifecycle notification and
+     * can race with the EGL surface/context transition.
+     */
+    if (IsWindowReady()) SetWindowSize(width, height);
+
     if (!s_lifecycle_L) return;
 
     lua_getglobal(s_lifecycle_L, "resize");
