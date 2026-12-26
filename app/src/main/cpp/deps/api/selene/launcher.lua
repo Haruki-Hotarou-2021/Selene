@@ -86,6 +86,7 @@ local function new_ctx()
     want_close = false, uses_wsc = false,
     pending_flags = 0,
     cursor_hidden = false, cursor_disabled = false, mouse_cursor = 0,
+    orientation = nil,
   }
 end
 
@@ -797,7 +798,16 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
   -- 4. Restaura o estado visual pertencente à cena anterior. InitWindow
   -- do filho pode ter alterado dimensões/orientação e título.
   restore_flags(snap.flags)
-  if saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+  if android_runtime() then
+    -- Restaura exatamente o modo Android anterior (portrait, sensor,
+    -- full_sensor etc.). Inferir apenas pela proporção perde essas opções.
+    local api = rawget(_G, "selene")
+    local android = type(api) == "table" and rawget(api, "android")
+    if saved.orientation ~= nil and type(android) == "table"
+        and type(android.setOrientation) == "function" then
+      pcall(android.setOrientation, saved.orientation)
+    end
+  elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
     pcall(apply_initwindow_size, saved.w, saved.h)
   end
   if saved.title ~= nil then pcall(apply_initwindow_title, saved.title) end
@@ -859,6 +869,16 @@ local function run_once(path, opts)
   local mark = #state.res
   local open0 = shallow_copy(state.open)
   local snap = { flags = snapshot_flags() }
+
+  -- A orientação é estado da Activity, não do framebuffer Raylib. Capture
+  -- antes de executar o filho, inclusive quando o pai a definiu diretamente
+  -- por selene.android.setOrientation()/portrait()/landscape().
+  if android and type(android.getOrientation) == "function" then
+    local orientation_ok, orientation = pcall(android.getOrientation)
+    if orientation_ok and type(orientation) == "number" then
+      saved.orientation = orientation
+    end
+  end
 
   if call("IsAudioDeviceReady") then snap.volume = call("GetMasterVolume") end
 
