@@ -105,6 +105,33 @@ function M.setOrientation(value)
     if type(on_changed) == "function" then on_changed(value) end
 end
 M.set_orientation = M.setOrientation
+
+-- Define a orientação padrão do contexto atual (main.lua ou jogo).
+-- Diferente de getOrientation(), este valor representa o modo solicitado
+-- à Activity, não a rotação física atual do dispositivo.
+function M.setDefaultOrientation(value)
+    M.setOrientation(value)
+    local numeric = value
+    if type(numeric) == "string" then
+        local parsed = tonumber(numeric)
+        if parsed ~= nil then
+            numeric = parsed
+        else
+            local name = numeric:gsub("(%l)(%u)", "%1_%2"):lower():gsub("[%s%-]+", "_")
+            name = name:gsub("^screen_orientation_", "")
+            numeric = orientations[name]
+        end
+    end
+    M._defaultOrientation = numeric
+    return numeric
+end
+M.set_default_orientation = M.setDefaultOrientation
+
+function M.getDefaultOrientation()
+    return M._defaultOrientation
+end
+M.get_default_orientation = M.getDefaultOrientation
+
 function M.getOrientation() return tonumber(ffi.C.SeleneAndroidGetScreenOrientation()) end
 M.get_orientation = M.getOrientation
 function M.unlockOrientation() return M.setOrientation(M.ORIENTATION_FULL_SENSOR) end
