@@ -434,7 +434,7 @@ end
 -- Desenho e blocos Begin*/End*
 ---------------------------------------------------------------------
 -- Medidor de frame lento: se um frame passa de config.profile_ms, imprime
--- quanto tempo foi gasto em cada fase (lógica, desenho, escala, EndDrawing)
+-- quanto tempo foi gasto em cada fase (lógica, desenho e EndDrawing)
 -- e o uso de memória Lua. Mostra se o travamento vem do jogo, da GPU/swap
 -- ou do coletor de lixo. Desligue com launcher.config.profile = false.
 local function profile_frame(t1, t2)
@@ -464,14 +464,14 @@ end
 local function end_frame()
   local prof = launcher.config.profile
   local t1, t2
-  if prof then t1 = now() end
-  if prof then t2 = now() end
   -- O EndDrawing espera o fim do frame (SetTargetFPS): o tempo ocioso dele é
   -- o melhor momento para um pedacinho do coletor de lixo (config.gc_step).
   local gc = launcher.config.gc_step
   if gc then collectgarbage("step", gc) end
+  if prof then t1 = now() end
   state.drawing = false
   call("EndDrawing")
+  if prof then t2 = now() end
   state.consumed = nil -- novo poll de eventos: a tecla consumida já passou
   state.frame = state.frame + 1
   if prof then profile_frame(t1, t2) end
