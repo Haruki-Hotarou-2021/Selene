@@ -4990,10 +4990,22 @@ static int SeleneErrorComesFromApi(const char *message)
     if (message == NULL) return 0;
 
     return strstr(message, "selene/") != NULL ||
-           strstr(message, "selene\\\\") != NULL ||
+           strstr(message, "selene\\") != NULL ||
            strstr(message, "deps/api/") != NULL ||
-           strstr(message, "selene.error_screen") != NULL ||
-           strstr(message, "selene.launcher") != NULL;
+           strstr(message, "selene.") != NULL ||
+           strstr(message, "@raylib") != NULL ||
+           strstr(message, "raylib.lua") != NULL ||
+           strstr(message, "@raymath") != NULL ||
+           strstr(message, "raymath.lua") != NULL ||
+           strstr(message, "@rlgl") != NULL ||
+           strstr(message, "rlgl.lua") != NULL ||
+           strstr(message, "@rcamera") != NULL ||
+           strstr(message, "rcamera.lua") != NULL ||
+           strstr(message, "@box2d") != NULL ||
+           strstr(message, "box2d.lua") != NULL ||
+           strstr(message, "@box3d") != NULL ||
+           strstr(message, "box3d.lua") != NULL ||
+           strstr(message, "ffi_types.lua") != NULL;
 }
 
 static const char *SeleneClassifyLuaErrorPhase(const char *message)
