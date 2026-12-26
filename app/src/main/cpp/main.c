@@ -4985,6 +4985,24 @@ static int StartSelene(lua_State *L)
  * embedded module and calls its show(phase, message) entry point.
  * ============================================================ */
 
+static int SeleneErrorComesFromApi(const char *message)
+{
+    if (message == NULL) return 0;
+
+    return strstr(message, "selene/") != NULL ||
+           strstr(message, "selene\\\\") != NULL ||
+           strstr(message, "deps/api/") != NULL ||
+           strstr(message, "selene.error_screen") != NULL ||
+           strstr(message, "selene.launcher") != NULL;
+}
+
+static const char *SeleneClassifyLuaErrorPhase(const char *message)
+{
+    return SeleneErrorComesFromApi(message)
+        ? "Erro na API Selene"
+        : "Erro no jogo";
+}
+
 static int SeleneShowLuaErrorScreen(
     lua_State *L,
     const char *phase,
@@ -5223,7 +5241,11 @@ int main(int argc, char *argv[])
                 snprintf(error_buffer, sizeof(error_buffer), "Selene application failed without a Lua error object.");
             }
 
-            SeleneShowLuaErrorScreen(L, "Erro no jogo", error_buffer);
+            SeleneShowLuaErrorScreen(
+                L,
+                SeleneClassifyLuaErrorPhase(error_buffer),
+                error_buffer
+            );
             failed = 1;
         }
 
