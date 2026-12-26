@@ -171,8 +171,12 @@ local function finish_picked_folder(load, alias)
 
     state.busy = false
     state.picker_pending = false
-    describe_failure(alias, err)
-    return false
+    if is_missing_main(err) then
+        state.status = "main.lua não encontrado em \"" .. tostring(alias) .. "\"."
+        state.detail = nil
+        return false
+    end
+    error(err, 0)
 end
 
 local function process_picker(load)
@@ -182,9 +186,7 @@ local function process_picker(load)
     if not ok then
         state.busy = false
         state.picker_pending = false
-        state.status = "Erro ao consultar o seletor de pastas."
-        state.detail = tostring(alias)
-        return false
+        error("Selene API VFS: falha em PollOpenFolder: " .. tostring(alias), 0)
     end
 
     if type(alias) == "string" and alias ~= "" then
@@ -224,9 +226,13 @@ local function retry(load)
         state.status = "Erro ao carregar main.lua."
     end
 
-    state.detail = tostring(err or "")
+    if is_missing_main(err) then
+        state.status = "main.lua não foi encontrado."
+        state.detail = nil
+        return false
+    end
 
-    return false
+    error(err, 0)
 end
 
 -----------------------------------------------------------------------
@@ -386,117 +392,6 @@ local function draw_header(w, header)
     end
 end
 
-local function draw_status(w, h, layout)
-    local L = layout.L
-    local s = L.s
-
-    local x = L.pad
-    local y = layout.header.bottom + math.floor(16 * s)
-    local width = w - L.pad * 2
-    local height = layout.top - layout.gap - y
-
-    -- Never let the status card collide with the buttons.  On very
-    -- short screens the card is simply omitted.
-    if height < math.floor(48 * s) then
-        return
-    end
-
-    local max_height = math.floor(220 * s)
-
-    if height > max_height then
-        height = max_height
-    end
-
-    local rec = { x = x, y = y, width = width, height = height }
-
-    ui.panel(rec, {
-        fill = C.panel,
-        line = C.panel_line,
-        radius = 0.08,
-        thickness = L.border,
-    })
-
-    -- Accent bar
-    rl.DrawRectangle(
-        math.floor(x + 1),
-        math.floor(y + 10 * s),
-        math.max(2, math.floor(4 * s)),
-        math.max(8, math.floor(height - 20 * s)),
-        state.busy and C.warn or C.accent
-    )
-
-    local padding = math.floor(18 * s)
-    local text_x = x + padding
-    local text_y = y + padding
-    local text_w = width - padding * 2 - math.floor(8 * s)
-    local bottom = y + height - padding
-
-    -- Status dot
-    local pulse = 0
-
-    if state.busy then
-        pulse = 0.5 + 0.5 * math.sin(ui.now() * 4.0)
-    end
-
-    ui.dot(
-        text_x + math.floor(5 * s),
-        text_y + math.floor(L.text * 0.55),
-        math.max(3, math.floor(5 * s)),
-        state.busy and C.warn or (state.status ~= nil and C.accent or C.muted),
-        pulse
-    )
-
-    local content_x = text_x + math.floor(16 * s)
-    local content_w = text_w - math.floor(16 * s)
-
-    if state.status == nil then
-        ui.text("Pronto para carregar um jogo.", content_x, text_y,
-            L.text, C.muted, false)
-        return
-    end
-
-    local status_lines, status_height = ui.wrap(
-        state.status, content_w, L.text, math.floor(4 * s)
-    )
-
-    local cursor_y = text_y
-
-    for i = 1, #status_lines do
-        local line = status_lines[i]
-        ui.text(line.text, content_x, cursor_y, L.text, C.warn, false)
-        cursor_y = cursor_y + line.height
-    end
-
-    if state.detail ~= nil and state.detail ~= "" and cursor_y < bottom then
-        cursor_y = cursor_y + math.floor(6 * s)
-
-        local detail_lines, detail_height = ui.wrap(
-            state.detail, content_w, L.small, math.floor(3 * s)
-        )
-
-        local available = bottom - cursor_y
-        local used = 0
-        local drawn = 0
-
-        for i = 1, #detail_lines do
-            local line = detail_lines[i]
-
-            if used + line.height > available then
-                break
-            end
-
-            ui.text(line.text, content_x, cursor_y, L.small, C.error, false)
-            cursor_y = cursor_y + line.height
-            used = used + line.height
-            drawn = drawn + 1
-        end
-
-        if drawn < #detail_lines then
-            ui.text("...", content_x, cursor_y, L.small, C.muted, false)
-        end
-    end
-end
-
 local function draw_buttons(layout)
     local mx, my = state.hover_x, state.hover_y
     local L = layout.L
@@ -607,7 +502,6 @@ local function run_loop(load)
         rl.BeginDrawing()
         ui.background(w, h)
         draw_header(w, layout.header)
-        draw_status(w, h, layout)
         draw_buttons(layout)
         rl.EndDrawing()
     end
