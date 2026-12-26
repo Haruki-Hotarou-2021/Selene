@@ -9,21 +9,10 @@
 --   launcher.run("games/pong/main.lua")    -- bloqueia até o jogo terminar
 --   CloseWindow()
 --
--- Como o jogo filho enxerga a Raylib:
---   Cada função "perigosa" é VIRTUALIZADA: faz o que faria num programa
---   independente, só que sobre a janela que já existe.
---     InitWindow(w,h,t)  -> SetWindowSize + SetWindowTitle (+ centraliza).
---                           Onde a janela não redimensiona (Android), o jogo
---                           desenha em w x h e o launcher escala para a tela;
---                           GetScreenWidth/Height e mouse/toque seguem w x h.
---     CloseWindow()      -> encerra só o jogo filho
---     IsWindowReady()    -> reflete o InitWindow/CloseWindow do filho
---     InitAudioDevice()  -> liga o áudio se preciso / CloseAudioDevice() silencia
---     IsAudioDeviceReady -> reflete o Init/Close do filho
---     SetConfigFlags(f)  -> guarda e aplica no InitWindow as flags mutáveis
---     SetExitKey(k)      -> tecla de saída do filho (0 = desativa o ESC)
---     SetTargetFPS, SetWindowSize, SetWindowTitle, cursor -> restaurados ao sair
---
+-- O Launcher protege operações globais/únicas e o ciclo de vida das cenas.
+-- InitWindow repetido reutiliza a janela nativa, atualizando dimensões e título.
+-- Os jogos filhos compartilham a janela e o contexto gráfico do processo.
+
 -- Navegação (histórico de telas):
 --   ESC / botão Voltar          -> volta para a tela anterior
 --   launcher.back()             -> o mesmo que ESC (para botões na UI)
@@ -62,14 +51,9 @@ launcher.config = {
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
   isolate         = true, -- restaura _G e package.loaded depois de cada jogo
   chdir           = true, -- muda o diretório de trabalho para a pasta do jogo
-  center          = true, -- recentraliza a janela quando o filho chama InitWindow
   track_resources = true, -- descarrega texturas, sons etc. que o filho esquecer
-  --[[
-  virtual         = true, -- TEMPORARIAMENTE DESATIVADO: resolução virtual.
-                          -- Mantido comentado para restauração após os testes.
-  ]]
   raw_frame       = false, -- DIAGNÓSTICO: BeginDrawing/EndDrawing vão direto para a Raylib
-                           -- (sem medidor, sem ESC por EndDrawing, sem resolução virtual)
+                           -- (sem medidor e sem ESC por EndDrawing)
   profile         = false, -- medidor de frames: true = avisa quando um frame passa de profile_ms,
                            -- "verbose" = também imprime um resumo por segundo (fps, pior frame)
   gc_step         = false, -- número (KB) = roda um passo do coletor de lixo por frame, no tempo
@@ -93,7 +77,7 @@ local bitlib = rawget(_G, "bit")
 local band = bitlib and bitlib.band or load("return function(a, b) return a & b end")()
 local bor  = bitlib and bitlib.bor  or load("return function(a, b) return a | b end")()
 
--- Estado "virtual" de uma tela (pai ou filho): o que ela acha que configurou
+-- Estado lógico da tela atual (pai ou filho)
 local function new_ctx()
   return {
     w = nil, h = nil, title = nil, fps = nil,
@@ -115,9 +99,6 @@ local state = {
   frame = 0,            -- contador de frames (EndDrawing)
   esc_frame = -1,       -- último frame em que o ESC/Voltar foi consultado
   stats = { t = 0, frames = 0, max = 0, dbl_begin = 0, orphan_end = 0 }, -- medidor de frames
-  vrt = nil,            -- RenderTexture da resolução virtual { rt=, w=, h= }
-  vactive = nil,        -- frame atual está sendo desenhado na resolução virtual
-  vfail = false,        -- o blit falhou: desiste da resolução virtual
   main_path = "main.lua",
   history_enabled = launcher.config.history,
   unwind = nil,         -- quantas telas devem permanecer na pilha (back/home/navigate)
@@ -128,21 +109,13 @@ local state = {
 
 local real, wrapped, guards, missing = {}, {}, {}, {}
 
--- Selene só é disponibilizado no runtime Android. Não use a resolução
--- virtual no desktop: ali SetWindowSize deve controlar a janela nativa.
+-- Detecta o runtime Android para tratar InitWindow(0, 0).
 local function is_mobile_runtime()
   local api = rawget(_G, "selene")
   local android = type(api) == "table" and rawget(api, "android")
   if type(android) ~= "table" or type(android.isAvailable) ~= "function" then return false end
   local ok, available = pcall(android.isAvailable)
   return ok and available == true
-end
-
-local function virtual_enabled(cfg)
-  -- TEMPORÁRIO: toda a janela virtual do Launcher está desativada.
-  -- Implementação original preservada:
-  -- return is_mobile_runtime() and (cfg or launcher.config).virtual ~= false
-  return false
 end
 
 local function depth() return #state.stack end
@@ -460,87 +433,11 @@ end
 ---------------------------------------------------------------------
 -- Desenho e blocos Begin*/End*
 ---------------------------------------------------------------------
--- Resolução virtual: se o tamanho real da tela difere do que o filho pediu
--- no InitWindow, ele desenha numa RenderTexture w x h e o launcher escala
--- (com barras pretas) para a tela. Retorna escala, offset x/y ou nil.
--- A superfície Android pode mudar de orientação sem recriar o runtime Lua.
--- Nunca mantenha as dimensões físicas em cache entre frames: consulte a Raylib
--- novamente para que a próxima composição use o tamanho já atualizado.
-local function refresh_surface_size()
-  local rw, rh
-
-  if is_mobile_runtime() then
-    -- GetScreenWidth/Height are the game's logical resolution, not the
-    -- physical Android surface. The latter can change after a rotation while
-    -- the logical resolution must remain unchanged for virtual rendering.
-    -- Android has one active app surface; the backend ignores the monitor
-    -- index, so avoid a JNI GetCurrentMonitor() call on every frame.
-    rw = call("GetMonitorWidth", 0)
-    rh = call("GetMonitorHeight", 0)
-  else
-    rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
-  end
-
-  if type(rw) ~= "number" or type(rh) ~= "number" or rw <= 0 or rh <= 0 then
-    return false
-  end
-  local changed = rw ~= state.rw or rh ~= state.rh
-  state.rw, state.rh = rw, rh
-  return changed
-end
-
-local function vlayout(c)
-  if state.vfail or not c.vw or not c.vh then return nil end
-  refresh_surface_size()
-  local rw, rh = state.rw, state.rh
-  if type(rw) ~= "number" or type(rh) ~= "number" or rw <= 0 or rh <= 0 then return nil end
-  if rw == c.vw and rh == c.vh then return nil end
-  local s = math.min(rw / c.vw, rh / c.vh)
-  return s, (rw - c.vw * s) / 2, (rh - c.vh * s) / 2
-end
-
-local function drop_rt()
-  if state.vrt then
-    pcall(call, "UnloadRenderTexture", state.vrt.rt)
-    state.vrt = nil
-  end
-end
-
-local function get_rt(w, h)
-  local v = state.vrt
-  if v and v.w == w and v.h == h then return v.rt end
-  drop_rt()
-  local ok, rt = pcall(call, "LoadRenderTexture", w, h) -- original: não rastreado
-  if not ok or rt == nil then state.vfail = true; return nil end
-  pcall(call, "SetTextureFilter", get(rt, "texture") or rt, 1) -- bilinear
-  state.vrt = { rt = rt, w = w, h = h }
-  return rt
-end
-
--- tabelas reaproveitadas (a binding copia os valores): zero lixo por frame
-local BLACK  = { r = 0, g = 0, b = 0, a = 255 }
-local WHITE  = { r = 255, g = 255, b = 255, a = 255 }
-local SRC    = { x = 0, y = 0, width = 0, height = 0 }
-local DST    = { x = 0, y = 0, width = 0, height = 0 }
-local ORIGIN = { x = 0, y = 0 }
-
-local function blit(v)
-  refresh_surface_size()
-  local rw, rh = state.rw, state.rh
-  if not rw or not rh or rw <= 0 or rh <= 0 then return end
-  local s = math.min(rw / v.vw, rh / v.vh)
-  local dw, dh = v.vw * s, v.vh * s
-  SRC.width, SRC.height = v.vw, -v.vh
-  DST.x, DST.y, DST.width, DST.height = (rw - dw) / 2, (rh - dh) / 2, dw, dh
-  call("ClearBackground", BLACK)
-  call("DrawTexturePro", v.rt.texture, SRC, DST, ORIGIN, 0, WHITE)
-end
-
 -- Medidor de frame lento: se um frame passa de config.profile_ms, imprime
 -- quanto tempo foi gasto em cada fase (lógica, desenho, escala, EndDrawing)
 -- e o uso de memória Lua. Mostra se o travamento vem do jogo, da GPU/swap
 -- ou do coletor de lixo. Desligue com launcher.config.profile = false.
-local function profile_frame(t1, t2, virt)
+local function profile_frame(t1, t2)
   local t3 = now()
   local t0, prev = state.t0, state.prev_end
   state.prev_end = t3
@@ -559,32 +456,15 @@ local function profile_frame(t1, t2, virt)
 
   if total < launcher.config.profile_ms or t3 - (state.last_log or -10) < 1 then return end
   state.last_log = t3
-  print(("[launcher] frame lento %.0f ms | lógica %.0f, desenho %.0f, escala %.0f, EndDrawing %.0f | Lua %.1f MB, recursos %d%s"):format(
-    total, (t0 - prev) * 1000, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000,
-    collectgarbage("count") / 1024, #state.res, virt and " (virtual)" or ""))
+  print(("[launcher] frame lento %.0f ms | lógica %.0f, desenho %.0f, EndDrawing %.0f | Lua %.1f MB, recursos %d"):format(
+    total, (t0 - prev) * 1000, (t1 - t0) * 1000, (t3 - t2) * 1000,
+    collectgarbage("count") / 1024, #state.res))
 end
 
 local function end_frame()
   local prof = launcher.config.profile
   local t1, t2
   if prof then t1 = now() end
-  -- TEMPORÁRIO: composição da janela virtual desativada.
-  -- Bloco original preservado para restauração:
-  --[[
-  local v = state.vactive
-  local virt = v ~= nil
-  if v then
-    state.vactive = nil
-    pcall(call, "EndTextureMode")
-    local ok, e = pcall(blit, v)
-    if not ok then
-      state.vfail = true
-      print("[launcher] resolução virtual desativada (falha ao escalar): " .. tostring(e))
-    end
-  end
-  ]]
-  local virt = false
-  state.vactive = nil
   if prof then t2 = now() end
   -- O EndDrawing espera o fim do frame (SetTargetFPS): o tempo ocioso dele é
   -- o melhor momento para um pedacinho do coletor de lixo (config.gc_step).
@@ -594,9 +474,7 @@ local function end_frame()
   call("EndDrawing")
   state.consumed = nil -- novo poll de eventos: a tecla consumida já passou
   state.frame = state.frame + 1
-  -- TEMPORÁRIO: atualização de superfície para composição virtual desativada.
-  -- if state.cur.vw then refresh_surface_size() end
-  if prof then profile_frame(t1, t2, virt) end
+  if prof then profile_frame(t1, t2) end
 end
 
 function guards.BeginDrawing()
@@ -615,85 +493,6 @@ function guards.BeginDrawing()
   state.drawing = true
   if launcher.config.profile then state.t0 = now() end
   call("BeginDrawing")
-  -- TEMPORÁRIO: não redireciona o desenho para RenderTexture.
-  -- Bloco original preservado para restauração:
-  --[[
-  refresh_surface_size()
-  local c = state.cur
-  if vlayout(c) then
-    local rt = get_rt(c.vw, c.vh)
-    if rt then
-      call("BeginTextureMode", rt)
-      state.vactive = { rt = rt, vw = c.vw, vh = c.vh, tex = 0 }
-    end
-  end
-  ]]
-end
-
--- Tamanho da tela e entrada (mouse/toque) na resolução do jogo
-for _, n in ipairs({ "GetScreenWidth", "GetRenderWidth" }) do
-  guards[n] = function()
-    local c = state.cur
-    if c.vw and not state.vfail then return c.vw end
-    return call(n)
-  end
-end
-for _, n in ipairs({ "GetScreenHeight", "GetRenderHeight" }) do
-  guards[n] = function()
-    local c = state.cur
-    if c.vh and not state.vfail then return c.vh end
-    return call(n)
-  end
-end
-
-local function map_xy(x, y)
-  if x == nil or y == nil then return x, y end
-  local s, dx, dy = vlayout(state.cur)
-  if not s then return x, y end
-  return (x - dx) / s, (y - dy) / s
-end
-
-local function map_vec(v)
-  if v == nil then return v end
-  local mx, my = map_xy(get(v, "x"), get(v, "y"))
-  if mx ~= nil then pcall(function() v.x = mx; v.y = my end) end
-  return v
-end
-
-function guards.GetMouseX()
-  local mx = map_xy(call("GetMouseX"), call("GetMouseY"))
-  return mx and math.floor(mx)
-end
-function guards.GetMouseY()
-  local _, my = map_xy(call("GetMouseX"), call("GetMouseY"))
-  return my and math.floor(my)
-end
--- Vector2 como tabela/cdata (mapeado no lugar) ou como dois números (x, y)
-function guards.GetMousePosition()
-  local a, b = call("GetMousePosition")
-  if type(a) == "number" then return map_xy(a, b) end
-  return map_vec(a)
-end
-function guards.GetTouchPosition(i)
-  local a, b = call("GetTouchPosition", i)
-  if type(a) == "number" then return map_xy(a, b) end
-  return map_vec(a)
-end
-function guards.GetTouchX(i)
-  local mx = map_xy(call("GetTouchX", i), call("GetTouchY", i))
-  return mx and math.floor(mx)
-end
-function guards.GetTouchY(i)
-  local _, my = map_xy(call("GetTouchX", i), call("GetTouchY", i))
-  return my and math.floor(my)
-end
-function guards.GetMouseDelta()
-  local v = call("GetMouseDelta")
-  if v == nil then return v end
-  local s = vlayout(state.cur)
-  if not s then return v end
-  pcall(function() v.x = v.x / s; v.y = v.y / s end)
-  return v
 end
 
 -- Filho com loop próprio que nunca chama WindowShouldClose também
@@ -734,21 +533,11 @@ for _, pair in ipairs(BLOCKS) do
   local b, e = pair[1], pair[2]
   guards[b] = function(...)
     state.open[e] = (state.open[e] or 0) + 1
-    if b == "BeginTextureMode" and state.vactive then
-      state.vactive.tex = state.vactive.tex + 1
-    end
     return call(b, ...)
   end
   guards[e] = function(...)
     state.open[e] = math.max(0, (state.open[e] or 0) - 1)
-    local r = call(e, ...)
-    -- o EndTextureMode do filho volta para a tela: reentra na textura virtual
-    local v = state.vactive
-    if e == "EndTextureMode" and v and v.tex > 0 then
-      v.tex = v.tex - 1
-      if v.tex == 0 then pcall(call, "BeginTextureMode", v.rt) end
-    end
-    return r
+    return call(e, ...)
   end
 end
 
@@ -925,12 +714,6 @@ local function restore(target, snapshot, keep)
   end
 end
 
-local function get_window_pos()
-  local ok, a, b = pcall(call, "GetWindowPosition")
-  if not ok or a == nil then return nil end
-  return vec2(a, b)
-end
-
 -- Fecha tudo que o filho deixou aberto e devolve a Raylib ao estado da
 -- tela anterior (`saved` = contexto dela; state.cur já aponta para ele)
 local function cleanup_child(mark, open0, saved, snap, cfg)
@@ -944,9 +727,6 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
   end
   -- 2. frame que ficou aberto
   if state.drawing then pcall(end_frame); state.drawing = false end
-  state.vactive = nil
-  drop_rt()
-  state.vfail = false
 
   -- 3. recursos que o filho não descarregou (do mais novo para o mais antigo)
   for i = #state.res, mark + 1, -1 do
@@ -955,31 +735,8 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
     pcall(call, r.unload, r.value)
   end
 
-  -- 4. flags, tamanho, título, posição, FPS, tecla de saída, cursor, volume
+  -- 4. flags globais, FPS, tecla de saída, cursor e volume
   restore_flags(snap.flags)
-  if not virtual_enabled(cfg) and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
-    local restore_w, restore_h = saved.w, saved.h
-
-    -- A tela pai pode ter permanecido suspensa enquanto o jogo filho estava
-    -- aberto. Se o Android girou nesse intervalo, saved.w/saved.h representam
-    -- a superfície anterior à rotação. Restaurá-las faria o framebuffer e o
-    -- viewport voltarem para dimensões obsoletas, comprimindo/deslocando a UI
-    -- do Launcher. No Android, a superfície pertence ao sistema: consulte
-    -- suas dimensões atuais antes de restaurar a janela pai.
-    if is_mobile_runtime() then
-      local surface_w = call("GetMonitorWidth", 0)
-      local surface_h = call("GetMonitorHeight", 0)
-      if type(surface_w) == "number" and type(surface_h) == "number" and
-          surface_w > 0 and surface_h > 0 then
-        restore_w, restore_h = surface_w, surface_h
-      end
-    end
-
-    call("SetWindowSize", restore_w, restore_h)
-    saved.w, saved.h = restore_w, restore_h
-  end
-  if saved.title then call("SetWindowTitle", saved.title) end
-  if snap.wx then pcall(call, "SetWindowPosition", snap.wx, snap.wy) end
   call("SetTargetFPS", saved.fps or launcher.config.fps)
   apply_exit_key()
 
@@ -1028,9 +785,6 @@ local function run_once(path, opts)
     saved.window = state.window
     saved.audio = state.audio
   end
-  local sw, sh = call("GetScreenWidth"), call("GetScreenHeight")
-  if sw and sh then saved.w, saved.h = sw, sh end
-  state.rw, state.rh = sw, sh
   state.prev_end, state.t0 = nil, nil -- a troca de tela não conta como frame lento
   state.esc_frame = -1
 
@@ -1038,16 +792,15 @@ local function run_once(path, opts)
   local g_snap = cfg.isolate and shallow_copy(_G)
   local p_snap = cfg.isolate and shallow_copy(package.loaded)
   local old_cwd = call("GetWorkingDirectory")
-  local wx, wy = get_window_pos()
   local mark = #state.res
   local open0 = shallow_copy(state.open)
-  local snap = { flags = snapshot_flags(), wx = wx, wy = wy }
+  local snap = { flags = snapshot_flags() }
 
   if call("IsAudioDeviceReady") then snap.volume = call("GetMasterVolume") end
 
-  -- contexto virtual novo para o filho (herda o que o pai configurou)
+  -- contexto lógico novo para o filho
   local c = new_ctx()
-  c.w, c.h, c.title, c.fps = saved.w, saved.h, saved.title, saved.fps
+  c.fps = saved.fps
   state.cur = c
   state.stack[#state.stack + 1] = {
     path = scene_name, cfg = cfg, mark = mark,
@@ -1121,7 +874,6 @@ local function run_once(path, opts)
     launcher.install() -- _G foi restaurado: garante as proteções
   end
 
-  state.rw, state.rh = call("GetScreenWidth"), call("GetScreenHeight")
   state.prev_end, state.t0 = nil, nil
   if parent_was_drawing then guards.BeginDrawing() end
 
@@ -1153,8 +905,6 @@ function launcher.init(w, h, title, flags)
     guards.InitWindow(w, h, title)
   else
     state.window, state.cur.window = true, true
-    state.cur.w = call("GetScreenWidth") or w
-    state.cur.h = call("GetScreenHeight") or h
   end
   guards.SetTargetFPS(launcher.config.fps)
   state.bootstrap_ready = not not call("IsWindowReady")
