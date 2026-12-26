@@ -1068,7 +1068,25 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
   -- 4. flags, tamanho, título, posição, FPS, tecla de saída, cursor, volume
   restore_flags(snap.flags)
   if not virtual_enabled(cfg) and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
-    call("SetWindowSize", saved.w, saved.h)
+    local restore_w, restore_h = saved.w, saved.h
+
+    -- A tela pai pode ter permanecido suspensa enquanto o jogo filho estava
+    -- aberto. Se o Android girou nesse intervalo, saved.w/saved.h representam
+    -- a superfície anterior à rotação. Restaurá-las faria o framebuffer e o
+    -- viewport voltarem para dimensões obsoletas, comprimindo/deslocando a UI
+    -- do Launcher. No Android, a superfície pertence ao sistema: consulte
+    -- suas dimensões atuais antes de restaurar a janela pai.
+    if is_mobile_runtime() then
+      local surface_w = call("GetMonitorWidth", 0)
+      local surface_h = call("GetMonitorHeight", 0)
+      if type(surface_w) == "number" and type(surface_h) == "number" and
+          surface_w > 0 and surface_h > 0 then
+        restore_w, restore_h = surface_w, surface_h
+      end
+    end
+
+    call("SetWindowSize", restore_w, restore_h)
+    saved.w, saved.h = restore_w, restore_h
   end
   if saved.title then call("SetWindowTitle", saved.title) end
   if snap.wx then pcall(call, "SetWindowPosition", snap.wx, snap.wy) end
