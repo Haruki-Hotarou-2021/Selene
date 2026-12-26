@@ -257,11 +257,9 @@ end
 
 local function apply_initwindow_title(title)
   if title == nil then return end
-  local c = state.cur
-  if c.title ~= title then
-    call("SetWindowTitle", title)
-    c.title = title
-  end
+  -- Não dependa do cache: SetWindowTitle pode ter sido chamado diretamente.
+  call("SetWindowTitle", title)
+  state.cur.title = title
 end
 
 function guards.InitWindow(w, h, title)
