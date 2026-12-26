@@ -223,7 +223,9 @@ local function apply_initwindow_size(w, h)
     end
     local current_w = call("GetScreenWidth")
     local current_h = call("GetScreenHeight")
-    c.w, c.h = current_w or w, current_h or h
+    -- Guarde a orientação solicitada, não a superfície antiga: a troca da
+    -- Activity é assíncrona e o resize nativo atualizará as dimensões efetivas.
+    c.w, c.h = auto and (current_w or w) or w, auto and (current_h or h) or h
     return
   end
 
