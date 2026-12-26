@@ -496,6 +496,21 @@ package.loaded["sel"] = sel
 package.loaded["rl"] = rl
 
 ------------------------------------------------------------------------
+-- 4a) Pré-carregamento das telas internas
+------------------------------------------------------------------------
+
+-- Carrega a UI compartilhada e a tela NoGame antes da primeira execução
+-- de qualquer jogo. Assim erros de dependências internas aparecem durante
+-- o bootstrap e não no meio do primeiro frame.
+local internal_ui = require("selene.ui")
+local no_game = require("selene.no_game")
+
+if type(internal_ui) ~= "table" or type(no_game) ~= "table"
+    or type(no_game.show) ~= "function" then
+    error("Selene API: falha ao inicializar os módulos internos de interface.", 0)
+end
+
+------------------------------------------------------------------------
 -- 4b) Launcher: gerenciador de cenas e proteção do ciclo de vida Raylib
 ------------------------------------------------------------------------
 
@@ -625,12 +640,6 @@ if not ok then
     -- the no-project state.  Do not silently replace a failed screen
     -- initialization with a one-shot folder picker: that hid Lua errors
     -- and made startup failures look like an unexplained app exit.
-    local no_game = require("selene.no_game")
-
-    if type(no_game) ~= "table" or type(no_game.show) ~= "function" then
-        error("selene.no_game is unavailable or has no show() function", 0)
-    end
-
     no_game.show(load_main)
 
     -- The No Game screen owns the no-project state. If the user closes
