@@ -708,6 +708,13 @@ function launcher.install()
         state.cur.orientation_explicit = true
       end
     end
+    android._onDefaultOrientationChanged = function(value)
+      state.cur.default_orientation = value
+      state.cur.orientation_explicit = true
+    end
+    android._onGetDefaultOrientation = function()
+      return state.cur.default_orientation
+    end
   end
 
   -- Integra os carregadores Lua ao Launcher sem exigir require("launcher")
