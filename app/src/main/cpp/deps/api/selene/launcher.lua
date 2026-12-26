@@ -199,16 +199,35 @@ local function monitor_size()
   if mw and mh and mw > 0 and mh > 0 then return mw, mh end
 end
 
+local function android_runtime()
+  local platform = rawget(_G, "__selene_platform")
+  return platform == "android" or is_mobile_runtime()
+end
+
 local function apply_initwindow_size(w, h)
   local c = state.cur
   local auto = type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0
 
-  if auto then
-    -- No Android, 0x0 significa usar a superfície nativa atual.
-    local platform = rawget(_G, "__selene_platform")
-    if platform == "android" or is_mobile_runtime() then
-      return
+  if android_runtime() then
+    -- Android não possui uma janela redimensionável como desktop. As dimensões
+    -- de InitWindow representam a orientação desejada; a superfície EGL/
+    -- ANativeWindow continua sendo a fonte das dimensões reais do framebuffer.
+    if not auto then
+      local api = rawget(_G, "selene")
+      local android = type(api) == "table" and rawget(api, "android")
+      if type(android) == "table" and type(android.setOrientation) == "function" then
+        local orientation = w > h and "landscape" or "portrait"
+        local ok, err = pcall(android.setOrientation, orientation)
+        if not ok then error("Selene Android: falha ao solicitar orientação em InitWindow: " .. tostring(err), 3) end
+      end
     end
+    local current_w = call("GetScreenWidth")
+    local current_h = call("GetScreenHeight")
+    c.w, c.h = current_w or w, current_h or h
+    return
+  end
+
+  if auto then
     local mw, mh = monitor_size()
     if not mw then
       error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 3)
@@ -216,13 +235,9 @@ local function apply_initwindow_size(w, h)
     w, h = mw, mh
   end
 
-  -- Compare com as dimensões efetivas da Raylib, não apenas com o cache:
-  -- o jogo pode ter chamado SetWindowSize diretamente desde o último InitWindow.
   local current_w = call("GetScreenWidth")
   local current_h = call("GetScreenHeight")
   if current_w ~= w or current_h ~= h then
-    -- Implementa o efeito de InitWindow sobre a janela existente sem
-    -- destruir/recriar o contexto nativo nem inicializar Raylib novamente.
     call("SetWindowSize", w, h)
   end
   c.w, c.h = w, h
@@ -777,8 +792,13 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
     pcall(call, r.unload, r.value)
   end
 
-  -- 4. flags globais, FPS, tecla de saída, cursor e volume
+  -- 4. Restaura o estado visual pertencente à cena anterior. InitWindow
+  -- do filho pode ter alterado dimensões/orientação e título.
   restore_flags(snap.flags)
+  if saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+    pcall(apply_initwindow_size, saved.w, saved.h)
+  end
+  if saved.title ~= nil then pcall(apply_initwindow_title, saved.title) end
   call("SetTargetFPS", saved.fps or launcher.config.fps)
   apply_exit_key()
 
