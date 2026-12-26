@@ -86,7 +86,7 @@ local function new_ctx()
     want_close = false, uses_wsc = false,
     pending_flags = 0,
     cursor_hidden = false, cursor_disabled = false, mouse_cursor = 0,
-    orientation = nil,
+    orientation = nil, orientation_explicit = false,
   }
 end
 
@@ -216,9 +216,12 @@ local function apply_initwindow_size(w, h)
     if not auto then
       local api = rawget(_G, "selene")
       local android = type(api) == "table" and rawget(api, "android")
-      if type(android) == "table" and type(android.setOrientation) == "function" then
+      if type(android) == "table" and type(android.setOrientation) == "function"
+          and not c.orientation_explicit then
         local orientation = w > h and "landscape" or "portrait"
+        state.setting_initwindow_orientation = true
         local ok, err = pcall(android.setOrientation, orientation)
+        state.setting_initwindow_orientation = false
         if not ok then error("Selene Android: falha ao solicitar orientação em InitWindow: " .. tostring(err), 3) end
       end
     end
@@ -701,6 +704,9 @@ function launcher.install()
   if type(android) == "table" then
     android._onOrientationChanged = function(value)
       state.cur.orientation = value
+      if not state.setting_initwindow_orientation then
+        state.cur.orientation_explicit = true
+      end
     end
   end
 
