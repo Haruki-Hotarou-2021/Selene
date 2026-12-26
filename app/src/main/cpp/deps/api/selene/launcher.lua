@@ -238,6 +238,45 @@ local function apply_initwindow_title(title)
   end
 end
 
+local function apply_flags(flags)
+  flags = flags or 0
+  for _, b in ipairs(RUNTIME_FLAGS) do
+    if band(flags, b) ~= 0 and not call("IsWindowState", b) then
+      pcall(call, "SetWindowState", b)
+    end
+  end
+end
+
+local function snapshot_flags()
+  local m = 0
+  for _, b in ipairs(RUNTIME_FLAGS) do
+    if call("IsWindowState", b) then m = bor(m, b) end
+  end
+  return m
+end
+
+local function restore_flags(saved)
+  for _, b in ipairs(RUNTIME_FLAGS) do
+    local was = band(saved, b) ~= 0
+    local now = call("IsWindowState", b) and true or false
+    if was and not now then
+      pcall(call, "SetWindowState", b)
+    elseif now and not was then
+      pcall(call, "ClearWindowState", b)
+    end
+  end
+end
+
+-- ESC fica 0 na Raylib real enquanto há filho (o launcher trata a saída)
+local function apply_exit_key()
+  local cfg = top_cfg()
+  if cfg and cfg.escape then
+    call("SetExitKey", KEY_NULL)
+  else
+    call("SetExitKey", state.cur.exit_key)
+  end
+end
+
 function guards.InitWindow(w, h, title)
   local c = state.cur
 
