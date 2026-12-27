@@ -830,13 +830,21 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
       pcall(android.setOrientation, saved.orientation or 8)
     end
 
-    -- A janela nativa é compartilhada entre contextos. Se o pai iniciou
-    -- com InitWindow(0, 0), suas dimensões pertencem à superfície Android,
-    -- não são uma resolução fixa para restaurar. A mudança de orientação
-    -- será sincronizada pelo próximo evento resize nativo. Restaurar o par
-    -- antigo aqui reaplica dimensões da orientação anterior e pode deixar
-    -- o viewport do Launcher inconsistente.
-    if not saved.auto_size and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+    -- O contexto pai usa a superfície Android como resolução lógica.
+    -- Não restaure saved.w/saved.h: eles podem pertencer à orientação
+    -- anterior. Releia a superfície NESTE momento e sincronize a Raylib.
+    -- Isso também cobre o caso em que a orientação solicitada não gera um
+    -- novo callback de resize (por exemplo, quando a rotação final coincide
+    -- com a orientação física atual).
+    if saved.auto_size then
+      local surface_w = call("GetMonitorWidth", 0)
+      local surface_h = call("GetMonitorHeight", 0)
+      if type(surface_w) == "number" and surface_w > 0
+        and type(surface_h) == "number" and surface_h > 0 then
+        call("SetWindowSize", surface_w, surface_h)
+        saved.w, saved.h = surface_w, surface_h
+      end
+    elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
       pcall(apply_initwindow_size, saved.w, saved.h)
     end
   elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
