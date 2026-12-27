@@ -15,7 +15,7 @@ local socket = require("socket")
 local W, H = 960, 600
 local PORT_GAME, PORT_CHAT = 27880, 27881
 local scene = { mode = "menu", title = "Selene Networking Lab" }
-local address = "127.0.0.1"
+local address = ""
 local player_name = "Jogador"
 local status = "Selecione uma demonstração e escolha HOST ou JOIN."
 local selection = "2d"
@@ -299,7 +299,7 @@ local function update_chat()
     if key(rl.KEY_ENTER) and chat_input ~= "" then
         local message = player_name .. ": " .. chat_input
         if chat_client then
-            chat_client:send(message .. "\\n")
+            chat_client:send(message .. "\n")
             add_chat(message)
         elseif chat_server then
             broadcast_chat(message)
