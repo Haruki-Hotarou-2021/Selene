@@ -36,6 +36,7 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
+local ffi = try_require("ffi") or require("ffi")
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 
@@ -466,6 +467,66 @@ local function default_load()
     return pcall(dofile, "main.lua")
 end
 
+
+-----------------------------------------------------------------------
+-- Desktop drag-and-drop
+-----------------------------------------------------------------------
+
+local function process_dropped_files(load)
+    local platform = rawget(_G, "__selene_platform") or ""
+    local set_game_path = rawget(_G, "__selene_set_desktop_game_path")
+    if platform ~= "linux" or type(set_game_path) ~= "function"
+        or type(rl.IsFileDropped) ~= "function"
+        or not rl.IsFileDropped() then
+        return false
+    end
+
+    local dropped = rl.LoadDroppedFiles()
+    local selected = nil
+    local count = tonumber(dropped.count) or 0
+
+    for i = 0, count - 1 do
+        local raw_path = dropped.paths[i]
+        local path = raw_path ~= nil and ffi.string(raw_path) or nil
+        if path and path ~= "" then
+            if rl.DirectoryExists(path) then
+                selected = path
+                break
+            elseif path:match("[/\\\\]main%.lua$") then
+                selected = path
+                break
+            end
+        end
+    end
+
+    rl.UnloadDroppedFiles(dropped)
+
+    if not selected then
+        state.status = "Arquivo inválido"
+        state.detail = "Arraste uma pasta com main.lua ou o próprio main.lua."
+        return false
+    end
+
+    local ok, mounted = pcall(set_game_path, selected)
+    if not ok or not mounted then
+        state.status = "Não foi possível abrir o jogo"
+        state.detail = "Verifique se a pasta contém um main.lua válido."
+        return false
+    end
+
+    state.busy = true
+    local loaded, err = load()
+    state.busy = false
+    if loaded then
+        state.started = true
+        return true
+    end
+
+    state.status = "Falha ao carregar o jogo"
+    state.detail = tostring(err or "Erro desconhecido")
+    return false
+end
+
 local function run_loop(load)
     if not open_window() then
         log("unable to open the No Game window")
@@ -484,6 +545,7 @@ local function run_loop(load)
             local ok, err = pcall(core_pump)
             if not ok then error("[Selene core pump] " .. tostring(err), 0) end
         end
+        if process_dropped_files(load) then return true end
         if rl.WindowShouldClose() then break end
 
         local w = rl.GetScreenWidth()
