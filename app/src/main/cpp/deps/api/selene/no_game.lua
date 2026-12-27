@@ -489,13 +489,10 @@ local function process_dropped_files(load)
         local raw_path = dropped.paths[i]
         local path = raw_path ~= nil and ffi.string(raw_path) or nil
         if path and path ~= "" then
-            if rl.DirectoryExists(path) then
-                selected = path
-                break
-            elseif path:match("[/\\\\]main%.lua$") then
-                selected = path
-                break
-            end
+            -- The native VFS validates whether this is a game directory
+            -- or a direct path to main.lua.
+            selected = path
+            break
         end
     end
 
