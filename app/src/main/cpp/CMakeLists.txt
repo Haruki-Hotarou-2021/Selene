@@ -54,11 +54,21 @@ endif()
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(SELENE_NETWORK_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/network")
 file(MAKE_DIRECTORY "${SELENE_NETWORK_GENERATED_DIR}")
+# Pass relative paths to Python. MSYS/MinGW may reinterpret absolute
+# drive-letter arguments (for example D:/...) as paths relative to its
+# current directory, breaking the Windows x86 configure step.
+file(RELATIVE_PATH SELENE_NETWORK_EMBED_SCRIPT
+    "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/tools/embed_network_modules.py")
+file(RELATIVE_PATH SELENE_NETWORK_LUASOCKET_SRC
+    "${CMAKE_BINARY_DIR}" "${selene_luasocket_SOURCE_DIR}/src")
+file(RELATIVE_PATH SELENE_NETWORK_GENERATED_HEADER
+    "${CMAKE_BINARY_DIR}" "${SELENE_NETWORK_GENERATED_DIR}/network_lua_modules.h")
 execute_process(
     COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_SOURCE_DIR}/tools/embed_network_modules.py"
-        "${selene_luasocket_SOURCE_DIR}/src"
-        "${SELENE_NETWORK_GENERATED_DIR}/network_lua_modules.h"
+        "${SELENE_NETWORK_EMBED_SCRIPT}"
+        "${SELENE_NETWORK_LUASOCKET_SRC}"
+        "${SELENE_NETWORK_GENERATED_HEADER}"
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
     RESULT_VARIABLE SELENE_NETWORK_EMBED_RESULT)
 if(NOT SELENE_NETWORK_EMBED_RESULT EQUAL 0)
     message(FATAL_ERROR "Failed to embed LuaSocket Lua modules.")
@@ -103,6 +113,14 @@ function(selene_add_network_support target)
         target_sources(${target} PRIVATE
             "${selene_luasocket_SOURCE_DIR}/src/usocket.c"
             "${selene_enet_SOURCE_DIR}/unix.c")
+        if(ANDROID)
+            # Android's NDK headers already define socklen_t. ENet's
+            # fallback typedef is guarded by a glibc-specific macro, so
+            # explicitly tell this source that the platform type exists.
+            set_source_files_properties(
+                "${selene_enet_SOURCE_DIR}/unix.c"
+                PROPERTIES COMPILE_DEFINITIONS HAS_SOCKLEN_T)
+        endif()
     endif()
 endfunction()
 
