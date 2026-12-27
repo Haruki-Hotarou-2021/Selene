@@ -17,7 +17,8 @@ local PORT_GAME, PORT_CHAT = 27880, 27881
 local scene = { mode = "menu", title = "Selene Networking Lab" }
 local address = "127.0.0.1"
 local player_name = "Jogador"
-local status = "Escolha uma demonstração."
+local status = "Selecione uma demonstração e escolha HOST ou JOIN."
+local selection = "2d"
 local input_mode = nil
 local input_text = ""
 local network = nil
@@ -327,23 +328,18 @@ local function start_demo(mode, role)
 end
 
 local function menu_update()
-    if key(rl.KEY_ONE) then start_demo("2d", "host") end
-    if key(rl.KEY_TWO) then start_demo("3d", "host") end
-    if key(rl.KEY_THREE) then start_demo("chat", "host") end
-    if key(rl.KEY_H) then
-        if scene.selection == "3d" then start_demo("3d", "host")
-        elseif scene.selection == "chat" then start_demo("chat", "host")
-        else start_demo("2d", "host") end
-    end
-    if key(rl.KEY_J) then
+    if key(rl.KEY_ONE) then selection = "2d"; status = "Arena 2D selecionada." end
+    if key(rl.KEY_TWO) then selection = "3d"; status = "Arena 3D selecionada." end
+    if key(rl.KEY_THREE) then selection = "chat"; status = "Chat selecionado." end
+
+    if key(rl.KEY_A) and not input_mode then
         input_mode = "address"
         input_text = address
-        status = "Digite o IP do servidor e pressione ENTER."
-    end
-    if key(rl.KEY_BACKSPACE) and input_mode == "address" then
-        input_text = input_text:sub(1, -2)
-    end
-    if input_mode == "address" then
+        status = "Digite o IP do host e pressione ENTER."
+    elseif input_mode == "address" then
+        if key(rl.KEY_BACKSPACE) and #input_text > 0 then
+            input_text = input_text:sub(1, -2)
+        end
         local ch = rl.GetCharPressed()
         while ch and ch > 0 do
             if ch >= 32 and ch <= 126 and #input_text < 48 then
@@ -352,14 +348,17 @@ local function menu_update()
             ch = rl.GetCharPressed()
         end
         if key(rl.KEY_ENTER) then
-            address = input_text
+            if input_text ~= "" then address = input_text end
             input_mode = nil
-            status = "IP definido: " .. address .. ". Escolha 1, 2 ou 3 e use JOIN."
+            status = "Servidor definido: " .. address
         end
     end
-    if key(rl.KEY_KP_1) then start_demo("2d", "join") end
-    if key(rl.KEY_KP_2) then start_demo("3d", "join") end
-    if key(rl.KEY_KP_3) then start_demo("chat", "join") end
+
+    if key(rl.KEY_H) then
+        start_demo(selection, "host")
+    elseif key(rl.KEY_J) and not input_mode then
+        start_demo(selection, "join")
+    end
 end
 
 local function menu_draw()
@@ -369,11 +368,11 @@ local function menu_draw()
     draw("1  Arena 2D multiplayer  - ENet / UDP", 48, 142, 22, rl.LIME)
     draw("2  Arena 3D multiplayer  - ENet / UDP", 48, 190, 22, rl.LIME)
     draw("3  Chat em tempo real    - LuaSocket / TCP", 48, 238, 22, rl.LIME)
-    draw("H  Hospedar a demonstração selecionada (padrão: 2D)", 48, 322, 17, rl.RAYWHITE)
-    draw("J  Definir IP do servidor: " .. (input_mode and input_text .. "_" or address), 48, 354, 17, rl.RAYWHITE)
-    draw("JOIN: use 1/2/3 no teclado numérico para entrar na demonstração.", 48, 400, 15, rl.LIGHTGRAY)
-    draw("HOST: selecione 1/2/3 para iniciar como servidor.", 48, 426, 15, rl.LIGHTGRAY)
-    draw("Portas: ENet " .. PORT_GAME .. " / TCP " .. PORT_CHAT, 48, 480, 15, rl.GRAY)
+    draw("Selecionada: " .. selection:upper(), 48, 310, 18, rl.LIME)
+    draw("H  Iniciar como HOST     J  Entrar como JOIN", 48, 350, 17, rl.RAYWHITE)
+    draw("A  Definir IP do servidor: " .. (input_mode and input_text .. "_" or address), 48, 384, 17, rl.RAYWHITE)
+    draw("Use 1 / 2 / 3 para selecionar a demonstração.", 48, 430, 15, rl.LIGHTGRAY)
+    draw("Portas: ENet " .. PORT_GAME .. " / TCP " .. PORT_CHAT, 48, 474, 15, rl.GRAY)
     draw(status, 48, 530, 16, rl.SKYBLUE)
 end
 
