@@ -34,6 +34,7 @@ local chat_sockets = {}
 local chat_server = nil
 local chat_client = nil
 local chat_connecting = nil
+local chat_connect_started_at = 0
 local chat_send_queue = {}
 local chat_buffer = {}
 
@@ -250,6 +251,7 @@ local function start_chat(kind)
             chat_send_queue.client[1] = { data = player_name .. " entrou na conversa\n", first = 1 }
         elseif connect_err == "timeout" then
             chat_connecting = client
+            chat_connect_started_at = now()
             status = "Conectando ao chat em " .. address .. "..."
         else
             close_quietly(client)
@@ -298,6 +300,10 @@ local function poll_tcp_lines(sock, buffer_key, on_line)
     end
 
     local buffer = chat_buffer[buffer_key] or ""
+    if #buffer > 8192 then
+        chat_buffer[buffer_key] = ""
+        return "overflow"
+    end
     while true do
         local newline = buffer:find("\n", 1, true)
         if not newline then break end
@@ -316,9 +322,13 @@ local function update_chat()
             local client = chat_server:accept()
             if not client then break end
             client:settimeout(0)
-            chat_sockets[#chat_sockets + 1] = client
-            chat_buffer[client] = ""
-            broadcast_chat("Sistema: novo participante conectado", client)
+            if #chat_sockets >= 16 then
+                close_quietly(client)
+            else
+                chat_sockets[#chat_sockets + 1] = client
+                chat_buffer[client] = ""
+                broadcast_chat("Sistema: novo participante conectado", client)
+            end
         end
         for i = #chat_sockets, 1, -1 do
             local client = chat_sockets[i]
@@ -326,7 +336,7 @@ local function update_chat()
                 broadcast_chat(line, client)
             end)
             local send_ok = flush_tcp(client, client)
-            if err == "closed" or not send_ok then
+            if err == "closed" or err == "overflow" or not send_ok then
                 close_quietly(client)
                 table.remove(chat_sockets, i)
                 chat_buffer[client] = nil
@@ -334,8 +344,13 @@ local function update_chat()
             end
         end
     elseif chat_connecting then
-        local _, writable = socket.select({}, { chat_connecting }, 0)
-        if writable and #writable > 0 then
+        if now() - chat_connect_started_at > 10 then
+            close_quietly(chat_connecting)
+            chat_connecting = nil
+            status = "Tempo esgotado no chat TCP. Confira IP e firewall."
+        else
+            local select_ok, _, writable = pcall(socket.select, {}, { chat_connecting }, 0)
+            if select_ok and writable and #writable > 0 then
             local peer_ip = chat_connecting:getpeername()
             if peer_ip then
                 chat_client = chat_connecting
@@ -347,6 +362,7 @@ local function update_chat()
                 close_quietly(chat_connecting)
                 chat_connecting = nil
                 status = "Falha TCP: conexão recusada ou host inacessível."
+            end
             end
         end
     elseif chat_client then
@@ -638,6 +654,15 @@ local function menu_draw()
     end
 
     draw(status, margin, h - 22, math.max(10, text_size - 3), rl.SKYBLUE)
+end
+
+scene.load = function()
+    -- Esta demonstração é landscape; o Launcher restaura a orientação do contexto pai ao sair.
+    local api = rawget(_G, "selene")
+    if type(api) == "table" and type(api.android) == "table"
+        and type(api.android.landscape) == "function" then
+        pcall(api.android.landscape)
+    end
 end
 
 scene.update = function(dt)
