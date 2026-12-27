@@ -253,9 +253,9 @@ local function poll_tcp_lines(sock, buffer_key, on_line)
 
     local buffer = chat_buffer[buffer_key] or ""
     while true do
-        local newline = buffer:find("\\n", 1, true)
+        local newline = buffer:find("\n", 1, true)
         if not newline then break end
-        local line = buffer:sub(1, newline - 1):gsub("\\r$", "")
+        local line = buffer:sub(1, newline - 1):gsub("\r$", "")
         buffer = buffer:sub(newline + 1)
         if line ~= "" then on_line(line) end
     end
