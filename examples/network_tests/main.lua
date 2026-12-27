@@ -21,6 +21,8 @@ local status = "Selecione uma demonstração e escolha HOST ou JOIN."
 local selection = "2d"
 local input_mode = nil
 local input_text = ""
+local pointer_click = nil
+local touch_was_down = false
 local network = nil
 local last_send = 0
 local players = {}
@@ -342,22 +344,53 @@ local function start_demo(mode, role)
     end
 end
 
-local function menu_update()
-    if key(rl.KEY_ONE) then selection = "2d"; status = "Arena 2D selecionada." end
-    if key(rl.KEY_TWO) then selection = "3d"; status = "Arena 3D selecionada." end
-    if key(rl.KEY_THREE) then selection = "chat"; status = "Chat selecionado." end
+local function point_in_rect(px, py, x, y, w, h)
+    return px >= x and px <= x + w and py >= y and py <= y + h
+end
 
-    if key(rl.KEY_A) and not input_mode then
-        input_mode = "address"
-        input_text = address
-        status = "Digite o IP do host e pressione ENTER."
-    elseif input_mode == "address" then
+local function update_pointer()
+    pointer_click = nil
+    if rl.IsMouseButtonPressed(rl.MOUSE_BUTTON_LEFT or 0) then
+        pointer_click = { x = rl.GetMouseX(), y = rl.GetMouseY() }
+    end
+
+    local touch_count = rl.GetTouchPointCount()
+    local touching = touch_count and touch_count > 0
+    if touching and not touch_was_down then
+        local ok, p = pcall(rl.GetTouchPosition, 0)
+        if ok and p then
+            local x, y
+            pcall(function() x, y = p.x, p.y end)
+            if type(x) == "number" and type(y) == "number" then
+                pointer_click = { x = x, y = y }
+            end
+        end
+    end
+    touch_was_down = not not touching
+end
+
+local function screen_size()
+    local w, h = rl.GetScreenWidth(), rl.GetScreenHeight()
+    if type(w) ~= "number" or w < 1 then w = W end
+    if type(h) ~= "number" or h < 1 then h = H end
+    return w, h
+end
+
+local function menu_update()
+    local w, h = screen_size()
+    local margin = math.max(12, math.floor(w * 0.04))
+    local gap = 10
+    local top = math.max(84, math.floor(h * 0.16))
+    local row_h = math.max(104, math.min(142, math.floor(h * 0.19)))
+    local card_w = w - margin * 2
+
+    if input_mode == "address" then
         if key(rl.KEY_BACKSPACE) and #input_text > 0 then
             input_text = input_text:sub(1, -2)
         end
         local ch = rl.GetCharPressed()
         while ch and ch > 0 do
-            if ch >= 32 and ch <= 126 and #input_text < 48 then
+            if ((ch >= 48 and ch <= 57) or ch == 46) and #input_text < 48 then
                 input_text = input_text .. string.char(ch)
             end
             ch = rl.GetCharPressed()
@@ -369,26 +402,149 @@ local function menu_update()
         end
     end
 
-    if key(rl.KEY_H) then
-        start_demo(selection, "host")
-    elseif key(rl.KEY_J) and not input_mode then
-        start_demo(selection, "join")
+    if pointer_click then
+        local px, py = pointer_click.x, pointer_click.y
+        for i, item in ipairs({
+            { id = "2d", y = top },
+            { id = "3d", y = top + row_h + gap },
+            { id = "chat", y = top + (row_h + gap) * 2 }
+        }) do
+            local y = item.y
+            local button_y = y + row_h - 43
+            local button_gap = 8
+            local button_w = (card_w - button_gap) / 2
+            if point_in_rect(px, py, margin, button_y, button_w, 38) then
+                selection = item.id
+                start_demo(item.id, "host")
+                return
+            elseif point_in_rect(px, py, margin + button_w + button_gap, button_y, button_w, 38) then
+                selection = item.id
+                if address == "" then
+                    input_mode = "address"
+                    status = "Informe o IP do servidor."
+                else
+                    start_demo(item.id, "join")
+                end
+                return
+            elseif point_in_rect(px, py, margin, y, card_w, row_h - 48) then
+                selection = item.id
+                status = item.id == "2d" and "Arena 2D selecionada."
+                    or item.id == "3d" and "Arena 3D selecionada."
+                    or "Chat selecionado."
+            end
+        end
+
+        local address_y = top + (row_h + gap) * 3 + 4
+        if point_in_rect(px, py, margin, address_y, card_w, 42) then
+            input_mode = "address"
+            input_text = address
+            status = "Digite o IP do host e confirme."
+        elseif input_mode == "address" then
+            local key_y = address_y + 52
+            local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫" }
+            local cols = 4
+            local kw = (card_w - gap * (cols - 1)) / cols
+            local kh = 34
+            for i, value in ipairs(keys) do
+                local col = (i - 1) % cols
+                local row = math.floor((i - 1) / cols)
+                local x = margin + col * (kw + gap)
+                local y = key_y + row * (kh + gap)
+                if point_in_rect(px, py, x, y, kw, kh) then
+                    if value == "⌫" then
+                        input_text = input_text:sub(1, -2)
+                    elseif #input_text < 48 then
+                        input_text = input_text .. value
+                    end
+                    return
+                end
+            end
+            local done_y = key_y + 3 * (kh + gap)
+            if point_in_rect(px, py, margin, done_y, card_w, 38) then
+                if input_text ~= "" then address = input_text end
+                input_mode = nil
+                status = "Servidor definido: " .. address
+            end
+        end
     end
+
+    if key(rl.KEY_ONE) then selection = "2d" end
+    if key(rl.KEY_TWO) then selection = "3d" end
+    if key(rl.KEY_THREE) then selection = "chat" end
+    if key(rl.KEY_A) and input_mode ~= "address" then
+        input_mode = "address"
+        input_text = address
+    end
+    if key(rl.KEY_H) then start_demo(selection, "host")
+    elseif key(rl.KEY_J) and input_mode ~= "address" then start_demo(selection, "join") end
 end
 
 local function menu_draw()
+    local w, h = screen_size()
+    local margin = math.max(12, math.floor(w * 0.04))
+    local gap = 10
+    local top = math.max(84, math.floor(h * 0.16))
+    local row_h = math.max(104, math.min(142, math.floor(h * 0.19)))
+    local card_w = w - margin * 2
+    local title_size = math.max(20, math.min(32, math.floor(w * 0.055)))
+    local text_size = math.max(13, math.min(18, math.floor(w * 0.032)))
+
     rl.ClearBackground({ r = 15, g = 22, b = 35, a = 255 })
-    draw("SELENE NETWORKING LAB", 32, 28, 34, rl.RAYWHITE)
-    draw("Demonstrações multiplayer entre duas instâncias", 34, 72, 18, rl.SKYBLUE)
-    draw("1  Arena 2D multiplayer  - ENet / UDP", 48, 142, 22, rl.LIME)
-    draw("2  Arena 3D multiplayer  - ENet / UDP", 48, 190, 22, rl.LIME)
-    draw("3  Chat em tempo real    - LuaSocket / TCP", 48, 238, 22, rl.LIME)
-    draw("Selecionada: " .. selection:upper(), 48, 310, 18, rl.LIME)
-    draw("H  Iniciar como HOST     J  Entrar como JOIN", 48, 350, 17, rl.RAYWHITE)
-    draw("A  Definir IP do servidor: " .. (input_mode and input_text .. "_" or address), 48, 384, 17, rl.RAYWHITE)
-    draw("Use 1 / 2 / 3 para selecionar a demonstração.", 48, 430, 15, rl.LIGHTGRAY)
-    draw("Portas: ENet " .. PORT_GAME .. " / TCP " .. PORT_CHAT, 48, 474, 15, rl.GRAY)
-    draw(status, 48, 530, 16, rl.SKYBLUE)
+    draw("SELENE NETWORKING LAB", margin, 16, title_size, rl.RAYWHITE)
+    draw("Demonstrações multiplayer", margin, 16 + title_size + 6, text_size, rl.SKYBLUE)
+
+    local items = {
+        { id = "2d", title = "Arena 2D multiplayer", detail = "ENet / UDP - sincronização de movimento" },
+        { id = "3d", title = "Arena 3D multiplayer", detail = "ENet / UDP - mundo 3D compartilhado" },
+        { id = "chat", title = "Chat em tempo real", detail = "LuaSocket / TCP - mensagens entre clientes" }
+    }
+    for i, item in ipairs(items) do
+        local y = top + (i - 1) * (row_h + gap)
+        rl.DrawRectangle(margin, y, card_w, row_h, { r = 30, g = 42, b = 58, a = 255 })
+        local selected = selection == item.id
+        if selected then
+            rl.DrawRectangleLines(margin, y, card_w, row_h, rl.LIME)
+        end
+        draw(item.title, margin + 12, y + 8, text_size + 2, rl.RAYWHITE)
+        draw(item.detail, margin + 12, y + 32, math.max(11, text_size - 2), rl.LIGHTGRAY)
+
+        local button_y = y + row_h - 43
+        local button_gap = 8
+        local button_w = (card_w - button_gap) / 2
+        rl.DrawRectangle(margin, button_y, button_w, 38, { r = 38, g = 112, b = 76, a = 255 })
+        rl.DrawRectangle(margin + button_w + button_gap, button_y, button_w, 38, { r = 42, g = 92, b = 145, a = 255 })
+        draw("HOST", margin + 12, button_y + 10, text_size, rl.RAYWHITE)
+        draw("JOIN", margin + button_w + button_gap + 12, button_y + 10, text_size, rl.RAYWHITE)
+    end
+
+    local address_y = top + (row_h + gap) * 3 + 4
+    rl.DrawRectangle(margin, address_y, card_w, 42, { r = 42, g = 58, b = 76, a = 255 })
+    draw("IP do host: " .. (input_mode == "address" and input_text .. "_" or address),
+        margin + 10, address_y + 11, text_size, rl.RAYWHITE)
+
+    if input_mode == "address" then
+        local key_y = address_y + 52
+        local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫" }
+        local cols = 4
+        local kw = (card_w - gap * (cols - 1)) / cols
+        local kh = 34
+        for i, value in ipairs(keys) do
+            local col = (i - 1) % cols
+            local row = math.floor((i - 1) / cols)
+            local x = margin + col * (kw + gap)
+            local y = key_y + row * (kh + gap)
+            rl.DrawRectangle(x, y, kw, kh, { r = 54, g = 70, b = 88, a = 255 })
+            draw(value, x + kw / 2 - 5, y + 8, text_size, rl.RAYWHITE)
+        end
+        local done_y = key_y + 3 * (kh + gap)
+        rl.DrawRectangle(margin, done_y, card_w, 38, { r = 38, g = 112, b = 76, a = 255 })
+        draw("CONFIRMAR IP", margin + 12, done_y + 10, text_size, rl.RAYWHITE)
+    else
+        draw("Toque em HOST ou JOIN. No desktop, H/J também funcionam.",
+            margin, math.min(h - 38, address_y + 54), math.max(11, text_size - 2), rl.LIGHTGRAY)
+    end
+
+    draw(status, margin, h - 22, math.max(10, text_size - 3), rl.SKYBLUE)
 end
 
 scene.update = function(dt)
@@ -402,6 +558,7 @@ scene.update = function(dt)
         end
     end
 
+    update_pointer()
     if scene.mode == "menu" then
         menu_update()
     elseif scene.mode == "2d" or scene.mode == "3d" then
