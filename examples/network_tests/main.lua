@@ -87,6 +87,7 @@ local function start_enet(kind)
         host = assert(enet.host_create(nil, 1, 2))
         local peer = assert(host:connect(address .. ":" .. PORT_GAME, 2))
         network = { host = host, role = "client", peer = peer, connected = false }
+        network.started_at = now()
         status = "Conectando a " .. address .. ":" .. PORT_GAME .. "..."
     end
     last_send = 0
@@ -121,6 +122,13 @@ end
 
 local function update_enet(dt)
     if not network then return end
+    if network.role == "client" and not network.connected
+        and network.started_at and now() - network.started_at > 10 then
+        reset_network()
+        scene.mode = "menu"
+        status = "Tempo esgotado ao conectar. Confira IP, Wi-Fi e firewall."
+        return
+    end
     local host = network.host
     local event = host:service(0)
     while event do
@@ -335,13 +343,19 @@ local function draw_chat()
 end
 
 local function start_demo(mode, role)
-    scene.mode = mode
+    reset_network()
     my_x, my_y = 0, 0
-    if mode == "chat" then
-        start_chat(role)
-    else
-        start_enet(role)
+    local ok, err = pcall(function()
+        if mode == "chat" then start_chat(role) else start_enet(role) end
+    end)
+    if not ok then
+        reset_network()
+        scene.mode = "menu"
+        status = "Falha ao iniciar: " .. tostring(err)
+        return false
     end
+    scene.mode = mode
+    return true
 end
 
 local function point_in_rect(px, py, x, y, w, h)
