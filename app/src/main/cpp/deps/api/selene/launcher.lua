@@ -81,6 +81,7 @@ local bor  = bitlib and bitlib.bor  or load("return function(a, b) return a | b 
 local function new_ctx()
   return {
     w = nil, h = nil, title = nil, fps = nil,
+    auto_size = false, -- Android surface controls dimensions when InitWindow(0, 0) is used
     exit_key = KEY_ESCAPE,
     window = false, audio = false,
     want_close = false, uses_wsc = false,
@@ -213,6 +214,7 @@ local function apply_initwindow_size(w, h)
     -- A janela nativa já foi criada pelo init.lua. No Android, InitWindow()
     -- dentro de um jogo é somente um wrapper: atualiza as dimensões gráficas
     -- através de SetWindowSize(), sem solicitar ou inferir orientação.
+    c.auto_size = auto
     if not auto then
       call("SetWindowSize", w, h)
       c.w, c.h = w, h
@@ -307,6 +309,8 @@ function guards.InitWindow(w, h, title)
 
     call("InitWindow", w, h, title)
     state.window, c.window = true, true
+    c.auto_size = android_runtime and
+      (type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0) or false
     c.w = call("GetScreenWidth") or w
     c.h = call("GetScreenHeight") or h
     c.title = title
@@ -826,9 +830,13 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
       pcall(android.setOrientation, saved.orientation or 8)
     end
 
-    -- A janela nativa é compartilhada entre contextos, mas as dimensões
-    -- lógicas pertencem a cada tela. Ao sair do filho, restaura as do pai.
-    if saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+    -- A janela nativa é compartilhada entre contextos. Se o pai iniciou
+    -- com InitWindow(0, 0), suas dimensões pertencem à superfície Android,
+    -- não são uma resolução fixa para restaurar. A mudança de orientação
+    -- será sincronizada pelo próximo evento resize nativo. Restaurar o par
+    -- antigo aqui reaplica dimensões da orientação anterior e pode deixar
+    -- o viewport do Launcher inconsistente.
+    if not saved.auto_size and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
       pcall(apply_initwindow_size, saved.w, saved.h)
     end
   elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
