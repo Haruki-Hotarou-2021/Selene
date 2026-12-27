@@ -87,22 +87,28 @@ local function start_enet(kind)
 end
 
 local function parse_game_packet(packet, peer)
-    local kind, a, b, c = packet:match("^([A-Z])|([^|]*)|?([^|]*)|?([^|]*)$")
+    local kind, payload = packet:match("^([A-Z])|(.+)$")
     if kind == "W" then
-        my_id = tonumber(a) or my_id
+        my_id = tonumber(payload) or my_id
         network.connected = true
         status = "Conectado. Jogador " .. my_id
     elseif kind == "P" and network.role == "server" then
-        local x, y = tonumber(a), tonumber(b)
+        local x, y = payload:match("^([^|]+)|([^|]+)$")
+        x, y = tonumber(x), tonumber(y)
         if x and y then
             local id = network.peer_ids[peer]
             if id then players[id] = { x = x, y = y, name = "Jogador " .. id } end
         end
     elseif kind == "S" then
-        local id, x, y = tonumber(a), tonumber(b), tonumber(c)
-        if id and x and y then players[id] = { x = x, y = y, name = "Jogador " .. id } end
+        for item in payload:gmatch("[^;]+") do
+            local id, x, y = item:match("^([^|]+)|([^|]+)|([^|]+)$")
+            id, x, y = tonumber(id), tonumber(x), tonumber(y)
+            if id and x and y then
+                players[id] = { x = x, y = y, name = id == my_id and player_name or ("Jogador " .. id) }
+            end
+        end
     elseif kind == "D" then
-        local id = tonumber(a)
+        local id = tonumber(payload)
         if id then players[id] = nil end
     end
 end
@@ -130,10 +136,10 @@ local function update_enet(dt)
     end
 
     local speed = 190 * dt
-    if key(rl.KEY_RIGHT) or key(rl.KEY_D) then my_x = my_x + speed end
-    if key(rl.KEY_LEFT) or key(rl.KEY_A) then my_x = my_x - speed end
-    if key(rl.KEY_DOWN) or key(rl.KEY_S) then my_y = my_y + speed end
-    if key(rl.KEY_UP) or key(rl.KEY_W) then my_y = my_y - speed end
+    if rl.IsKeyDown(rl.KEY_RIGHT) or rl.IsKeyDown(rl.KEY_D) then my_x = my_x + speed end
+    if rl.IsKeyDown(rl.KEY_LEFT) or rl.IsKeyDown(rl.KEY_A) then my_x = my_x - speed end
+    if rl.IsKeyDown(rl.KEY_DOWN) or rl.IsKeyDown(rl.KEY_S) then my_y = my_y + speed end
+    if rl.IsKeyDown(rl.KEY_UP) or rl.IsKeyDown(rl.KEY_W) then my_y = my_y - speed end
     my_x = math.max(-420, math.min(420, my_x))
     my_y = math.max(-240, math.min(240, my_y))
 
