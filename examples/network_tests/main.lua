@@ -263,7 +263,7 @@ local function draw_text(text, x, y, size, color)
     end
 end
 
-return {
+local test_scene = {
     update = function(_dt)
         -- Os testes são executados uma vez no carregamento.
     end,
@@ -294,3 +294,9 @@ return {
         draw_text("Consulte o console para detalhes adicionais.", 24, y + 38, 14, GRAY)
     end
 }
+
+-- O main.lua raiz é executado pelo bootstrap, fora de uma cena.
+-- launcher.run() mantém o ciclo de eventos ativo até o usuário sair.
+assert(type(launcher) == "table" and type(launcher.run) == "function",
+    "Selene Launcher indisponível")
+launcher.run(test_scene)
