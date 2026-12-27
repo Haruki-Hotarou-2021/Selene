@@ -326,6 +326,27 @@ local function handle_input()
     state.hover_x = x
     state.hover_y = y
 
+    -- Raylib exposes a dedicated release edge for desktop mouse input.
+    -- Use it directly instead of reconstructing a click from separate
+    -- pressed/down states; this also avoids losing clicks when the window
+    -- receives a short press between rendered frames.
+    local mouse_released = false
+    if type(rl.IsMouseButtonReleased) == "function" then
+        local ok, released = pcall(rl.IsMouseButtonReleased, rl.MOUSE_BUTTON_LEFT or 0)
+        mouse_released = ok and released == true
+    end
+
+    if mouse_released then
+        local b = button_at(x, y)
+        if b ~= nil and b.enabled then
+            state.press_active = false
+            state.press_moved = false
+            return b.action
+        end
+    end
+
+    -- Touch input is tracked as a press/release gesture. Mouse state remains
+    -- as a fallback for Raylib backends without IsMouseButtonReleased().
     local pressed = ui.pressed()
     local down = ui.down()
 
