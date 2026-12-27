@@ -33,6 +33,8 @@ local chat_input = ""
 local chat_sockets = {}
 local chat_server = nil
 local chat_client = nil
+local chat_connecting = nil
+local chat_send_queue = {}
 local chat_buffer = {}
 
 local function now()
@@ -68,9 +70,11 @@ local function reset_network()
     end
     if chat_server then close_quietly(chat_server); chat_server = nil end
     if chat_client then close_quietly(chat_client); chat_client = nil end
+    if chat_connecting then close_quietly(chat_connecting); chat_connecting = nil end
     for i = 1, #chat_sockets do close_quietly(chat_sockets[i]) end
     chat_sockets = {}
     chat_buffer = {}
+    chat_send_queue = {}
     players = {}
 end
 
@@ -131,7 +135,9 @@ local function update_enet(dt)
     end
     local host = network.host
     local event = host:service(0)
-    while event do
+    local processed_events = 0
+    while event and processed_events < 64 do
+        processed_events = processed_events + 1
         if event.type == "connect" and network.role == "server" then
             network.next_id = (network.next_id or 1) + 1
             local id = network.next_id
@@ -226,31 +232,61 @@ local function start_chat(kind)
     reset_network()
     chat_lines = {}
     if kind == "host" then
-        chat_server = assert(socket.bind("*", PORT_CHAT))
+        local server, err = socket.bind("*", PORT_CHAT)
+        assert(server, err or "não foi possível abrir a porta TCP")
+        chat_server = server
         chat_server:settimeout(0)
         status = "Servidor de chat ativo na porta " .. PORT_CHAT
     else
-        chat_client = assert(socket.tcp())
-        chat_client:settimeout(2)
-        assert(chat_client:connect(address, PORT_CHAT))
-        chat_client:settimeout(0)
-        status = "Conectado ao chat em " .. address
-        chat_client:send(player_name .. " entrou na conversa\n")
+        assert(address ~= "", "Informe o IP LAN do computador HOST.")
+        local client, err = socket.tcp()
+        assert(client, err or "não foi possível criar socket TCP")
+        client:settimeout(0)
+        local connected, connect_err = client:connect(address, PORT_CHAT)
+        if connected then
+            chat_client = client
+            chat_send_queue.client = {}
+            status = "Conectado ao chat em " .. address
+            chat_send_queue.client[1] = { data = player_name .. " entrou na conversa\n", first = 1 }
+        elseif connect_err == "timeout" then
+            chat_connecting = client
+            status = "Conectando ao chat em " .. address .. "..."
+        else
+            close_quietly(client)
+            error("TCP: " .. tostring(connect_err))
+        end
     end
+end
+
+local function queue_tcp(sock, key, data)
+    local queue = chat_send_queue[key]
+    if not queue then queue = {}; chat_send_queue[key] = queue end
+    queue[#queue + 1] = { data = data, first = 1 }
+end
+
+local function flush_tcp(sock, key)
+    local queue = chat_send_queue[key]
+    if not queue then return true end
+    while #queue > 0 do
+        local item = queue[1]
+        local sent, err, last = sock:send(item.data, item.first)
+        if sent then
+            table.remove(queue, 1)
+        elseif err == "timeout" then
+            item.first = (last or (item.first - 1)) + 1
+            return true
+        else
+            return false, err
+        end
+    end
+    return true
 end
 
 local function broadcast_chat(line, except)
     add_chat(line)
     for i = #chat_sockets, 1, -1 do
         local client = chat_sockets[i]
-        if client ~= except then
-            local sent = client:send(line .. "\n")
-            if not sent then
-                close_quietly(client)
-                table.remove(chat_sockets, i)
-                chat_buffer[client] = nil
-            end
-        end
+        if client ~= except then queue_tcp(client, client, line .. "\n") end
     end
 end
 
@@ -275,7 +311,8 @@ end
 
 local function update_chat()
     if chat_server then
-        while true do
+        -- Limite por frame: evita starvation da renderização sob muitas conexões.
+        for _ = 1, 8 do
             local client = chat_server:accept()
             if not client then break end
             client:settimeout(0)
@@ -288,26 +325,46 @@ local function update_chat()
             local err = poll_tcp_lines(client, client, function(line)
                 broadcast_chat(line, client)
             end)
-            if err == "closed" then
+            local send_ok = flush_tcp(client, client)
+            if err == "closed" or not send_ok then
                 close_quietly(client)
                 table.remove(chat_sockets, i)
                 chat_buffer[client] = nil
+                chat_send_queue[client] = nil
+            end
+        end
+    elseif chat_connecting then
+        local _, writable = socket.select({}, { chat_connecting }, 0)
+        if writable and #writable > 0 then
+            local peer_ip = chat_connecting:getpeername()
+            if peer_ip then
+                chat_client = chat_connecting
+                chat_connecting = nil
+                chat_send_queue.client = {}
+                queue_tcp(chat_client, "client", player_name .. " entrou na conversa\n")
+                status = "Conectado ao chat em " .. address
+            else
+                close_quietly(chat_connecting)
+                chat_connecting = nil
+                status = "Falha TCP: conexão recusada ou host inacessível."
             end
         end
     elseif chat_client then
         local err = poll_tcp_lines(chat_client, "client", add_chat)
-        if err == "closed" then
+        local send_ok = flush_tcp(chat_client, "client")
+        if err == "closed" or not send_ok then
             status = "Conexão encerrada pelo servidor."
             close_quietly(chat_client)
             chat_client = nil
             chat_buffer.client = nil
+            chat_send_queue.client = nil
         end
     end
 
     if key(rl.KEY_ENTER) and chat_input ~= "" then
         local message = player_name .. ": " .. chat_input
         if chat_client then
-            chat_client:send(message .. "\n")
+            queue_tcp(chat_client, "client", message .. "\n")
             add_chat(message)
         elseif chat_server then
             broadcast_chat(message)
