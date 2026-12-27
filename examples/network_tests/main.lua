@@ -404,6 +404,30 @@ local function menu_update()
 
     if pointer_click then
         local px, py = pointer_click.x, pointer_click.y
+        if input_mode == "address" then
+            local key_y = top + 60
+            local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫" }
+            local cols = 4
+            local kw = (card_w - gap * (cols - 1)) / cols
+            local kh = math.max(34, math.min(54, math.floor((h - key_y - 70) / 3) - gap))
+            for i, value in ipairs(keys) do
+                local col = (i - 1) % cols
+                local row = math.floor((i - 1) / cols)
+                local x = margin + col * (kw + gap)
+                local y = key_y + row * (kh + gap)
+                if point_in_rect(px, py, x, y, kw, kh) then
+                    if value == "⌫" then input_text = input_text:sub(1, -2)
+                    elseif #input_text < 48 then input_text = input_text .. value end
+                    return
+                end
+            end
+            local done_y = key_y + 3 * (kh + gap)
+            if point_in_rect(px, py, margin, done_y, card_w, 42) then
+                if input_text ~= "" then address = input_text end
+                input_mode = nil
+                status = "Servidor definido: " .. address
+            end
+        else
         for i, item in ipairs({
             { id = "2d", y = top },
             { id = "3d", y = top + row_h + gap },
@@ -439,32 +463,7 @@ local function menu_update()
             input_mode = "address"
             input_text = address
             status = "Digite o IP do host e confirme."
-        elseif input_mode == "address" then
-            local key_y = address_y + 52
-            local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫" }
-            local cols = 4
-            local kw = (card_w - gap * (cols - 1)) / cols
-            local kh = 34
-            for i, value in ipairs(keys) do
-                local col = (i - 1) % cols
-                local row = math.floor((i - 1) / cols)
-                local x = margin + col * (kw + gap)
-                local y = key_y + row * (kh + gap)
-                if point_in_rect(px, py, x, y, kw, kh) then
-                    if value == "⌫" then
-                        input_text = input_text:sub(1, -2)
-                    elseif #input_text < 48 then
-                        input_text = input_text .. value
-                    end
-                    return
-                end
-            end
-            local done_y = key_y + 3 * (kh + gap)
-            if point_in_rect(px, py, margin, done_y, card_w, 38) then
-                if input_text ~= "" then address = input_text end
-                input_mode = nil
-                status = "Servidor definido: " .. address
-            end
+        end
         end
     end
 
@@ -492,6 +491,29 @@ local function menu_draw()
     rl.ClearBackground({ r = 15, g = 22, b = 35, a = 255 })
     draw("SELENE NETWORKING LAB", margin, 16, title_size, rl.RAYWHITE)
     draw("Demonstrações multiplayer", margin, 16 + title_size + 6, text_size, rl.SKYBLUE)
+
+    if input_mode == "address" then
+        rl.DrawRectangle(margin, top, card_w, 44, { r = 42, g = 58, b = 76, a = 255 })
+        draw("IP do host: " .. input_text .. "_", margin + 10, top + 12, text_size, rl.RAYWHITE)
+        local key_y = top + 60
+        local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫" }
+        local cols = 4
+        local kw = (card_w - gap * (cols - 1)) / cols
+        local kh = math.max(34, math.min(54, math.floor((h - key_y - 70) / 3) - gap))
+        for i, value in ipairs(keys) do
+            local col = (i - 1) % cols
+            local row = math.floor((i - 1) / cols)
+            local x = margin + col * (kw + gap)
+            local y = key_y + row * (kh + gap)
+            rl.DrawRectangle(x, y, kw, kh, { r = 54, g = 70, b = 88, a = 255 })
+            draw(value, x + kw / 2 - 5, y + math.floor(kh / 2) - 9, text_size, rl.RAYWHITE)
+        end
+        local done_y = key_y + 3 * (kh + gap)
+        rl.DrawRectangle(margin, done_y, card_w, 42, { r = 38, g = 112, b = 76, a = 255 })
+        draw("CONFIRMAR IP", margin + 12, done_y + 12, text_size, rl.RAYWHITE)
+        draw("Digite o endereço do dispositivo HOST.", margin, h - 22, math.max(10, text_size - 3), rl.SKYBLUE)
+        return
+    end
 
     local items = {
         { id = "2d", title = "Arena 2D multiplayer", detail = "ENet / UDP - sincronização de movimento" },
