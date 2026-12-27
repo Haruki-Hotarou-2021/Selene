@@ -825,6 +825,12 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
       -- restaura UNSPECIFIED (padrão do Android), nunca herda a do jogo filho.
       pcall(android.setOrientation, saved.orientation or 8)
     end
+
+    -- A janela nativa é compartilhada entre contextos, mas as dimensões
+    -- lógicas pertencem a cada tela. Ao sair do filho, restaura as do pai.
+    if saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+      pcall(apply_initwindow_size, saved.w, saved.h)
+    end
   elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
     pcall(apply_initwindow_size, saved.w, saved.h)
   end
@@ -876,6 +882,19 @@ local function run_once(path, opts)
   if depth() == 0 then
     saved.window = state.window
     saved.audio = state.audio
+  end
+
+  -- O bootstrap pode ter criado a janela antes de o Launcher registrar
+  -- as dimensões no contexto raiz. Captura o tamanho lógico real uma vez,
+  -- para que a restauração após um jogo filho tenha valores confiáveis.
+  if (type(saved.w) ~= "number" or saved.w <= 0 or type(saved.h) ~= "number" or saved.h <= 0)
+    and call("IsWindowReady") then
+    local current_w = call("GetScreenWidth")
+    local current_h = call("GetScreenHeight")
+    if type(current_w) == "number" and current_w > 0
+      and type(current_h) == "number" and current_h > 0 then
+      saved.w, saved.h = current_w, current_h
+    end
   end
   state.prev_end, state.t0 = nil, nil -- a troca de tela não conta como frame lento
   state.esc_frame = -1
