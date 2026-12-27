@@ -4945,6 +4945,15 @@ static void SeleneRegisterRaylibFilesystem(void)
 
 /* Called by the Lua frame poller; Core then drains platform events on this
  * same thread, which is the only thread allowed to access the Lua state. */
+#if defined(__linux__) && !defined(__ANDROID__)
+static int SeleneLuaSetDesktopGamePath(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    lua_pushboolean(L, SelenePlatformVFSSetDesktopGamePath(path));
+    return 1;
+}
+#endif
+
 static int SeleneLuaCorePump(lua_State *L)
 {
     (void)L;
@@ -4962,6 +4971,10 @@ static int StartSelene(lua_State *L)
 
     lua_pushcfunction(L, SeleneLuaCorePump);
     lua_setglobal(L, "__selene_core_pump");
+#if defined(__linux__) && !defined(__ANDROID__)
+    lua_pushcfunction(L, SeleneLuaSetDesktopGamePath);
+    lua_setglobal(L, "__selene_set_desktop_game_path");
+#endif
 
     lua_getglobal(L, "require");
 
