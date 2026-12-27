@@ -127,16 +127,32 @@ static void SeleneRefreshAndroidFramebuffer(int logicalWidth, int logicalHeight,
     CORE.Window.renderOffset.x = 0;
     CORE.Window.renderOffset.y = 0;
 
-    // Follow the same framebuffer initialization sequence used by
-    // InitGraphicsDevice() during InitWindow(). SetupFramebuffer() calculates
-    // screenScale and renderOffset from the requested logical screen size and
-    // the current Android display size.
+    // Recalculate the logical-to-physical scale for the current surface.
+    // SetupFramebuffer() computes renderOffset for Raylib's old native-buffer
+    // geometry. Selene keeps the ANativeWindow at the full Android surface
+    // size (0x0 buffer geometry), so those offsets belong to a different
+    // coordinate space and must be recalculated for the actual surface.
     SetupFramebuffer(displayWidth, displayHeight);
 
-    // InitGraphicsDevice() finalizes the default render target this way after
-    // SetupFramebuffer(): render/currentFbo use the requested screen size.
-    // Reproduce that sequence here instead of keeping dimensions from the
-    // previous orientation or from an earlier framebuffer configuration.
+    float surfaceScale = 1.0f;
+    if ((CORE.Window.screen.width > displayWidth) ||
+        (CORE.Window.screen.height > displayHeight))
+    {
+        float widthScale = (float)displayWidth/(float)CORE.Window.screen.width;
+        float heightScale = (float)displayHeight/(float)CORE.Window.screen.height;
+        surfaceScale = (widthScale < heightScale)? widthScale : heightScale;
+    }
+
+    int scaledWidth = (int)roundf((float)CORE.Window.screen.width*surfaceScale);
+    int scaledHeight = (int)roundf((float)CORE.Window.screen.height*surfaceScale);
+
+    // Center the logical viewport inside the real Android surface. The
+    // screenScale matrix handles downscaling; renderOffset supplies only the
+    // remaining letterbox/pillarbox origin used by SetupViewport()/2.
+    CORE.Window.renderOffset.x = (float)(displayWidth - scaledWidth);
+    CORE.Window.renderOffset.y = (float)(displayHeight - scaledHeight);
+
+    // Raylib's default render target and projection remain in logical units.
     CORE.Window.render.width = CORE.Window.screen.width;
     CORE.Window.render.height = CORE.Window.screen.height;
     CORE.Window.currentFbo.width = CORE.Window.render.width;
