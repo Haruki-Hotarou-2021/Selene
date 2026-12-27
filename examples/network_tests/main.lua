@@ -244,6 +244,25 @@ local function broadcast_chat(line, except)
     end
 end
 
+local function poll_tcp_lines(sock, buffer_key, on_line)
+    local chunk, err, partial = sock:receive(4096)
+    local bytes = chunk or partial
+    if bytes and #bytes > 0 then
+        chat_buffer[buffer_key] = (chat_buffer[buffer_key] or "") .. bytes
+    end
+
+    local buffer = chat_buffer[buffer_key] or ""
+    while true do
+        local newline = buffer:find("\\n", 1, true)
+        if not newline then break end
+        local line = buffer:sub(1, newline - 1):gsub("\\r$", "")
+        buffer = buffer:sub(newline + 1)
+        if line ~= "" then on_line(line) end
+    end
+    chat_buffer[buffer_key] = buffer
+    return err
+end
+
 local function update_chat()
     if chat_server then
         while true do
@@ -256,39 +275,29 @@ local function update_chat()
         end
         for i = #chat_sockets, 1, -1 do
             local client = chat_sockets[i]
-            local line, err, partial = client:receive("*l")
-            if line then
+            local err = poll_tcp_lines(client, client, function(line)
                 broadcast_chat(line, client)
-            elseif err == "closed" then
+            end)
+            if err == "closed" then
                 close_quietly(client)
                 table.remove(chat_sockets, i)
                 chat_buffer[client] = nil
-            elseif partial and #partial > 0 then
-                chat_buffer[client] = (chat_buffer[client] or "") .. partial
             end
         end
     elseif chat_client then
-        while true do
-            local line, err, partial = chat_client:receive("*l")
-            if line then
-                add_chat(line)
-            elseif err == "closed" then
-                status = "Conexão encerrada pelo servidor."
-                close_quietly(chat_client)
-                chat_client = nil
-                break
-            elseif partial and #partial > 0 then
-                chat_buffer.client = (chat_buffer.client or "") .. partial
-            else
-                break
-            end
+        local err = poll_tcp_lines(chat_client, "client", add_chat)
+        if err == "closed" then
+            status = "Conexão encerrada pelo servidor."
+            close_quietly(chat_client)
+            chat_client = nil
+            chat_buffer.client = nil
         end
     end
 
     if key(rl.KEY_ENTER) and chat_input ~= "" then
         local message = player_name .. ": " .. chat_input
         if chat_client then
-            chat_client:send(message .. "\n")
+            chat_client:send(message .. "\\n")
             add_chat(message)
         elseif chat_server then
             broadcast_chat(message)
