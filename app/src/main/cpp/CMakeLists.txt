@@ -20,6 +20,92 @@ if(NOT APP_LIB_NAME)
 endif()
 project("${APP_LIB_NAME}" LANGUAGES C CXX)
 
+# -----------------------------------------------------------------------------
+# Cross-platform networking (LuaSocket + ENet/lua-enet)
+# -----------------------------------------------------------------------------
+include(FetchContent)
+
+FetchContent_Declare(selene_luasocket
+    GIT_REPOSITORY https://github.com/lunarmodules/luasocket.git
+    GIT_TAG 95b7efa9da506ef968c1347edf3fc56370f0deed
+    GIT_SHALLOW FALSE)
+FetchContent_Declare(selene_enet
+    GIT_REPOSITORY https://github.com/lsalzman/enet.git
+    GIT_TAG 2662c0de09e36f2a2030ccc2c528a3e4c9e8138a
+    GIT_SHALLOW FALSE)
+FetchContent_Declare(selene_lua_enet
+    GIT_REPOSITORY https://github.com/leafo/lua-enet.git
+    GIT_TAG 14a8c12e8baaa5fb47b7eed404dab9eaf3c17d39
+    GIT_SHALLOW FALSE)
+
+FetchContent_GetProperties(selene_luasocket)
+if(NOT selene_luasocket_POPULATED)
+    FetchContent_Populate(selene_luasocket)
+endif()
+FetchContent_GetProperties(selene_enet)
+if(NOT selene_enet_POPULATED)
+    FetchContent_Populate(selene_enet)
+endif()
+FetchContent_GetProperties(selene_lua_enet)
+if(NOT selene_lua_enet_POPULATED)
+    FetchContent_Populate(selene_lua_enet)
+endif()
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(SELENE_NETWORK_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/network")
+file(MAKE_DIRECTORY "${SELENE_NETWORK_GENERATED_DIR}")
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/tools/embed_network_modules.py"
+        "${selene_luasocket_SOURCE_DIR}/src"
+        "${SELENE_NETWORK_GENERATED_DIR}/network_lua_modules.h"
+    RESULT_VARIABLE SELENE_NETWORK_EMBED_RESULT)
+if(NOT SELENE_NETWORK_EMBED_RESULT EQUAL 0)
+    message(FATAL_ERROR "Failed to embed LuaSocket Lua modules.")
+endif()
+
+set(SELENE_NETWORK_COMMON_SOURCES
+    "${selene_luasocket_SOURCE_DIR}/src/luasocket.c"
+    "${selene_luasocket_SOURCE_DIR}/src/timeout.c"
+    "${selene_luasocket_SOURCE_DIR}/src/buffer.c"
+    "${selene_luasocket_SOURCE_DIR}/src/io.c"
+    "${selene_luasocket_SOURCE_DIR}/src/auxiliar.c"
+    "${selene_luasocket_SOURCE_DIR}/src/options.c"
+    "${selene_luasocket_SOURCE_DIR}/src/inet.c"
+    "${selene_luasocket_SOURCE_DIR}/src/except.c"
+    "${selene_luasocket_SOURCE_DIR}/src/select.c"
+    "${selene_luasocket_SOURCE_DIR}/src/tcp.c"
+    "${selene_luasocket_SOURCE_DIR}/src/udp.c"
+    "${selene_luasocket_SOURCE_DIR}/src/compat.c"
+    "${selene_luasocket_SOURCE_DIR}/src/mime.c"
+    "${selene_lua_enet_SOURCE_DIR}/enet.c"
+    "${selene_enet_SOURCE_DIR}/callbacks.c"
+    "${selene_enet_SOURCE_DIR}/compress.c"
+    "${selene_enet_SOURCE_DIR}/host.c"
+    "${selene_enet_SOURCE_DIR}/list.c"
+    "${selene_enet_SOURCE_DIR}/packet.c"
+    "${selene_enet_SOURCE_DIR}/peer.c"
+    "${selene_enet_SOURCE_DIR}/protocol.c")
+
+function(selene_add_network_support target)
+    target_sources(${target} PRIVATE ${SELENE_NETWORK_COMMON_SOURCES})
+    target_include_directories(${target} PRIVATE
+        "${selene_luasocket_SOURCE_DIR}/src"
+        "${selene_enet_SOURCE_DIR}/include"
+        "${SELENE_NETWORK_GENERATED_DIR}")
+    target_compile_definitions(${target} PRIVATE LUA_COMPAT_MODULE)
+    if(WIN32)
+        target_sources(${target} PRIVATE
+            "${selene_luasocket_SOURCE_DIR}/src/wsocket.c"
+            "${selene_enet_SOURCE_DIR}/win32.c")
+        target_link_libraries(${target} PRIVATE ws2_32 winmm)
+    else()
+        target_sources(${target} PRIVATE
+            "${selene_luasocket_SOURCE_DIR}/src/usocket.c"
+            "${selene_enet_SOURCE_DIR}/unix.c")
+    endif()
+endfunction()
+
 # Generated ABI and FFI validation units use the C17 mode of Box2D/Box3D.
 set_source_files_properties(
     "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
@@ -185,6 +271,8 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     else()
         add_executable(selene ${SOURCES})
     endif()
+
+    selene_add_network_support(selene)
 
     target_sources(selene PRIVATE
         "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
@@ -675,6 +763,8 @@ include_directories("${CMAKE_ANDROID_NDK}/sources/android/native_app_glue/")
 # -----------------------------------------------------------------------------
 
 add_library(${APP_LIB_NAME} SHARED ${SOURCES})
+
+selene_add_network_support(${APP_LIB_NAME})
 
 target_sources(${APP_LIB_NAME} PRIVATE
     "${CMAKE_SOURCE_DIR}/deps/api/box2d/box2d_abi.c"
