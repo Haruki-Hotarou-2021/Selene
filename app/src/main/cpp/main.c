@@ -11,6 +11,7 @@
 #include "platform/platform.h"
 #include "core.h"
 #include "core_internal.h"
+#include "platform/network/network_modules.h"
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -2372,6 +2373,11 @@ static int ProtectedRegisterCoreModules(lua_State *L)
     if (!RegisterSeleneVFSLuaModule(L))
     {
         return luaL_error(L, "unable to register selene.vfs module");
+    }
+
+    if (!SeleneRegisterNetworkModules(L))
+    {
+        return luaL_error(L, "unable to register LuaSocket/ENet modules");
     }
 
     return 0;
