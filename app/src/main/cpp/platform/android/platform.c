@@ -115,17 +115,38 @@ static void SeleneLifeResize(int width, int height)
     if (width <= 0 || height <= 0) return;
 
     /*
-     * A single resize path is shared with desktop:
-     * - Android has already received its new native surface from the OS.
-     * - SetWindowSize synchronizes Raylib's logical framebuffer, render
-     *   target, projection and viewport against that surface.
-     * - Only after the graphics state is coherent do we notify Lua.
+     * Android has already delivered its new native surface. Let the Launcher
+     * select the logical dimensions (fixed aspect ratio, automatic size or
+     * fullscreen) before notifying the game's resize callback.
      *
-     * Do not refresh the framebuffer from Android APP_CMD_* callbacks:
-     * those callbacks are independent of this lifecycle notification and
-     * can race with the EGL surface/context transition.
+     * Do not refresh the framebuffer from APP_CMD_* callbacks: they can race
+     * with the EGL surface/context transition.
      */
-    if (IsWindowReady()) SetWindowSize(width, height);
+    if (IsWindowReady())
+    {
+        bool handled = false;
+        if (s_lifecycle_L)
+        {
+            lua_getglobal(s_lifecycle_L, "__selene_launcher_resize");
+            if (lua_isfunction(s_lifecycle_L, -1))
+            {
+                lua_pushinteger(s_lifecycle_L, width);
+                lua_pushinteger(s_lifecycle_L, height);
+                if (lua_pcall(s_lifecycle_L, 2, 1, 0) == LUA_OK)
+                {
+                    handled = lua_toboolean(s_lifecycle_L, -1) != 0;
+                    lua_pop(s_lifecycle_L, 1);
+                }
+                else
+                {
+                    TraceLog(LOG_WARNING, "Launcher Android resize: %s", lua_tostring(s_lifecycle_L, -1));
+                    lua_pop(s_lifecycle_L, 1);
+                }
+            }
+            else lua_pop(s_lifecycle_L, 1);
+        }
+        if (!handled) SetWindowSize(width, height);
+    }
 
     if (!s_lifecycle_L) return;
 
