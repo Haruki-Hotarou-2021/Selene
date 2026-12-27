@@ -87,6 +87,7 @@ local function new_ctx()
     pending_flags = 0,
     cursor_hidden = false, cursor_disabled = false, mouse_cursor = 0,
     orientation = nil, orientation_explicit = false,
+    aspect_ratio = nil, auto_size = false, aspect_ratio_enabled = true,
   }
 end
 
@@ -213,10 +214,13 @@ local function apply_initwindow_size(w, h)
     -- A janela nativa já foi criada pelo init.lua. No Android, InitWindow()
     -- dentro de um jogo é somente um wrapper: atualiza as dimensões gráficas
     -- através de SetWindowSize(), sem solicitar ou inferir orientação.
+    c.auto_size = auto
     if not auto then
+      c.aspect_ratio = w / h
       call("SetWindowSize", w, h)
       c.w, c.h = w, h
     else
+      c.aspect_ratio = nil
       local current_w = call("GetScreenWidth")
       local current_h = call("GetScreenHeight")
       c.w, c.h = current_w or w, current_h or h
@@ -326,6 +330,36 @@ function guards.InitWindow(w, h, title)
   c.pending_flags = 0
   apply_initwindow_size(w, h)
   apply_initwindow_title(title)
+end
+
+-- Processa mudanças da superfície Android sem alterar o callback resize()
+-- do jogo. O tamanho informado pelo sistema é a área física disponível.
+function launcher._on_android_resize(width, height)
+  if not android_runtime() or type(width) ~= "number" or type(height) ~= "number"
+      or width <= 0 or height <= 0 then
+    return false
+  end
+
+  local c = state.cur
+  local target_w, target_h = width, height
+  local fullscreen = call("IsWindowFullscreen")
+  if fullscreen == nil then fullscreen = call("IsWindowState", 2) end
+
+  if c.aspect_ratio_enabled and not c.auto_size and not fullscreen
+      and type(c.aspect_ratio) == "number" and c.aspect_ratio > 0 then
+    local ratio = c.aspect_ratio
+    if (width / height) > ratio then
+      target_h = height
+      target_w = math.floor(height * ratio + 0.5)
+    else
+      target_w = width
+      target_h = math.floor(width / ratio + 0.5)
+    end
+  end
+
+  call("SetWindowSize", target_w, target_h)
+  c.w, c.h = target_w, target_h
+  return true
 end
 
 function guards.CloseWindow()
@@ -685,6 +719,13 @@ function launcher.install()
       end
     end
   end
+
+  -- Callback nativo executado após o Android entregar uma nova superfície.
+  -- Retorna true quando o Launcher aplicou SetWindowSize e evita o fallback
+  -- nativo que usaria as dimensões físicas sem considerar o aspect ratio.
+  rawset(_G, "__selene_launcher_resize", function(width, height)
+    return launcher._on_android_resize(width, height)
+  end)
 
   -- Cada contexto (main.lua e cada jogo) mantém sua própria orientação.
   -- O hook fica dentro da API Android, assim também captura aliases como
@@ -1055,6 +1096,23 @@ function launcher.set_main(path)
 end
 
 function launcher.get_main() return state.main_path end
+
+-- Ativa/desativa a preservação do aspect ratio no resize Android.
+-- A configuração pertence ao contexto atual (cada jogo mantém a sua).
+function launcher.set_aspect_ratio_enabled(enabled)
+  assert(type(enabled) == "boolean", "set_aspect_ratio_enabled: esperado boolean")
+  local previous = state.cur.aspect_ratio_enabled
+  state.cur.aspect_ratio_enabled = enabled
+  return previous
+end
+
+function launcher.is_aspect_ratio_enabled()
+  return state.cur.aspect_ratio_enabled
+end
+
+-- Aliases curtos para uso em scripts de jogo.
+launcher.set_aspect_ratio = launcher.set_aspect_ratio_enabled
+launcher.get_aspect_ratio_enabled = launcher.is_aspect_ratio_enabled
 
 -- Executa o script principal como uma tela (útil se o pai for só um boot)
 function launcher.run_main(opts) return launcher.run(state.main_path, opts) end
