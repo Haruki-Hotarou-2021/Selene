@@ -32,7 +32,6 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
-local rm = try_require("raymob")
 local ui = try_require("selene.ui")
 
 --- Log tolerante a falhas (a tela de erro roda quando algo já quebrou).
@@ -326,20 +325,7 @@ local function copy_error()
 end
 
 local function restart_app()
-    -- 1) Caminho nativo: SafFolder.restartApp() (Java + AlarmManager).
-    if rm ~= nil then
-        local fn = rm.RaymobRestartApp
-
-        if type(fn) == "function" then
-            local ok, result = pcall(fn)
-
-            if ok and result then
-                return true
-            end
-        end
-    end
-
-    -- 2) Fallback: encerra o processo; o Android reabre o app.
+    -- No native restart bridge is required by the error screen.
     pcall(rl.CloseWindow)
     os.exit(0)
 end
@@ -626,9 +612,17 @@ local function open_window()
         return true
     end
 
-    local flags = 0
+    local platform = rawget(_G, "__selene_platform") or ""
+    local width, height = 1280, 720
 
-    if rl.FLAG_WINDOW_RESIZABLE then
+    if platform == "android" or platform == "web" then
+        width, height = 0, 0
+    end
+
+    local flags = 0
+    if platform == "web" and rl.FLAG_FULLSCREEN_MODE then
+        flags = flags + rl.FLAG_FULLSCREEN_MODE
+    elseif platform ~= "android" and platform ~= "web" and rl.FLAG_WINDOW_RESIZABLE then
         flags = flags + rl.FLAG_WINDOW_RESIZABLE
     end
 
@@ -636,7 +630,7 @@ local function open_window()
         rl.SetConfigFlags(flags)
     end
 
-    rl.InitWindow(960, 540, "Selene - Erro")
+    rl.InitWindow(width, height, "Selene - Erro")
 
     return rl.IsWindowReady()
 end

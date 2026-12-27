@@ -1,0 +1,51 @@
+#include "../platform.h"
+#include "physfs.h"
+#include <stdint.h>
+
+#include <stdio.h>
+#include <stdarg.h>
+
+static void SelenePlatformSetLuaIdentity(lua_State *L)
+{
+    if (L == NULL) return;
+
+    lua_pushboolean(L, 0);
+    lua_setglobal(L, "__selene_android");
+
+    lua_pushliteral(L, "linux");
+    lua_setglobal(L, "__selene_platform");
+}
+
+void SelenePlatformLogInfo(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    fprintf(stderr, "[Selene] ");
+    vfprintf(stderr, format, args);
+    fputc('\n', stderr);
+    va_end(args);
+}
+
+void SelenePlatformLogError(const char *message)
+{
+    if (message == NULL) message = "unknown error";
+    fprintf(stderr, "[Selene] ERROR: %s\n", message);
+    fflush(stderr);
+}
+
+void SelenePlatformInitialize(lua_State *L)
+{
+    SelenePlatformSetLuaIdentity(L);
+}
+
+#include "../physfs_vfs.inc"
+
+void SelenePlatformShutdown(void)
+{
+    /* This adapter has no persistent native lifecycle hooks to release. */
+}
+
+void SelenePlatformPump(void)
+{
+    /* Reserved for platform work that must run on the Core thread. */
+}

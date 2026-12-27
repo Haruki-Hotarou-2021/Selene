@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Selene
+Comment=Selene Framework
+Exec=selene %F
+Icon=Selene
+MimeType=text/x-lua;
+Terminal=false
+Categories=Game;Development;

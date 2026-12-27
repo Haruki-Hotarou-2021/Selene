@@ -36,7 +36,7 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
-local rm = try_require("raymob")
+local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 
 --- Log tolerante a falhas.
@@ -108,16 +108,6 @@ local function is_missing_main(err)
     return name == "main.lua"
 end
 
-local function describe_failure(alias, err)
-    if is_missing_main(err) then
-        state.status = "main.lua não encontrado em \"" .. tostring(alias) .. "\"."
-    else
-        state.status = "Erro ao carregar main.lua em \"" .. tostring(alias) .. "\"."
-    end
-
-    state.detail = tostring(err or "")
-end
-
 -----------------------------------------------------------------------
 -- Ações
 -----------------------------------------------------------------------
@@ -128,40 +118,86 @@ local function quit()
     pcall(rl.CloseWindow)
 end
 
-local function pick_folder(load)
-    if rm == nil or type(rm.WaitOpenFolder) ~= "function" then
-        state.status = "Seletor de pastas indisponível neste dispositivo."
-        state.detail = "O binding raymob.WaitOpenFolder não foi carregado."
-        return false
+local function pick_folder(_load)
+    if vfs == nil or type(vfs.OpenFolder) ~= "function"
+        or type(vfs.PollOpenFolder) ~= "function"
+        or type(vfs.IsOpenFolderPending) ~= "function" then
+        error("Selene API VFS: o seletor de pastas não disponibilizou OpenFolder/PollOpenFolder.", 0)
+    end
+
+    local ok, opened = pcall(vfs.OpenFolder)
+    if not ok or not opened then
+        error("Selene VFS: não foi possível abrir o seletor de pastas: "
+            .. tostring(opened or "a plataforma recusou a solicitação."), 0)
     end
 
     state.busy = true
+    state.picker_pending = true
     state.status = "Aguardando a seleção da pasta..."
     state.detail = nil
+    return false
+end
 
-    local ok, alias = pcall(rm.WaitOpenFolder, -1)
-
-    state.busy = false
-
-    if not ok or type(alias) ~= "string" or alias == "" then
-        state.status = "Nenhuma pasta selecionada."
-        state.detail = "Toque em \"Selecionar pasta do jogo\" para tentar de novo."
-        return false
-    end
-
+local function finish_picked_folder(load, alias)
     _G.SAF_ALIAS = alias
-
     state.status = "Procurando main.lua em \"" .. alias .. "\"..."
 
     local loaded, err = load(alias)
-
     if loaded then
         state.started = true
+        state.busy = false
+        state.picker_pending = false
         return true
     end
 
-    describe_failure(alias, err)
+    state.busy = false
+    state.picker_pending = false
+    if is_missing_main(err) then
+        state.status = "main.lua não encontrado em \"" .. tostring(alias) .. "\"."
+        state.detail = nil
+        return false
+    end
+    error(err, 0)
+end
 
+local function process_picker(load)
+    if not state.picker_pending then return false end
+
+    local ok, alias = pcall(vfs.PollOpenFolder)
+    if not ok then
+        state.busy = false
+        state.picker_pending = false
+        error("Selene API VFS: falha em PollOpenFolder: " .. tostring(alias), 0)
+    end
+
+    if type(alias) == "string" and alias ~= "" then
+        return finish_picked_folder(load, alias)
+    end
+
+    local pending_ok, pending = pcall(vfs.IsOpenFolderPending)
+    if not pending_ok then
+        state.busy = false
+        state.picker_pending = false
+        error("Selene API VFS: falha em IsOpenFolderPending: " .. tostring(pending), 0)
+    end
+    if not pending then
+        if type(vfs.WasOpenFolderCancelled) ~= "function" then
+            error("Selene API VFS: WasOpenFolderCancelled indisponível.", 0)
+        end
+        local cancelled_ok, cancelled = pcall(vfs.WasOpenFolderCancelled)
+        if not cancelled_ok then
+            error("Selene API VFS: falha em WasOpenFolderCancelled: " .. tostring(cancelled), 0)
+        end
+        state.busy = false
+        state.picker_pending = false
+        if cancelled then
+            state.status = "Seleção cancelada."
+            state.detail = nil
+        else
+            state.status = "Nenhuma pasta selecionada."
+            state.detail = nil
+        end
+    end
     return false
 end
 
@@ -178,13 +214,11 @@ local function retry(load)
 
     if is_missing_main(err) then
         state.status = "main.lua não foi encontrado."
-    else
-        state.status = "Erro ao carregar main.lua."
+        state.detail = nil
+        return false
     end
 
-    state.detail = tostring(err or "")
-
-    return false
+    error(err, 0)
 end
 
 -----------------------------------------------------------------------
@@ -344,117 +378,6 @@ local function draw_header(w, header)
     end
 end
 
-local function draw_status(w, h, layout)
-    local L = layout.L
-    local s = L.s
-
-    local x = L.pad
-    local y = layout.header.bottom + math.floor(16 * s)
-    local width = w - L.pad * 2
-    local height = layout.top - layout.gap - y
-
-    -- Never let the status card collide with the buttons.  On very
-    -- short screens the card is simply omitted.
-    if height < math.floor(48 * s) then
-        return
-    end
-
-    local max_height = math.floor(220 * s)
-
-    if height > max_height then
-        height = max_height
-    end
-
-    local rec = { x = x, y = y, width = width, height = height }
-
-    ui.panel(rec, {
-        fill = C.panel,
-        line = C.panel_line,
-        radius = 0.08,
-        thickness = L.border,
-    })
-
-    -- Accent bar
-    rl.DrawRectangle(
-        math.floor(x + 1),
-        math.floor(y + 10 * s),
-        math.max(2, math.floor(4 * s)),
-        math.max(8, math.floor(height - 20 * s)),
-        state.busy and C.warn or C.accent
-    )
-
-    local padding = math.floor(18 * s)
-    local text_x = x + padding
-    local text_y = y + padding
-    local text_w = width - padding * 2 - math.floor(8 * s)
-    local bottom = y + height - padding
-
-    -- Status dot
-    local pulse = 0
-
-    if state.busy then
-        pulse = 0.5 + 0.5 * math.sin(ui.now() * 4.0)
-    end
-
-    ui.dot(
-        text_x + math.floor(5 * s),
-        text_y + math.floor(L.text * 0.55),
-        math.max(3, math.floor(5 * s)),
-        state.busy and C.warn or (state.status ~= nil and C.accent or C.muted),
-        pulse
-    )
-
-    local content_x = text_x + math.floor(16 * s)
-    local content_w = text_w - math.floor(16 * s)
-
-    if state.status == nil then
-        ui.text("Pronto para carregar um jogo.", content_x, text_y,
-            L.text, C.muted, false)
-        return
-    end
-
-    local status_lines, status_height = ui.wrap(
-        state.status, content_w, L.text, math.floor(4 * s)
-    )
-
-    local cursor_y = text_y
-
-    for i = 1, #status_lines do
-        local line = status_lines[i]
-        ui.text(line.text, content_x, cursor_y, L.text, C.warn, false)
-        cursor_y = cursor_y + line.height
-    end
-
-    if state.detail ~= nil and state.detail ~= "" and cursor_y < bottom then
-        cursor_y = cursor_y + math.floor(6 * s)
-
-        local detail_lines, detail_height = ui.wrap(
-            state.detail, content_w, L.small, math.floor(3 * s)
-        )
-
-        local available = bottom - cursor_y
-        local used = 0
-        local drawn = 0
-
-        for i = 1, #detail_lines do
-            local line = detail_lines[i]
-
-            if used + line.height > available then
-                break
-            end
-
-            ui.text(line.text, content_x, cursor_y, L.small, C.error, false)
-            cursor_y = cursor_y + line.height
-            used = used + line.height
-            drawn = drawn + 1
-        end
-
-        if drawn < #detail_lines then
-            ui.text("...", content_x, cursor_y, L.small, C.muted, false)
-        end
-    end
-end
-
 local function draw_buttons(layout)
     local mx, my = state.hover_x, state.hover_y
     local L = layout.L
@@ -495,9 +418,17 @@ local function open_window()
         return true
     end
 
-    local flags = 0
+    local platform = rawget(_G, "__selene_platform") or ""
+    local width, height = 1280, 720
 
-    if rl.FLAG_WINDOW_RESIZABLE then
+    if platform == "android" or platform == "web" then
+        width, height = 0, 0
+    end
+
+    local flags = 0
+    if platform == "web" and rl.FLAG_FULLSCREEN_MODE then
+        flags = flags + rl.FLAG_FULLSCREEN_MODE
+    elseif platform ~= "android" and platform ~= "web" and rl.FLAG_WINDOW_RESIZABLE then
         flags = flags + rl.FLAG_WINDOW_RESIZABLE
     end
 
@@ -505,7 +436,7 @@ local function open_window()
         rl.SetConfigFlags(flags)
     end
 
-    rl.InitWindow(960, 540, "Selene")
+    rl.InitWindow(width, height, "Selene")
 
     return rl.IsWindowReady()
 end
@@ -524,7 +455,16 @@ local function run_loop(load)
 
     state.load = load
 
-    while not rl.WindowShouldClose() do
+    while true do
+        -- The No Game screen uses raw Raylib calls (outside Launcher guards),
+        -- so explicitly drain queued Android lifecycle events once per frame.
+        local core_pump = rawget(_G, "__selene_core_pump")
+        if type(core_pump) == "function" then
+            local ok, err = pcall(core_pump)
+            if not ok then error("[Selene core pump] " .. tostring(err), 0) end
+        end
+        if rl.WindowShouldClose() then break end
+
         local w = rl.GetScreenWidth()
         local h = rl.GetScreenHeight()
 
@@ -539,10 +479,15 @@ local function run_loop(load)
             end
         end
 
+        -- SAF folder selection is asynchronous. Keep the raylib frame loop
+        -- alive while Android displays the system document picker.
+        if process_picker(load) then
+            return true
+        end
+
         rl.BeginDrawing()
         ui.background(w, h)
         draw_header(w, layout.header)
-        draw_status(w, h, layout)
         draw_buttons(layout)
         rl.EndDrawing()
     end
@@ -568,6 +513,7 @@ function M.show(load)
     state.press_active = false
     state.press_moved = false
     state.started = false
+    state.picker_pending = false
 
     -- Do not swallow Lua failures here.  Let the bootstrap propagate
     -- them to StartSelene(), where the native error-screen handler can

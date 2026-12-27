@@ -1,17 +1,16 @@
 -- AUTO-GENERATED FILE.
 -- Module: rcamera
--- Raylib version: 5.6-dev
--- Binding generator: 1.4.0
+-- Raylib version: 6.5-dev
+-- Binding generator: 3.0.0
 -- DO NOT EDIT MANUALLY.
 
 local ffi = require("ffi")
 
 -- Depends on raylib for shared types
 local _raylib = require("raylib")
+require("ffi_types")
 
 ffi.cdef[[
-
-
 
 /* Type aliases */
 
@@ -51,7 +50,7 @@ rcamera.CAMERA_CULL_DISTANCE_NEAR = 0.05
 rcamera.CAMERA_CULL_DISTANCE_FAR = 4000.0
 rcamera.CAMERA_MOVE_SPEED = 5.4
 rcamera.CAMERA_ROTATION_SPEED = 0.03
-rcamera.CAMERA_PAN_SPEED = 0.2
+rcamera.CAMERA_PAN_SPEED = 2.0
 rcamera.CAMERA_MOUSE_MOVE_SENSITIVITY = 0.003
 rcamera.CAMERA_ORBITAL_SPEED = 0.5
 

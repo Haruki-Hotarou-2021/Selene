@@ -1,5 +1,4 @@
 #include "physfs.h"
-#include "raymob.h"
 
 #include "lua.h"
 #include "lauxlib.h"
@@ -8,19 +7,14 @@
 #include "raylib.h"
 
 #include "raylib-lua.h"
-#include "raymob-lua.h"
 #include "selene.h"
+#include "platform/platform.h"
+#include "core.h"
+#include "core_internal.h"
 
-#include <android/log.h>
-
-#ifndef LOGI
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "selene", __VA_ARGS__)
-#endif
-#ifndef LOGE
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "selene", __VA_ARGS__)
-#endif
-
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -31,6 +25,10 @@
 #include <signal.h>
 #include <setjmp.h>
 #include <time.h>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 
 
@@ -80,9 +78,7 @@ static void SeleneLogError(const char *message)
         message = "unknown error";
     }
 
-    __android_log_print(ANDROID_LOG_ERROR, SELENE_LOG_TAG, "%s", message);
-    fprintf(stderr, "[Selene] ERROR: %s\n", message);
-    fflush(stderr);
+    SelenePlatformLogError(message);
 }
 
 
@@ -100,7 +96,9 @@ static void SeleneSignalHandler(int sig)
         case SIGABRT: sig_name = "SIGABRT (Abortado pelo sistema)"; break;
         case SIGFPE:  sig_name = "SIGFPE (Erro de Ponto Flutuante)"; break;
         case SIGILL:  sig_name = "SIGILL (Instrução Inválida)"; break;
+#ifdef SIGBUS
         case SIGBUS:  sig_name = "SIGBUS (Erro de Barramento)"; break;
+#endif
         default: break;
     }
 
@@ -126,7 +124,9 @@ static void SeleneInstallSignalHandlers(void)
     signal(SIGABRT, SeleneSignalHandler);
     signal(SIGFPE,  SeleneSignalHandler);
     signal(SIGILL,  SeleneSignalHandler);
+#ifdef SIGBUS
     signal(SIGBUS,  SeleneSignalHandler);
+#endif
 }
 
 
@@ -134,13 +134,7 @@ static void SeleneInstallSignalHandlers(void)
  * Embedded Lua module structure
  * ============================================================ */
 
-typedef struct EmbeddedLuaModule
-{
-    const char *name;
-    const char *source;
-    size_t size;
-    const char *chunk_name;
-} EmbeddedLuaModule;
+
 
 
 /* ============================================================
@@ -150,6 +144,8 @@ typedef struct EmbeddedLuaModule
 static char selene_original_require_key;
 static char selene_internal_context_key;
 static char selene_loading_root_key;
+static char selene_io_input_key;
+static char selene_io_output_key;
 
 
 /* ============================================================
@@ -197,7 +193,7 @@ static int SeleneIsRootLoading(lua_State *L)
 /* ============================================================
  * Lua VFS Loader & Searcher
  *
- * The Raymob VFS is the single source of truth for normal
+ * The Selene VFS is the single source of truth for normal
  * filesystem paths used by Lua.
  *
  * Unqualified paths:
@@ -238,12 +234,12 @@ static int SeleneLoadResolvedLuaFile(
     }
 
     /*
-     * The path has already been resolved by Raymob VFS.  Passing
-     * it back to RaymobVFSOpenFile() is therefore an explicit
+     * The path has already been resolved by Selene VFS.  Passing
+     * it back to SeleneVFSOpenFile() is therefore an explicit
      * namespace access and does not perform another priority scan.
      */
-    PHYSFS_File *file =
-        RaymobVFSOpenFile(
+    SeleneVFSStream *file =
+        SeleneVFSOpenFile(
             realPath,
             "r"
         );
@@ -252,7 +248,7 @@ static int SeleneLoadResolvedLuaFile(
     {
         lua_pushfstring(
             L,
-            "cannot open %s through Raymob VFS",
+            "cannot open %s through Selene VFS",
             realPath
         );
 
@@ -260,13 +256,13 @@ static int SeleneLoadResolvedLuaFile(
     }
 
     PHYSFS_sint64 file_length =
-        RaymobVFSFileLength(
+        SeleneVFSFileLength(
             file
         );
 
     if (file_length < 0)
     {
-        RaymobVFSFileClose(file);
+        SeleneVFSFileClose(file);
 
         lua_pushfstring(
             L,
@@ -282,7 +278,7 @@ static int SeleneLoadResolvedLuaFile(
         (uint64_t)SIZE_MAX
     )
     {
-        RaymobVFSFileClose(file);
+        SeleneVFSFileClose(file);
 
         lua_pushfstring(
             L,
@@ -308,7 +304,7 @@ static int SeleneLoadResolvedLuaFile(
 
     if (buffer == NULL)
     {
-        RaymobVFSFileClose(file);
+        SeleneVFSFileClose(file);
 
         lua_pushfstring(
             L,
@@ -326,7 +322,7 @@ static int SeleneLoadResolvedLuaFile(
     )
     {
         PHYSFS_sint64 amount =
-            RaymobVFSFileRead(
+            SeleneVFSFileRead(
                 file,
                 buffer + total_read,
                 (PHYSFS_uint64)(
@@ -337,11 +333,11 @@ static int SeleneLoadResolvedLuaFile(
         if (amount <= 0)
         {
             RL_FREE(buffer);
-            RaymobVFSFileClose(file);
+            SeleneVFSFileClose(file);
 
             lua_pushfstring(
                 L,
-                "cannot read %s through Raymob VFS",
+                "cannot read %s through Selene VFS",
                 realPath
             );
 
@@ -352,7 +348,7 @@ static int SeleneLoadResolvedLuaFile(
             (size_t)amount;
     }
 
-    RaymobVFSFileClose(file);
+    SeleneVFSFileClose(file);
 
     char chunk_name[1024];
 
@@ -402,7 +398,7 @@ static int SeleneLoadResolvedLuaFile(
 typedef struct SeleneReadPath
 {
     int backend;                            /* 1 = PhysicsFS, 2 = SAF */
-    RaymobVFSStorage storage;               /* backend 1 */
+    SeleneVFSStorage storage;               /* backend 1 */
     char virtualPath[SELENE_VFS_PATH_MAX];  /* backend 1 */
     char alias[64];                         /* backend 2 */
     char relative[SELENE_VFS_PATH_MAX];     /* both */
@@ -558,7 +554,7 @@ static int SeleneJoinRelativePath(
 
 static void SeleneSetPhysfsReadPath(
     SeleneReadPath *out,
-    RaymobVFSStorage storage,
+    SeleneVFSStorage storage,
     const char *virtualPath
 )
 {
@@ -574,7 +570,7 @@ static void SeleneSetPhysfsReadPath(
     );
 
     const char *relative = virtualPath;
-    const char *storageName = RaymobGetVFSStorageName(storage);
+    const char *storageName = SeleneVFSGetStorageName(storage);
 
     if (storageName != NULL)
     {
@@ -603,7 +599,7 @@ static void SeleneSetSafReadPath(
 )
 {
     out->backend = 2;
-    out->storage = RAYMOB_VFS_STORAGE_USER;
+    out->storage = SELENE_VFS_STORAGE_USER;
     out->virtualPath[0] = '\0';
 
     snprintf(
@@ -658,13 +654,36 @@ static int SeleneResolveReadPath(
     }
 
     /*
+     * The No Game picker passes the mount alias itself to the native loader.
+     * Treat that token as the selected folder's entry point (main.lua), not
+     * as a child path named after the folder. Without this case the resolver
+     * searched for "<mount>/<alias>" and reported a false not-found.
+     */
+    {
+        int mounts = SeleneVFSGetSafMountCount();
+        for (int i = 0; i < mounts; ++i)
+        {
+            const char *mounted = SeleneVFSGetSafMountAlias(i);
+            if (mounted != NULL && strcmp(filename, mounted) == 0)
+            {
+                if (SeleneVFSSafFileExists(mounted, "main.lua"))
+                {
+                    SeleneSetSafReadPath(out, mounted, "main.lua");
+                    return 2;
+                }
+                break;
+            }
+        }
+    }
+
+    /*
      * 1) Explicit SAF alias: Alias:path or Alias/path
      */
     {
         char alias[64];
         const char *relative = NULL;
 
-        if (RaymobSafParsePath(
+        if (SeleneVFSSafParsePath(
                 filename,
                 alias,
                 sizeof(alias),
@@ -694,9 +713,9 @@ static int SeleneResolveReadPath(
     if (SeleneHasExplicitVFSProtocol(filename))
     {
         char realPath[SELENE_VFS_PATH_MAX];
-        RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
+        SeleneVFSStorage storage = SELENE_VFS_STORAGE_INTERNAL;
 
-        if (!RaymobResolveVFSPathEx(
+        if (!SeleneVFSResolvePathEx(
                 filename,
                 realPath,
                 sizeof(realPath),
@@ -719,8 +738,8 @@ static int SeleneResolveReadPath(
      * 3) Game root SAF alias.
      */
     {
-        const char *alias = RaymobGetGameRootSafAlias();
-        const char *rootDir = RaymobGetGameRootDir();
+        const char *alias = SeleneVFSGetGameRootSAFAlias();
+        const char *rootDir = SeleneVFSGetGameRootDir();
 
         if (alias != NULL && alias[0] != '\0')
         {
@@ -732,7 +751,7 @@ static int SeleneResolveReadPath(
                     filename,
                     relative,
                     sizeof(relative)) &&
-                RaymobSafFileExists(alias, relative))
+                SeleneVFSSafFileExists(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
                 {
@@ -743,7 +762,7 @@ static int SeleneResolveReadPath(
                 return 2;
             }
 
-            if (RaymobSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
                 {
@@ -761,9 +780,9 @@ static int SeleneResolveReadPath(
      */
     {
         char realPath[SELENE_VFS_PATH_MAX];
-        RaymobVFSStorage storage = RAYMOB_VFS_STORAGE_INTERNAL;
+        SeleneVFSStorage storage = SELENE_VFS_STORAGE_INTERNAL;
 
-        if (RaymobResolveVFSPathEx(
+        if (SeleneVFSResolvePathEx(
                 filename,
                 realPath,
                 sizeof(realPath),
@@ -784,11 +803,11 @@ static int SeleneResolveReadPath(
      * 5) SAF mounts: default alias first, then every other mount.
      */
     {
-        RaymobSafPump();
+        SeleneCorePump();
 
-        const char *defaultAlias = RaymobGetDefaultSafAlias();
-        const char *rootDir = RaymobGetGameRootDir();
-        int mountCount = RaymobGetSafMountCount();
+        const char *defaultAlias = SeleneVFSGetDefaultSAFAlias();
+        const char *rootDir = SeleneVFSGetGameRootDir();
+        int mountCount = SeleneVFSGetSafMountCount();
 
         for (int i = -1; i < mountCount; ++i)
         {
@@ -805,7 +824,7 @@ static int SeleneResolveReadPath(
             }
             else
             {
-                alias = RaymobGetSafMountAlias(i);
+                alias = SeleneVFSGetSafMountAlias(i);
 
                 if (alias == NULL || alias[0] == '\0')
                 {
@@ -827,7 +846,7 @@ static int SeleneResolveReadPath(
                     filename,
                     relative,
                     sizeof(relative)) &&
-                RaymobSafFileExists(alias, relative))
+                SeleneVFSSafFileExists(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
                 {
@@ -838,7 +857,7 @@ static int SeleneResolveReadPath(
                 return 2;
             }
 
-            if (RaymobSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
                 {
@@ -864,7 +883,7 @@ static int SeleneLoadSafLuaFile(
 {
     int dataSize = 0;
 
-    unsigned char *data = RaymobSafLoadFileData(
+    unsigned char *data = SeleneVFSSafLoadFileData(
         alias,
         relative,
         &dataSize
@@ -918,7 +937,7 @@ static int SeleneLoadLuaFileFromVFS(
     lua_State *L,
     const char *filename,
     int allow_api,
-    RaymobVFSStorage *found_storage,
+    SeleneVFSStorage *found_storage,
     char *found_relative,
     size_t found_relative_size,
     char *found_alias,
@@ -937,7 +956,7 @@ static int SeleneLoadLuaFileFromVFS(
 
     if (found_storage != NULL)
     {
-        *found_storage = RAYMOB_VFS_STORAGE_INTERNAL;
+        *found_storage = SELENE_VFS_STORAGE_INTERNAL;
     }
 
     if (found_relative != NULL && found_relative_size > 0)
@@ -1107,9 +1126,9 @@ static int SeleneVFSLuaSearcher(lua_State *L)
     {
         char saf_list[512];
         saf_list[0] = '\0';
-        int n = RaymobGetSafMountCount();
+        int n = SeleneVFSGetSafMountCount();
         for (int i = 0; i < n; ++i) {
-            const char *a = RaymobGetSafMountAlias(i);
+            const char *a = SeleneVFSGetSafMountAlias(i);
             if (!a) continue;
             size_t used = strlen(saf_list);
             if (used > 0 && used + 2 < sizeof(saf_list))
@@ -1146,7 +1165,7 @@ static int SeleneVFSLuaSearcher(lua_State *L)
  *     package.searchers
  *
  * The VFS searcher is placed after package.preload whenever
- * possible, so embedded raylib/raymob modules retain priority.
+ * possible, so embedded raylib/Raylib modules retain priority.
  * ============================================================ */
 
 static void SeleneRegisterLuaVFS(
@@ -1433,15 +1452,14 @@ static int CallOriginalRequire(lua_State *L, const char *name)
  * External:
  *     require("selene")          -> allowed
  *     require("raylib")          -> allowed
- *     require("raymob")          -> allowed
- *     require("player")          -> VFS
+ *      *     require("player")          -> VFS
  *     require("selene.graphics") -> blocked
  *
  * Internal Selene:
  *     require("selene")          -> allowed
  *     require("selene.*")        -> allowed
  *     require("raylib")          -> allowed
- *     require("raymob")          -> allowed
+ *     require("Selene")          -> allowed
  *     require("player")          -> VFS
  * ============================================================ */
 
@@ -1460,6 +1478,14 @@ static int SeleneRequire(
             L
         );
 
+    /* Native platform APIs exposed as a private Selene submodule. */
+    if (strcmp(name, "selene.vfs") == 0)
+    {
+        lua_getglobal(L, "__selene_vfs");
+        if (lua_istable(L, -1)) return 1;
+        lua_pop(L, 1);
+        return luaL_error(L, "Selene VFS module is not initialized");
+    }
 
     /*
      * --------------------------------------------------------
@@ -1743,7 +1769,7 @@ static int SeleneRequire(
      * The original require() now sees our VFS searcher before
      * the normal Lua filesystem searcher.
      *
-     * raylib/raymob are already in package.preload and remain
+     * raylib is already in package.preload and remains
      * available normally.
      * --------------------------------------------------------
      */
@@ -1773,7 +1799,7 @@ static int SeleneRequire(
  *
  * Embedded Selene code may access its private selene.* modules.
  *
- * Normal files always pass through Raymob VFS.
+ * Normal files always pass through Selene VFS.
  * ============================================================ */
 
 static int SeleneDofile(
@@ -1913,17 +1939,22 @@ static int SeleneDofile(
     int allow_api =
         old_internal;
 
+    /*
+     * The No Game picker can load the entry point through an explicit
+     * SAF alias ("Folder:main.lua"). It is still the root game entry
+     * and must establish the game root exactly like bare "main.lua".
+     */
+    const char *entry_name = strrchr(filename, ':');
+    entry_name = entry_name != NULL ? entry_name + 1 : filename;
+    entry_name = strrchr(entry_name, '/')
+        ? strrchr(entry_name, '/') + 1
+        : entry_name;
     bool is_root_main =
-        SeleneIsRootLoading(
-            L
-        ) &&
-        strcmp(
-            filename,
-            "main.lua"
-        ) == 0;
+        SeleneIsRootLoading(L) &&
+        strcmp(entry_name, "main.lua") == 0;
 
-    RaymobVFSStorage found_storage =
-        RAYMOB_VFS_STORAGE_INTERNAL;
+    SeleneVFSStorage found_storage =
+        SELENE_VFS_STORAGE_INTERNAL;
 
     char found_relative[1024];
     char found_alias[64];
@@ -1992,12 +2023,12 @@ static int SeleneDofile(
 
         if (found_alias[0] != '\0')
         {
-            RaymobSetGameRootSaf(
+            SeleneVFSSetGameRootSAF(
                 found_alias,
                 root_dir
             );
 
-            RaymobSetDefaultSafAlias(
+            SeleneVFSSetDefaultSAFAlias(
                 found_alias
             );
 
@@ -2009,22 +2040,22 @@ static int SeleneDofile(
         }
         else
         {
-            RaymobSetGameRoot(
+            SeleneVFSSetGameRoot(
                 found_storage,
                 root_dir
             );
 
-            RaymobSetDefaultSafAlias(
+            SeleneVFSSetDefaultSAFAlias(
                 NULL
             );
 
-            RaymobSetDefaultIOStorage(
+            SeleneVFSSetDefaultIOStorage(
                 found_storage
             );
 
             LOGI(
                 "main.lua from %s:%s -> game root",
-                RaymobGetVFSStorageName(found_storage),
+                SeleneVFSGetStorageName(found_storage),
                 root_dir
             );
         }
@@ -2069,7 +2100,7 @@ static int SeleneDofile(
 /* ============================================================
  * Custom loadfile()
  *
- * Compiles a Lua chunk through the Raymob VFS without executing it.
+ * Compiles a Lua chunk through the Selene VFS without executing it.
  * Supports the same storages and SAF aliases as dofile():
  *
  *     loadfile("main.lua")
@@ -2119,7 +2150,7 @@ static int SeleneLoadfile(
     {
         lua_pushfstring(
             L,
-            "cannot load '%s' through Raymob VFS",
+            "cannot load '%s' through Selene VFS",
             filename
         );
     }
@@ -2177,56 +2208,160 @@ static void CaptureLuaError(lua_State *L, char *buffer, size_t buffer_size)
  * Embedded Core Modules Registration
  * ============================================================ */
 
-static int LoadEmbeddedLuaModule(lua_State *L)
+/* Selene VFS entry points are registered below. */
+
+static int SeleneLuaVFSOpenFolder(lua_State *L)
 {
-    const EmbeddedLuaModule *module = (const EmbeddedLuaModule *)lua_touserdata(L, lua_upvalueindex(1));
-    if (module == NULL || module->source == NULL || module->size == 0)
-    {
-        return luaL_error(L, "invalid embedded Lua module");
-    }
-
-    if (luaL_loadbufferx(L, module->source, module->size, module->chunk_name != NULL ? module->chunk_name : module->name, NULL) != LUA_OK)
-    {
-        return lua_error(L);
-    }
-
-    if (lua_pcall(L, 0, 1, 0) != LUA_OK)
-    {
-        return lua_error(L);
-    }
-
+    lua_pushboolean(L, SeleneVFSOpenFolder());
     return 1;
 }
 
-static int RegisterEmbeddedModule(lua_State *L, const EmbeddedLuaModule *module)
+static int SeleneLuaVFSWaitOpenFolder(lua_State *L)
 {
-    if (L == NULL || module == NULL || module->name == NULL) return 0;
-
-    lua_getglobal(L, "package");
-    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }
-
-    lua_getfield(L, -1, "preload");
-    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 0; }
-
-    lua_pushlightuserdata(L, (void *)module);
-    lua_pushcclosure(L, LoadEmbeddedLuaModule, 1);
-    lua_setfield(L, -2, module->name);
-
-    lua_pop(L, 2);
+    int timeout = luaL_optint(L, 1, -1);
+    char alias[256] = {0};
+    if (!SeleneVFSWaitOpenFolder(alias, sizeof(alias), timeout))
+        lua_pushnil(L);
+    else
+        lua_pushstring(L, alias);
     return 1;
 }
 
-static const EmbeddedLuaModule raymob_module = {
-    .name = "raymob",
-    .source = raymob_lua_source,
-    .size = raymob_lua_source_size,
-    .chunk_name = "@embedded/raymob"
-};
+static int SeleneLuaVFSPollOpenFolder(lua_State *L)
+{
+    char alias[256] = {0};
+    if (SeleneVFSPollOpenFolder(alias, sizeof(alias)))
+        lua_pushstring(L, alias);
+    else
+        lua_pushnil(L);
+    return 1;
+}
 
-/*
- * Register all per-header Raylib family modules embedded in raylib-lua.h
- * (raylib, raymath, rlgl, rcamera) plus RayMob.
- */
+static int SeleneLuaVFSIsOpenFolderPending(lua_State *L)
+{
+    lua_pushboolean(L, SeleneVFSIsOpenFolderPending());
+    return 1;
+}
+
+static int SeleneLuaVFSWasOpenFolderCancelled(lua_State *L)
+{
+    lua_pushboolean(L, SeleneVFSWasOpenFolderCancelled());
+    return 1;
+}
+
+/* Raylib filesystem compatibility: directory and metadata operations must
+ * observe the same mounted namespace as LoadFileData/LoadFileText. */
+static int SeleneLuaVFSFileExists(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    lua_pushboolean(L, SeleneVFSFileExists(path));
+    return 1;
+}
+
+static int SeleneLuaVFSDirectoryExists(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    lua_pushboolean(L, SeleneVFSIsDirectory(path));
+    return 1;
+}
+
+static int SeleneLuaVFSListDirectory(lua_State *L)
+{
+    const char *path = luaL_optstring(L, 1, ".");
+    const char *filter = lua_isnoneornil(L, 2) ? NULL : luaL_checkstring(L, 2);
+    int recursive = lua_toboolean(L, 3);
+    int count = 0;
+    char **files = SeleneVFSListDirectoryEx(path, filter, recursive, &count);
+
+    lua_createtable(L, count > 0 ? count : 0, 0);
+    for (int i = 0; i < count; ++i)
+    {
+        lua_pushstring(L, files[i] ? files[i] : "");
+        lua_rawseti(L, -2, i + 1);
+    }
+    SeleneVFSFreeDirectoryList(files, count);
+    return 1;
+}
+
+static int SeleneLuaVFSGetDirectoryFileCount(lua_State *L)
+{
+    const char *path = luaL_optstring(L, 1, ".");
+    const char *filter = lua_isnoneornil(L, 2) ? NULL : luaL_checkstring(L, 2);
+    int recursive = lua_toboolean(L, 3);
+    lua_pushinteger(L, SeleneVFSGetDirectoryFileCountEx(path, filter, recursive));
+    return 1;
+}
+
+static int SeleneLuaVFSMakeDirectory(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSMakeDirectory(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSDeleteFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSDeleteFile(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSRenameFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSRenameFile(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSCopyFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSCopyFile(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSMoveFile(lua_State *L)
+{ lua_pushboolean(L, SeleneVFSMoveFile(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSGetFileLength(lua_State *L)
+{ lua_pushinteger(L, SeleneVFSGetFileLength(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSGetFileModTime(lua_State *L)
+{ lua_pushnumber(L, (lua_Number)SeleneVFSGetFileModTime(luaL_checkstring(L, 1))); return 1; }
+static int SeleneLuaVFSFileTextFindIndex(lua_State *L)
+{ lua_pushinteger(L, SeleneVFSFileTextFindIndex(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int SeleneLuaVFSFileTextReplace(lua_State *L)
+{ lua_pushinteger(L, SeleneVFSFileTextReplace(luaL_checkstring(L, 1), luaL_checkstring(L, 2), luaL_checkstring(L, 3))); return 1; }
+
+static int SeleneLuaOpenVFSModule(lua_State *L)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, SeleneLuaVFSOpenFolder);
+    lua_setfield(L, -2, "OpenFolder");
+    lua_pushcfunction(L, SeleneLuaVFSWaitOpenFolder);
+    lua_setfield(L, -2, "WaitOpenFolder");
+    lua_pushcfunction(L, SeleneLuaVFSPollOpenFolder);
+    lua_setfield(L, -2, "PollOpenFolder");
+    lua_pushcfunction(L, SeleneLuaVFSIsOpenFolderPending);
+    lua_setfield(L, -2, "IsOpenFolderPending");
+    lua_pushcfunction(L, SeleneLuaVFSWasOpenFolderCancelled);
+    lua_setfield(L, -2, "WasOpenFolderCancelled");
+    lua_pushcfunction(L, SeleneLuaVFSFileExists);
+    lua_setfield(L, -2, "FileExists");
+    lua_pushcfunction(L, SeleneLuaVFSDirectoryExists);
+    lua_setfield(L, -2, "DirectoryExists");
+    lua_pushcfunction(L, SeleneLuaVFSListDirectory);
+    lua_setfield(L, -2, "ListDirectory");
+    lua_pushcfunction(L, SeleneLuaVFSGetDirectoryFileCount);
+    lua_setfield(L, -2, "GetDirectoryFileCount");
+    lua_pushcfunction(L, SeleneLuaVFSMakeDirectory);
+    lua_setfield(L, -2, "MakeDirectory");
+    lua_pushcfunction(L, SeleneLuaVFSDeleteFile);
+    lua_setfield(L, -2, "DeleteFile");
+    lua_pushcfunction(L, SeleneLuaVFSRenameFile);
+    lua_setfield(L, -2, "RenameFile");
+    lua_pushcfunction(L, SeleneLuaVFSCopyFile);
+    lua_setfield(L, -2, "CopyFile");
+    lua_pushcfunction(L, SeleneLuaVFSMoveFile);
+    lua_setfield(L, -2, "MoveFile");
+    lua_pushcfunction(L, SeleneLuaVFSGetFileLength);
+    lua_setfield(L, -2, "GetFileLength");
+    lua_pushcfunction(L, SeleneLuaVFSGetFileModTime);
+    lua_setfield(L, -2, "GetFileModTime");
+    lua_pushcfunction(L, SeleneLuaVFSFileTextFindIndex);
+    lua_setfield(L, -2, "FileTextFindIndex");
+    lua_pushcfunction(L, SeleneLuaVFSFileTextReplace);
+    lua_setfield(L, -2, "FileTextReplace");
+    return 1;
+}
+
+static int RegisterSeleneVFSLuaModule(lua_State *L)
+{
+    /* SeleneRequire resolves private selene.* modules from its embedded
+     * registry, so package.preload is intentionally not used here. */
+    SeleneLuaOpenVFSModule(L);
+    lua_setglobal(L, "__selene_vfs");
+    return 1;
+}
+
 static int ProtectedRegisterCoreModules(lua_State *L)
 {
     if (!RegisterRaylibEmbeddedModules(L))
@@ -2234,9 +2369,9 @@ static int ProtectedRegisterCoreModules(lua_State *L)
         return lua_error(L);
     }
 
-    if (!RegisterEmbeddedModule(L, &raymob_module))
+    if (!RegisterSeleneVFSLuaModule(L))
     {
-        return lua_error(L);
+        return luaL_error(L, "unable to register selene.vfs module");
     }
 
     return 0;
@@ -2245,7 +2380,7 @@ static int ProtectedRegisterCoreModules(lua_State *L)
 
 
 /* ============================================================
- * Lua IO bridge backed by Raymob VFS + PhysicsFS
+ * Lua IO bridge backed by Selene VFS + PhysicsFS
  *
  * Unqualified Lua IO paths use the application's default IO
  * storage selected when main.lua is resolved:
@@ -2269,7 +2404,7 @@ static int ProtectedRegisterCoreModules(lua_State *L)
  *
  * PhysicsFS handles stream directly.  SAF handles are buffered in
  * memory because the SAF bridge is document based; writes are flushed
- * back through RaymobSafSaveFileData() on flush()/close().
+ * back through SeleneVFSSafSaveFileData() on flush()/close().
  */
 typedef enum SeleneVFSBackend
 {
@@ -2281,7 +2416,7 @@ typedef struct SeleneVFSFile
 {
     SeleneVFSBackend backend;
 
-    PHYSFS_File *file;
+    SeleneVFSStream *file;
 
     unsigned char *buffer;
     size_t size;
@@ -2382,7 +2517,7 @@ static int SeleneResolveIOPath(
         char alias[64];
         const char *relative = NULL;
 
-        if (RaymobSafParsePath(filename, alias, sizeof(alias), &relative)) {
+        if (SeleneVFSSafParsePath(filename, alias, sizeof(alias), &relative)) {
             if (!allow_api &&
                 SelenePathIsProtectedApi(
                     relative != NULL ? relative : ""))
@@ -2446,7 +2581,7 @@ static int SeleneResolveIOPath(
      * Writes: the SAF game root owns unqualified paths.
      */
     {
-        const char *saf = RaymobGetDefaultSafAlias();
+        const char *saf = SeleneVFSGetDefaultSAFAlias();
 
         if (saf != NULL && saf[0] != '\0') {
             if (outSafPath == NULL || outAlias == NULL || outAliasSize == 0)
@@ -2455,7 +2590,7 @@ static int SeleneResolveIOPath(
             snprintf(outAlias, outAliasSize, "%s", saf);
 
             char rooted[1024];
-            const char *rootDir = RaymobGetGameRootDir();
+            const char *rootDir = SeleneVFSGetGameRootDir();
 
             if (!SeleneJoinRelativePath(
                     rootDir,
@@ -2530,7 +2665,7 @@ static PHYSFS_sint64 SeleneFileBackendRead(
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileRead(handle->file, buffer, (PHYSFS_uint64)bytes);
+        return SeleneVFSFileRead(handle->file, buffer, (PHYSFS_uint64)bytes);
 
     if (buffer == NULL && bytes != 0)
         return -1;
@@ -2559,7 +2694,7 @@ static PHYSFS_sint64 SeleneFileBackendWrite(
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileWrite(handle->file, buffer, (PHYSFS_uint64)bytes);
+        return SeleneVFSFileWrite(handle->file, buffer, (PHYSFS_uint64)bytes);
 
     if (buffer == NULL && bytes != 0)
         return -1;
@@ -2590,7 +2725,7 @@ static PHYSFS_sint64 SeleneFileBackendTell(SeleneVFSFile *handle)
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileTell(handle->file);
+        return SeleneVFSFileTell(handle->file);
 
     return (PHYSFS_sint64)handle->position;
 }
@@ -2601,7 +2736,7 @@ static PHYSFS_sint64 SeleneFileBackendLength(SeleneVFSFile *handle)
         return -1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileLength(handle->file);
+        return SeleneVFSFileLength(handle->file);
 
     return (PHYSFS_sint64)handle->size;
 }
@@ -2612,7 +2747,7 @@ static int SeleneFileBackendSeek(SeleneVFSFile *handle, size_t position)
         return 0;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileSeek(handle->file, (PHYSFS_uint64)position);
+        return SeleneVFSFileSeek(handle->file, (PHYSFS_uint64)position);
 
     if (!handle->writable && position > handle->size)
         return 0;
@@ -2627,7 +2762,7 @@ static int SeleneFileBackendEOF(SeleneVFSFile *handle)
         return 1;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileEOF(handle->file);
+        return SeleneVFSFileEOF(handle->file);
 
     return handle->position >= handle->size;
 }
@@ -2638,7 +2773,7 @@ static int SeleneFileBackendFlush(SeleneVFSFile *handle)
         return 0;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS)
-        return RaymobVFSFileFlush(handle->file);
+        return SeleneVFSFileFlush(handle->file);
 
     if (!handle->writable || !handle->dirty)
         return 1;
@@ -2652,7 +2787,7 @@ static int SeleneFileBackendFlush(SeleneVFSFile *handle)
     const void *data =
         handle->buffer != NULL ? (const void *)handle->buffer : (const void *)"";
 
-    if (!RaymobSafSaveFileData(
+    if (!SeleneVFSSafSaveFileData(
             handle->saf_alias,
             handle->saf_path != NULL ? handle->saf_path : "",
             data,
@@ -2676,7 +2811,7 @@ static int SeleneFileBackendClose(SeleneVFSFile *handle)
         ok = 0;
 
     if (handle->backend == SELENE_VFS_BACKEND_PHYSFS) {
-        if (handle->file != NULL && !RaymobVFSFileClose(handle->file))
+        if (handle->file != NULL && !SeleneVFSFileClose(handle->file))
             ok = 0;
         handle->file = NULL;
     }
@@ -2923,7 +3058,7 @@ static int SeleneFileClose(
 
     lua_pushliteral(
         L,
-        "Raymob VFS close failed"
+        "Selene VFS close failed"
     );
 
     return 2;
@@ -3273,8 +3408,8 @@ static int SeleneFileRead(
 
     if (top <= 1)
     {
-        lua_pushnil(L);
-        return 1;
+        lua_pushliteral(L, "*l");
+        top = 2;
     }
 
     int results = 0;
@@ -3908,7 +4043,7 @@ static int SeleneIOOpen(
         unsigned char *data = NULL;
 
         if (needExisting)
-            data = RaymobSafLoadFileData(safAlias, safPath, &dataSize);
+            data = SeleneVFSSafLoadFileData(safAlias, safPath, &dataSize);
 
         if (mode[0] == 'r' && data == NULL)
         {
@@ -3919,9 +4054,9 @@ static int SeleneIOOpen(
              */
             char resolved[1024];
 
-            if (RaymobResolveVFSPath(filename, resolved, sizeof(resolved)))
+            if (SeleneVFSResolvePath(filename, resolved, sizeof(resolved)))
             {
-                PHYSFS_File *file = RaymobVFSOpenFile(resolved, "r");
+                SeleneVFSStream *file = SeleneVFSOpenFile(resolved, "r");
                 if (file != NULL)
                 {
                     handle->backend = SELENE_VFS_BACKEND_PHYSFS;
@@ -3971,8 +4106,8 @@ static int SeleneIOOpen(
         return 1;
     }
 
-    PHYSFS_File *file =
-        RaymobVFSOpenFile(
+    SeleneVFSStream *file =
+        SeleneVFSOpenFile(
             vfsPath,
             mode
         );
@@ -4024,6 +4159,19 @@ static int SeleneIOLines(
     lua_State *L
 )
 {
+    if (lua_gettop(L) == 0)
+    {
+        lua_pushlightuserdata(L, &selene_io_input_key);
+        lua_rawget(L, LUA_REGISTRYINDEX);
+        if (!lua_isuserdata(L, -1))
+            return luaL_error(L, "no default input file; call io.input(filename) first");
+        SeleneCheckFile(L, -1);
+        lua_pushvalue(L, -1);
+        lua_pushcclosure(L, SeleneFileLinesIterator, 1);
+        lua_remove(L, -2);
+        return 1;
+    }
+
     const char *filename =
         luaL_checkstring(
             L,
@@ -4088,15 +4236,15 @@ static int SeleneIOLines(
     {
         int dataSize = 0;
         unsigned char *data =
-            RaymobSafLoadFileData(safAlias, safPath, &dataSize);
+            SeleneVFSSafLoadFileData(safAlias, safPath, &dataSize);
 
         if (data == NULL)
         {
             char resolved[1024];
-            PHYSFS_File *fallback = NULL;
+            SeleneVFSStream *fallback = NULL;
 
-            if (RaymobResolveVFSPath(filename, resolved, sizeof(resolved)))
-                fallback = RaymobVFSOpenFile(resolved, "r");
+            if (SeleneVFSResolvePath(filename, resolved, sizeof(resolved)))
+                fallback = SeleneVFSOpenFile(resolved, "r");
 
             if (fallback != NULL)
             {
@@ -4130,8 +4278,8 @@ static int SeleneIOLines(
     }
     else
     {
-        PHYSFS_File *file =
-            RaymobVFSOpenFile(
+        SeleneVFSStream *file =
+            SeleneVFSOpenFile(
                 vfsPath,
                 "r"
             );
@@ -4196,7 +4344,7 @@ static int SeleneIOLines(
  * os.remove()
  *
  * Preserve the standard Lua API while routing filesystem deletes
- * through the Raymob VFS.
+ * through the Selene VFS.
  * ============================================================ */
 
 static int SeleneOSRemove(
@@ -4231,7 +4379,7 @@ static int SeleneOSRemove(
     }
 
     if (
-        RaymobVFSDeleteFile(
+        SeleneVFSDeleteFile(
             filename
         )
     )
@@ -4267,7 +4415,7 @@ static int SeleneOSRemove(
 /* ============================================================
  * os.rename()
  *
- * RaymobVFSRenameFile() handles both same-storage renames and
+ * SeleneVFSRenameFile() handles both same-storage renames and
  * cross-storage moves.  The latter are implemented internally as
  * copy + verification + delete because PhysicsFS 3.2.0 does not
  * expose a generic PHYSFS_rename() API.
@@ -4312,7 +4460,7 @@ static int SeleneOSRename(
     }
 
     if (
-        RaymobVFSRenameFile(
+        SeleneVFSRenameFile(
             source,
             destination
         )
@@ -4346,6 +4494,189 @@ static int SeleneOSRename(
     return 2;
 }
 
+
+/* ============================================================
+ * Lua standard IO stream selection and convenience functions
+ * ============================================================ */
+
+static SeleneVFSFile *SeleneTestFile(lua_State *L, int index)
+{
+    if (!lua_isuserdata(L, index) || !lua_getmetatable(L, index))
+        return NULL;
+    luaL_getmetatable(L, SELENE_VFS_FILE_METATABLE);
+    int matches = lua_rawequal(L, -1, -2);
+    lua_pop(L, 2);
+    return matches ? (SeleneVFSFile *)lua_touserdata(L, index) : NULL;
+}
+
+static SeleneVFSFile *SeleneGetDefaultIOFile(lua_State *L, void *key)
+{
+    lua_pushlightuserdata(L, key);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    SeleneVFSFile *file = SeleneTestFile(L, -1);
+    if (file == NULL || !file->open)
+    {
+        lua_pop(L, 1);
+        return NULL;
+    }
+    return file; /* The selected userdata remains on the Lua stack. */
+}
+
+static int SeleneIOSelect(lua_State *L, void *key, const char *mode)
+{
+    if (lua_gettop(L) == 0)
+    {
+        lua_pushlightuserdata(L, key);
+        lua_rawget(L, LUA_REGISTRYINDEX);
+        SeleneVFSFile *current = SeleneTestFile(L, -1);
+        if (current == NULL || !current->open)
+            return luaL_error(L, "no default IO file selected; call io.input(filename) or io.output(filename) first");
+        return 1;
+    }
+
+    if (lua_type(L, 1) == LUA_TSTRING)
+    {
+        lua_pushcfunction(L, SeleneIOOpen);
+        lua_pushvalue(L, 1);
+        lua_pushstring(L, mode);
+        lua_call(L, 2, LUA_MULTRET);
+        if (lua_isnil(L, -2))
+        {
+            lua_remove(L, 1);
+            return 2;
+        }
+        lua_replace(L, 1);
+        lua_settop(L, 1);
+    }
+
+    SeleneVFSFile *file = SeleneTestFile(L, 1);
+    if (file == NULL)
+        return luaL_argerror(L, 1, "expected a Selene VFS file or filename");
+    if (!file->open)
+        return luaL_error(L, "attempt to select a closed Selene VFS file");
+
+    lua_pushlightuserdata(L, key);
+    lua_pushvalue(L, 1);
+    lua_rawset(L, LUA_REGISTRYINDEX);
+    lua_pushvalue(L, 1);
+    return 1;
+}
+
+static int SeleneIOInput(lua_State *L)
+{
+    return SeleneIOSelect(L, &selene_io_input_key, "r");
+}
+
+static int SeleneIOOutput(lua_State *L)
+{
+    return SeleneIOSelect(L, &selene_io_output_key, "w");
+}
+
+static int SeleneIORead(lua_State *L)
+{
+    int nargs = lua_gettop(L);
+    if (SeleneGetDefaultIOFile(L, &selene_io_input_key) == NULL)
+        return luaL_error(L, "no default input file; call io.input(filename) first");
+
+    lua_pushcfunction(L, SeleneFileRead);
+    lua_pushlightuserdata(L, &selene_io_input_key);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    for (int i = 1; i <= nargs; ++i) lua_pushvalue(L, i);
+    for (int i = 0; i < nargs + 1; ++i) lua_remove(L, 1);
+    lua_call(L, nargs + 1, LUA_MULTRET);
+    return lua_gettop(L);
+}
+
+static int SeleneIOWrite(lua_State *L)
+{
+    int nargs = lua_gettop(L);
+    if (SeleneGetDefaultIOFile(L, &selene_io_output_key) == NULL)
+        return luaL_error(L, "no default output file; call io.output(filename) first");
+
+    lua_pushcfunction(L, SeleneFileWrite);
+    lua_pushlightuserdata(L, &selene_io_output_key);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    for (int i = 1; i <= nargs; ++i) lua_pushvalue(L, i);
+    for (int i = 0; i < nargs + 1; ++i) lua_remove(L, 1);
+    lua_call(L, nargs + 1, 1);
+    return 1;
+}
+
+static int SeleneIOFlush(lua_State *L)
+{
+    lua_pushlightuserdata(L, &selene_io_output_key);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    SeleneVFSFile *file = SeleneTestFile(L, -1);
+    if (file == NULL || !file->open)
+        return luaL_error(L, "no default output file; call io.output(filename) first");
+    lua_pushcfunction(L, SeleneFileFlush);
+    lua_insert(L, -2);
+    lua_call(L, 1, LUA_MULTRET);
+    return lua_gettop(L);
+}
+
+static int SeleneIOClose(lua_State *L)
+{
+    int explicit_file = lua_gettop(L) > 0;
+    if (explicit_file)
+        lua_pushvalue(L, 1);
+    else
+        lua_pushlightuserdata(L, &selene_io_output_key), lua_rawget(L, LUA_REGISTRYINDEX);
+
+    SeleneVFSFile *file = SeleneTestFile(L, -1);
+    if (file == NULL)
+        return luaL_error(L, "io.close expects a Selene VFS file");
+    int was_open = file->open;
+
+    lua_pushcfunction(L, SeleneFileClose);
+    lua_insert(L, -2);
+    lua_call(L, 1, LUA_MULTRET);
+
+    if (was_open)
+    {
+        int is_default_output = !explicit_file;
+        if (explicit_file)
+        {
+            lua_pushlightuserdata(L, &selene_io_output_key);
+            lua_rawget(L, LUA_REGISTRYINDEX);
+            is_default_output = lua_rawequal(L, -1, 1);
+            lua_pop(L, 1);
+        }
+        if (is_default_output)
+        {
+            lua_pushlightuserdata(L, &selene_io_output_key);
+            lua_pushnil(L);
+            lua_rawset(L, LUA_REGISTRYINDEX);
+        }
+
+        if (explicit_file)
+        {
+            lua_pushlightuserdata(L, &selene_io_input_key);
+            lua_rawget(L, LUA_REGISTRYINDEX);
+            int is_default_input = lua_rawequal(L, -1, 1);
+            lua_pop(L, 1);
+            if (is_default_input)
+            {
+                lua_pushlightuserdata(L, &selene_io_input_key);
+                lua_pushnil(L);
+                lua_rawset(L, LUA_REGISTRYINDEX);
+            }
+        }
+    }
+
+    if (explicit_file) lua_remove(L, 1);
+    return lua_gettop(L);
+}
+
+static int SeleneIOType(lua_State *L)
+{
+    SeleneVFSFile *file = SeleneTestFile(L, 1);
+    if (file == NULL)
+        lua_pushnil(L);
+    else
+        lua_pushstring(L, file->open ? "file" : "closed file");
+    return 1;
+}
 
 /* ============================================================
  * Install Lua IO VFS bridge
@@ -4390,16 +4721,45 @@ static int SeleneInstallLuaIO(
         "open"
     );
 
-    lua_pushcfunction(
-        L,
-        SeleneIOLines
-    );
+    lua_pushcfunction(L, SeleneIOLines);
+    lua_setfield(L, -2, "lines");
 
-    lua_setfield(
-        L,
-        -2,
-        "lines"
-    );
+    lua_pushcfunction(L, SeleneIOInput);
+    lua_setfield(L, -2, "input");
+
+    lua_pushcfunction(L, SeleneIOOutput);
+    lua_setfield(L, -2, "output");
+
+    lua_pushcfunction(L, SeleneIORead);
+    lua_setfield(L, -2, "read");
+
+    lua_pushcfunction(L, SeleneIOWrite);
+    lua_setfield(L, -2, "write");
+
+    lua_pushcfunction(L, SeleneIOFlush);
+    lua_setfield(L, -2, "flush");
+
+    lua_pushcfunction(L, SeleneIOClose);
+    lua_setfield(L, -2, "close");
+
+    lua_pushcfunction(L, SeleneIOType);
+    lua_setfield(L, -2, "type");
+
+    /*
+     * Do not leave Lua's native FILE* streams or host-process file
+     * helpers reachable: they bypass the Selene VFS entirely.
+     * Applications select VFS-backed streams with io.input/output.
+     */
+    lua_pushnil(L);
+    lua_setfield(L, -2, "stdin");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "stdout");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "stderr");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "tmpfile");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "popen");
 
     lua_pop(
         L,
@@ -4484,7 +4844,7 @@ static int InstallSeleneLuaRuntime(lua_State *L)
     );
 
     /*
-     * Redirect Lua's normal file-object API to the Raymob VFS.
+     * Redirect Lua's normal file-object API to the Selene VFS.
      */
     if (
         !SeleneInstallLuaIO(L)
@@ -4539,94 +4899,63 @@ static int InstallSeleneLuaRuntime(lua_State *L)
 
 
 /* ============================================================
+ * Raylib filesystem bridge
+ *
+ * Raylib integration belongs to the application/runtime layer,
+ * not to the platform-neutral Core VFS implementation.
+ * ============================================================ */
+
+static unsigned char *SeleneRaylibLoadFileData(const char *path, int *bytes_read)
+{
+    return SeleneVFSLoadFileData(path, bytes_read);
+}
+
+static bool SeleneRaylibSaveFileData(const char *path, const void *data, int data_size)
+{
+    return SeleneVFSSaveFileData(path, data, data_size) != 0;
+}
+
+static char *SeleneRaylibLoadFileText(const char *path)
+{
+    return SeleneVFSLoadFileText(path);
+}
+
+static bool SeleneRaylibSaveFileText(const char *path, const char *text)
+{
+    return SeleneVFSSaveFileText(path, text) != 0;
+}
+
+static void SeleneRegisterRaylibFilesystem(void)
+{
+    SetLoadFileDataCallback(SeleneRaylibLoadFileData);
+    SetSaveFileDataCallback(SeleneRaylibSaveFileData);
+    SetLoadFileTextCallback(SeleneRaylibLoadFileText);
+    SetSaveFileTextCallback(SeleneRaylibSaveFileText);
+}
+
+/* ============================================================
  * Start Selene
  * ============================================================ */
 
-
-/* ---- Lifecycle Lua bridge ---- */
-static lua_State *s_lifecycle_L = NULL;
-
-static void SeleneEmitLifecycleEvent(const char *name)
+/* Called by the Lua frame poller; Core then drains platform events on this
+ * same thread, which is the only thread allowed to access the Lua state. */
+static int SeleneLuaCorePump(lua_State *L)
 {
-    if (!s_lifecycle_L) return;
-    lua_getglobal(s_lifecycle_L, "emit_event");
-    if (!lua_isfunction(s_lifecycle_L, -1)) { lua_pop(s_lifecycle_L, 1); return; }
-    lua_pushstring(s_lifecycle_L, name);
-    if (lua_pcall(s_lifecycle_L, 1, 0, 0) != LUA_OK) {
-        TraceLog(LOG_WARNING, "event '%s': %s", name, lua_tostring(s_lifecycle_L, -1)); lua_pop(s_lifecycle_L, 1);
-    }
-}
-static void SeleneLifePause(void)
-{
-    if (!s_lifecycle_L) return;
-    lua_getglobal(s_lifecycle_L, "pause");
-    if (lua_isfunction(s_lifecycle_L, -1)) {
-        if (lua_pcall(s_lifecycle_L, 0, 0, 0) != LUA_OK) { TraceLog(LOG_WARNING, "pause(): %s", lua_tostring(s_lifecycle_L, -1)); lua_pop(s_lifecycle_L, 1); }
-    } else lua_pop(s_lifecycle_L, 1);
-    SeleneEmitLifecycleEvent("pause");
-}
-
-static void SeleneLifeResume(void)
-{
-    if (!s_lifecycle_L) return;
-    lua_getglobal(s_lifecycle_L, "resume");
-    if (lua_isfunction(s_lifecycle_L, -1)) {
-        if (lua_pcall(s_lifecycle_L, 0, 0, 0) != LUA_OK) { TraceLog(LOG_WARNING, "resume(): %s", lua_tostring(s_lifecycle_L, -1)); lua_pop(s_lifecycle_L, 1); }
-    } else lua_pop(s_lifecycle_L, 1);
-    SeleneEmitLifecycleEvent("resume");
-}
-
-static void SeleneLifeFocus(int focused)
-{
-    if (!s_lifecycle_L) return;
-    lua_getglobal(s_lifecycle_L, "emit_event");
-    if (!lua_isfunction(s_lifecycle_L, -1)) { lua_pop(s_lifecycle_L, 1); return; }
-    lua_pushliteral(s_lifecycle_L, "focus");
-    lua_pushboolean(s_lifecycle_L, focused != 0);
-    if (lua_pcall(s_lifecycle_L, 2, 0, 0) != LUA_OK) {
-        TraceLog(LOG_WARNING, "event 'focus': %s", lua_tostring(s_lifecycle_L, -1));
-        lua_pop(s_lifecycle_L, 1);
-    }
-    if (!focused) SeleneEmitLifecycleEvent("blur");
-}
-
-static int s_last_lifecycle_orientation = -1;
-static void SeleneLifeResize(int w, int h)
-{
-    if (!s_lifecycle_L) return;
-    lua_getglobal(s_lifecycle_L, "resize");
-    if (lua_isfunction(s_lifecycle_L, -1)) {
-        lua_pushinteger(s_lifecycle_L, w); lua_pushinteger(s_lifecycle_L, h);
-        if (lua_pcall(s_lifecycle_L, 2, 0, 0) != LUA_OK) { TraceLog(LOG_WARNING, "resize(): %s", lua_tostring(s_lifecycle_L, -1)); lua_pop(s_lifecycle_L, 1); }
-    } else lua_pop(s_lifecycle_L, 1);
-    lua_getglobal(s_lifecycle_L, "emit_event");
-    if (lua_isfunction(s_lifecycle_L, -1)) {
-        lua_pushliteral(s_lifecycle_L, "resize"); lua_pushinteger(s_lifecycle_L, w); lua_pushinteger(s_lifecycle_L, h);
-        if (lua_pcall(s_lifecycle_L, 3, 0, 0) != LUA_OK) { TraceLog(LOG_WARNING, "event 'resize': %s", lua_tostring(s_lifecycle_L, -1)); lua_pop(s_lifecycle_L, 1); }
-    } else lua_pop(s_lifecycle_L, 1);
-    if (w > 0 && h > 0) {
-        int o = w >= h;
-        if (s_last_lifecycle_orientation >= 0 && o != s_last_lifecycle_orientation) {
-            lua_getglobal(s_lifecycle_L, "emit_event");
-            if (lua_isfunction(s_lifecycle_L, -1)) {
-                lua_pushliteral(s_lifecycle_L, "orientation"); lua_pushstring(s_lifecycle_L, o ? "landscape" : "portrait");
-                lua_pushinteger(s_lifecycle_L, w); lua_pushinteger(s_lifecycle_L, h);
-                if (lua_pcall(s_lifecycle_L, 4, 0, 0) != LUA_OK) { TraceLog(LOG_WARNING, "event 'orientation': %s", lua_tostring(s_lifecycle_L, -1)); lua_pop(s_lifecycle_L, 1); }
-            } else lua_pop(s_lifecycle_L, 1);
-        }
-        s_last_lifecycle_orientation = o;
-    }
+    (void)L;
+    SeleneCorePump();
+    return 0;
 }
 
 static int StartSelene(lua_State *L)
 {
-    s_lifecycle_L = L;
-#ifdef __ANDROID__
-    lua_pushboolean(L, 1);
-    lua_setglobal(L, "__selene_android");
-#endif
-    RaymobLifecycleSetHandlers(SeleneLifePause, SeleneLifeResume, SeleneLifeResize, SeleneLifeFocus);
-    RaymobInstallLifecycleHooks();
+    if (!SeleneCoreAttachRuntime(L))
+    {
+        SeleneLogError("Unable to attach the platform adapter to Selene Core.");
+        return 0;
+    }
+
+    lua_pushcfunction(L, SeleneLuaCorePump);
+    lua_setglobal(L, "__selene_core_pump");
 
     lua_getglobal(L, "require");
 
@@ -4655,6 +4984,38 @@ static int StartSelene(lua_State *L)
  * rendered with the normal raylib bindings.  C only locates the
  * embedded module and calls its show(phase, message) entry point.
  * ============================================================ */
+
+static int SeleneErrorComesFromApi(const char *message)
+{
+    if (message == NULL) return 0;
+
+    return strstr(message, "selene/") != NULL ||
+           strstr(message, "selene\\") != NULL ||
+           strstr(message, "deps/api/") != NULL ||
+           strstr(message, "selene.") != NULL ||
+           strstr(message, "@raylib") != NULL ||
+           strstr(message, "raylib.lua") != NULL ||
+           strstr(message, "@raymath") != NULL ||
+           strstr(message, "raymath.lua") != NULL ||
+           strstr(message, "@rlgl") != NULL ||
+           strstr(message, "rlgl.lua") != NULL ||
+           strstr(message, "@rcamera") != NULL ||
+           strstr(message, "rcamera.lua") != NULL ||
+           strstr(message, "@box2d") != NULL ||
+           strstr(message, "box2d.lua") != NULL ||
+           strstr(message, "@box3d") != NULL ||
+           strstr(message, "box3d.lua") != NULL ||
+           strstr(message, "ffi_types.lua") != NULL ||
+           strstr(message, "Selene API") != NULL ||
+           strstr(message, "Selene VFS") != NULL;
+}
+
+static const char *SeleneClassifyLuaErrorPhase(const char *message)
+{
+    return SeleneErrorComesFromApi(message)
+        ? "Erro na API Selene"
+        : "Erro no jogo";
+}
 
 static int SeleneShowLuaErrorScreen(
     lua_State *L,
@@ -4746,10 +5107,38 @@ static int SeleneShowLuaErrorScreen(
  * Main Entry Point Diagnóstico
  * ============================================================ */
 
+#if defined(__linux__) && !defined(__ANDROID__)
+static void SeleneLinuxConfigureLaunchArgument(int argc, char **argv)
+{
+    if (argc < 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\0') return;
+    char resolved[PATH_MAX];
+    struct stat info;
+    if (realpath(argv[1], resolved) == NULL || stat(resolved, &info) != 0) {
+        fprintf(stderr, "[Selene] Ignoring invalid game path: %s\n", argv[1]);
+        return;
+    }
+    char *root = resolved;
+    if (S_ISREG(info.st_mode)) {
+        char *slash = strrchr(resolved, '/');
+        if (!slash) return;
+        *slash = '\0';
+        root = resolved;
+    } else if (!S_ISDIR(info.st_mode)) {
+        return;
+    }
+    if (setenv("SELENE_GAME_ROOT", root, 1) != 0)
+        fprintf(stderr, "[Selene] Unable to configure game path.\n");
+}
+#endif
+
 int main(int argc, char *argv[])
 {
+#if defined(__linux__) && !defined(__ANDROID__)
+    SeleneLinuxConfigureLaunchArgument(argc, argv);
+#else
     (void)argc;
     (void)argv;
+#endif
 
     lua_State *L = NULL;
     char error_buffer[SELENE_ERROR_BUFFER];
@@ -4767,22 +5156,26 @@ int main(int argc, char *argv[])
          */
         SeleneLogError("CRASH NATIVO (C/C++)");
         SeleneLogError(g_crash_error_buffer);
-        if (L != NULL) lua_close(L);
-        RaymobShutdownVFS();
+        if (L != NULL)
+        {
+            SeleneCoreDetachRuntime();
+            lua_close(L);
+        }
+        SeleneCoreShutdown();
         return 1;
     }
 
     /* Passo 2 */
-    CHECKPOINT("Passo 2: Executando RaymobInitVFS()");
-    if (!RaymobInitVFS())
+    CHECKPOINT("Passo 2: Executando SeleneCoreInitialize()");
+    if (!SeleneCoreInitialize())
     {
-        SeleneLogError("PhysicsFS initialization: unable to initialize the VFS.");
+        SeleneLogError("VFS initialization failed.");
         return 1;
     }
 
     /* Passo 3 */
-    CHECKPOINT("Passo 3: Executando RaymobRegisterRaylibVFS()");
-    RaymobRegisterRaylibVFS();
+    CHECKPOINT("Passo 3: Registrando callbacks de filesystem da Raylib");
+    SeleneRegisterRaylibFilesystem();
 
     /* Lua runtime: one state per application execution. */
 
@@ -4801,8 +5194,12 @@ int main(int argc, char *argv[])
         }
 
         /* Passo 5 */
+#ifndef _WIN32
         CHECKPOINT("Passo 5: Executando dlopen(NULL)");
-        dlopen(NULL, RTLD_NOW | RTLD_GLOBAL);
+        (void)dlopen(NULL, RTLD_NOW | RTLD_GLOBAL);
+#else
+        CHECKPOINT("Passo 5: Preparando símbolos nativos do Windows");
+#endif
 
         /* Passo 6 */
         CHECKPOINT("Passo 6: Executando luaL_openlibs()");
@@ -4818,8 +5215,9 @@ int main(int argc, char *argv[])
         if (lua_pcall(L, 0, 0, 0) != LUA_OK)
         {
             CaptureLuaError(L, error_buffer, sizeof(error_buffer));
-            SeleneLogError("Registering Raylib / RayMob Lua modules failed.");
+            SeleneLogError("Registering Raylib Lua modules failed.");
             SeleneLogError(error_buffer);
+            SeleneCoreDetachRuntime();
             lua_close(L);
             L = NULL;
             exit_code = 1;
@@ -4835,6 +5233,7 @@ int main(int argc, char *argv[])
         if (!InstallSeleneLuaRuntime(L))
         {
             SeleneLogError("Installing Selene Lua runtime: unable to install custom require()/dofile() handlers.");
+            SeleneCoreDetachRuntime();
             lua_close(L);
             L = NULL;
             exit_code = 1;
@@ -4856,19 +5255,24 @@ int main(int argc, char *argv[])
                 snprintf(error_buffer, sizeof(error_buffer), "Selene application failed without a Lua error object.");
             }
 
-            SeleneShowLuaErrorScreen(L, "Erro no jogo", error_buffer);
+            SeleneShowLuaErrorScreen(
+                L,
+                SeleneClassifyLuaErrorPhase(error_buffer),
+                error_buffer
+            );
             failed = 1;
         }
 
         exit_code = failed ? 1 : 0;
-        lua_close(L);
+        SeleneCoreDetachRuntime();
+            lua_close(L);
         L = NULL;
         break;
     }
 
     /* Passo 13 */
     CHECKPOINT("Passo 13: Encerrando execução");
-    RaymobShutdownVFS();
+    SeleneCoreShutdown();
 
     return exit_code;
 }

@@ -1,0 +1,132 @@
+name: Linux Desktop
+
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            multilib: false
+          - arch: x86
+            runner: ubuntu-24.04
+            multilib: true
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            multilib: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout development with submodules
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Enable i386 packages
+        if: matrix.multilib
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build pkg-config python3 \
+            libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libxext-dev libxfixes-dev
+
+      - name: Regenerate and audit Lua bindings
+        run: python3 app/src/main/cpp/tools/generate_lua_bindings.py
+
+      - name: Install 32-bit dependencies
+        if: matrix.multilib
+        run: |
+          sudo apt-get install -y gcc-multilib g++-multilib libc6-dev-i386 \
+            libgl1-mesa-dev:i386 libx11-dev:i386 libxrandr-dev:i386 \
+            libxinerama-dev:i386 libxcursor-dev:i386 libxi-dev:i386 \
+            libxext-dev:i386 libxfixes-dev:i386
+
+      - name: Build Linux ${{ matrix.arch }}
+        run: python3 build.py --platform linux --arch ${{ matrix.arch }} --build-type Release
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-linux-${{ matrix.arch }}
+          path: dist/linux-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  appimage:
+    name: Linux AppImage
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download x86_64 build
+        uses: actions/download-artifact@v4
+        with:
+          name: Selene-linux-x86_64
+          path: package
+      - name: Install AppImage runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y libfuse2 zenity
+      - name: Prepare AppDir
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
+          install -m 0755 package/selene AppDir/usr/bin/selene
+          # Bundle Zenity so the AppImage always has a native folder chooser.
+          install -m 0755 /usr/bin/zenity AppDir/usr/bin/zenity
+          install -m 0644 package/share/applications/Selene.desktop AppDir/usr/share/applications/Selene.desktop
+          install -m 0644 package/share/icons/hicolor/scalable/apps/Selene.svg AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+          export PATH="$HERE/usr/bin:$PATH"
+          exec "$HERE/usr/bin/selene" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          cat > AppDir/Selene.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Selene
+          Comment=Selene Framework
+          Exec=AppRun %F
+          Icon=Selene
+          MimeType=text/x-lua;
+          Terminal=false
+          Categories=Game;Development;
+          EOF
+          cp AppDir/usr/share/icons/hicolor/scalable/apps/Selene.svg AppDir/Selene.svg
+          # AppImage desktop integration and file managers look for .DirIcon
+          # at the AppDir root; the themed icon alone is not enough.
+          cp AppDir/Selene.svg AppDir/.DirIcon
+      - name: Download linuxdeploy
+        run: |
+          curl -L --fail -o linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy
+      - name: Bundle runtime libraries and create AppImage
+        env:
+          ARCH: x86_64
+        run: |
+          ./linuxdeploy --appdir AppDir --desktop-file AppDir/Selene.desktop --icon-file AppDir/Selene.svg --output appimage
+          mkdir -p dist
+          mv Selene-*.AppImage dist/Selene-x86_64.AppImage
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selene-AppImage-x86_64
+          path: dist/Selene-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 30

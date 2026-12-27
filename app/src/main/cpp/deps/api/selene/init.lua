@@ -1,15 +1,15 @@
 --[[
   selene/init.lua — bootstrap (sem FFI nos jogos)
 
-  1) Carrega os bindings (raylib, raymath, rlgl, rcamera, raymob)
+  1) Carrega os bindings (Raylib, Box2D e Box3D)
   2) Unifica todas as funções/constantes em `selene`
   3) Cria os aliases `sel` e `rl`
   4) Expõe tudo globalmente (sem sobrescrever globais existentes)
   5) Executa main.lua via VFS
   6) Se main.lua realmente não existir, mostra a tela "No Game"
 
-  As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`,
-  `raymob`) são sempre read-only.  As tabelas `selene`, `sel` e `rl`
+  As tabelas de módulo (`raylib`, `raymath`, `rlgl`, `rcamera`, `box2d`, `box3d`,
+  são sempre read-only.  As tabelas `selene`, `sel` e `rl`
   são graváveis por padrão e podem ser protegidas em runtime com
   `selene.set_readonly(...)`.
 ]]
@@ -47,26 +47,140 @@ local raylib = try_require("raylib") or {}
 local raymath = try_require("raymath")
 local rlgl = try_require("rlgl")
 local rcamera = try_require("rcamera")
-local raymob = try_require("raymob") or {}
+local box2d = require("box2d")
+local box3d = require("box3d")
 local android = try_require("selene.android") or {}
+local vfs = try_require("selene.vfs") or {}
+local core = try_require("selene.core") or {}
+
+------------------------------------------------------------------------
+-- Raylib filesystem bridge: expose VFS directory entries as Lua strings.
+--
+-- FilePathList is represented here as a Lua table because these wrappers
+-- are consumed by Lua code, not by native Raylib functions. This avoids
+-- leaking char* pointers/FFI cdata into games and keeps the API portable.
+-- paths uses zero-based keys to remain compatible with Raylib's FilePathList.
+-----------------------------------------------------------------------
+do
+    if type(vfs) == "table" then
+        local function make_file_path_list(entries)
+            entries = type(entries) == "table" and entries or {}
+
+            local count = #entries
+            local paths = {}
+
+            for i = 1, count do
+                paths[i - 1] = tostring(entries[i] or "")
+            end
+
+            return {
+                capacity = count,
+                count = count,
+                paths = paths,
+            }
+        end
+
+        rawset(raylib, "FileExists", function(path)
+            return vfs.FileExists(tostring(path))
+        end)
+        rawset(raylib, "DirectoryExists", function(path)
+            return vfs.DirectoryExists(tostring(path))
+        end)
+        rawset(raylib, "MakeDirectory", function(path)
+            return vfs.MakeDirectory(tostring(path))
+        end)
+        rawset(raylib, "FileRemove", function(path)
+            return vfs.DeleteFile(tostring(path))
+        end)
+        rawset(raylib, "FileRename", function(source, destination)
+            return vfs.RenameFile(tostring(source), tostring(destination))
+        end)
+        rawset(raylib, "FileCopy", function(source, destination)
+            return vfs.CopyFile(tostring(source), tostring(destination))
+        end)
+        rawset(raylib, "FileMove", function(source, destination)
+            return vfs.MoveFile(tostring(source), tostring(destination))
+        end)
+        rawset(raylib, "GetFileLength", function(path)
+            return vfs.GetFileLength(tostring(path))
+        end)
+        rawset(raylib, "GetFileModTime", function(path)
+            return vfs.GetFileModTime(tostring(path))
+        end)
+        rawset(raylib, "FileTextFindIndex", function(path, search)
+            return vfs.FileTextFindIndex(tostring(path), tostring(search))
+        end)
+        rawset(raylib, "FileTextReplace", function(path, search, replacement)
+            return vfs.FileTextReplace(tostring(path), tostring(search), tostring(replacement))
+        end)
+        rawset(raylib, "IsPathFile", function(path)
+            path = tostring(path)
+            return vfs.FileExists(path) and not vfs.DirectoryExists(path)
+        end)
+
+        -- There is no process-wide current directory in the virtual namespace.
+        rawset(raylib, "ChangeDirectory", function()
+            return false
+        end)
+        rawset(raylib, "GetWorkingDirectory", function()
+            return "."
+        end)
+        rawset(raylib, "GetApplicationDirectory", function()
+            return "assets"
+        end)
+
+        rawset(raylib, "LoadDirectoryFiles", function(path)
+            return make_file_path_list(vfs.ListDirectory(tostring(path or ".")))
+        end)
+        rawset(raylib, "LoadDirectoryFilesEx", function(path, filter, scan_subdirs)
+            return make_file_path_list(vfs.ListDirectory(
+                tostring(path or "."),
+                filter,
+                not not scan_subdirs
+            ))
+        end)
+        -- Lua-owned FilePathList: no native allocation needs releasing.
+        rawset(raylib, "UnloadDirectoryFiles", function()
+            return nil
+        end)
+
+        -- Compatibility aliases used by older Raylib releases and scripts.
+        rawset(raylib, "GetDirectoryFiles", raylib.LoadDirectoryFiles)
+        rawset(raylib, "GetDirectoryFilesEx", raylib.LoadDirectoryFilesEx)
+        rawset(raylib, "GetDirectoryFileCount", function(path)
+            return vfs.GetDirectoryFileCount(tostring(path or "."))
+        end)
+        rawset(raylib, "GetDirectoryFileCountEx", function(path, filter, scan_subdirs)
+            return vfs.GetDirectoryFileCount(
+                tostring(path or "."),
+                filter,
+                not not scan_subdirs
+            )
+        end)
+    end
+end
 
 ------------------------------------------------------------------------
 -- 2) Tabela unificada `selene`
 ------------------------------------------------------------------------
 
-local modules = { raylib }
+local modules = { raylib, box2d, box3d }
 if raymath then modules[#modules + 1] = raymath end
 if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
-modules[#modules + 1] = raymob
 modules[#modules + 1] = android
+modules[#modules + 1] = vfs
+modules[#modules + 1] = core
 
 local selene = {
     raylib = raylib,
     raymath = raymath,
     rlgl = rlgl,
     rcamera = rcamera,
-    raymob = raymob,
+    box2d = box2d,
+    box3d = box3d,
+    android = android,
+    vfs = vfs,
 }
 
 -- Ordem de precedência: o primeiro nome encontrado vence.
@@ -74,7 +188,7 @@ for i = 1, #modules do
     local mod = modules[i]
     if type(mod) == "table" then
         for key, value in pairs(mod) do
-            if type(key) == "string" and key:sub(1, 1) ~= "_" then
+            if type(key) == "string" and key ~= "get_constant" and key:sub(1, 1) ~= "_" then
                 if selene[key] == nil then
                     rawset(selene, key, value)
                 end
@@ -127,9 +241,8 @@ local function emit_event(name, ...)
             called = called + 1
             local ok, err = pcall(e.callback, ...)
             if not ok then
-                local msg = "[Selene event:" .. name .. "] " .. tostring(err)
-                if type(TraceLog) == "function" and LOG_WARNING ~= nil then pcall(TraceLog, LOG_WARNING, "%s", msg)
-                else pcall(print, msg) end
+                polling_events = false
+                error("[Selene event:" .. name .. "] " .. tostring(err), 0)
             end
         end
     end
@@ -142,18 +255,43 @@ rawset(selene, "emit_event", emit_event)
 
 -- Desktop polling adapter; the Launcher calls this once per frame.
 local last_focus, last_orientation = nil, nil
+local polling_events = false
 local function poll_events()
-    -- Android sends lifecycle and resize notifications from native app glue.
-    -- Polling the same state here would duplicate focus/resize events.
-    if rawget(_G, "__selene_android") then return end
-    if type(IsWindowReady) ~= "function" or not IsWindowReady() then return end
+    if polling_events then return end
+    polling_events = true
+
+    -- Drain Core/platform queues on the runtime thread before checking the
+    -- desktop window state. Android JNI callbacks only enqueue notifications;
+    -- this is the safe point where they are delivered into Lua.
+    local core_pump = rawget(_G, "__selene_core_pump")
+    if type(core_pump) == "function" then
+        local ok, err = pcall(core_pump)
+        if not ok then
+            polling_events = false
+            error("[Selene core pump] " .. tostring(err), 0)
+        end
+    end
+
+    -- Android lifecycle and resize state comes from the queued native bridge.
+    -- Do not poll desktop window state there or events would be duplicated.
+    if rawget(_G, "__selene_android") then
+        polling_events = false
+        return
+    end
+    if type(IsWindowReady) ~= "function" or not IsWindowReady() then
+        polling_events = false
+        return
+    end
     if type(IsWindowResized) == "function" and IsWindowResized() then
         local w = type(GetScreenWidth) == "function" and GetScreenWidth() or 0
         local h = type(GetScreenHeight) == "function" and GetScreenHeight() or 0
         local callback = rawget(_G, "resize")
         if type(callback) == "function" then
             local ok, err = pcall(callback, w, h)
-            if not ok then pcall(print, "[Selene resize] " .. tostring(err)) end
+            if not ok then
+                polling_events = false
+                error("[Selene resize] " .. tostring(err), 0)
+            end
         end
         emit_event("resize", w, h)
         local o = w >= h and "landscape" or "portrait"
@@ -163,20 +301,47 @@ local function poll_events()
     if type(IsWindowFocused) == "function" then
         local focused = not not IsWindowFocused()
         if last_focus ~= nil and focused ~= last_focus then
+            local callback = rawget(_G, "focus")
+            if type(callback) == "function" then
+                local ok, err = pcall(callback, focused)
+                if not ok then
+                    polling_events = false
+                    error("[Selene focus] " .. tostring(err), 0)
+                end
+            end
             emit_event("focus", focused)
-            if focused then emit_event("resume") else emit_event("blur"); emit_event("pause") end
+            if not focused then emit_event("blur") end
         end
         last_focus = focused
     end
+    polling_events = false
 end
 rawset(selene, "poll_events", poll_events)
+
+-- All application loops eventually ask Raylib whether the window should
+-- close. Wrap that query so Core/platform queues are pumped even when a game
+-- does not use the optional Launcher guards.
+do
+    local native_window_should_close = rawget(selene, "WindowShouldClose")
+    if type(native_window_should_close) == "function" then
+        local function pumped_window_should_close(...)
+            poll_events()
+            return native_window_should_close(...)
+        end
+        rawset(selene, "WindowShouldClose", pumped_window_should_close)
+        if type(raylib) == "table" then
+            rawset(raylib, "WindowShouldClose", pumped_window_should_close)
+        end
+        rawset(_G, "WindowShouldClose", pumped_window_should_close)
+    end
+end
 
 -----------------------------------------------------------------------
 -- 2c) Read-only configurável de `selene`, `sel` e `rl`
 -----------------------------------------------------------------------
 
 --[[
-  `raylib`, `raymath`, `rlgl`, `rcamera` e `raymob` continuam sempre
+  `raylib`, `raymath`, `rlgl` e `rcamera` continuam sempre
   read-only (metatables geradas pelos bindings).
 
   Já `selene`, `sel` e `rl` são graváveis por padrão.  O jogo pode
@@ -339,19 +504,64 @@ package.loaded["sel"] = sel
 package.loaded["rl"] = rl
 
 ------------------------------------------------------------------------
+-- 4a) Pré-carregamento das telas internas
+------------------------------------------------------------------------
+
+-- Carrega a UI compartilhada e a tela NoGame antes da primeira execução
+-- de qualquer jogo. Assim erros de dependências internas aparecem durante
+-- o bootstrap e não no meio do primeiro frame.
+local internal_ui = require("selene.ui")
+local no_game = require("selene.no_game")
+local error_screen = require("selene.error_screen")
+
+if type(internal_ui) ~= "table"
+    or type(no_game) ~= "table" or type(no_game.show) ~= "function"
+    or type(error_screen) ~= "table" or type(error_screen.show) ~= "function" then
+    error("Selene API: falha ao inicializar os módulos internos de interface.", 0)
+end
+
+------------------------------------------------------------------------
 -- 4b) Launcher: gerenciador de cenas e proteção do ciclo de vida Raylib
 ------------------------------------------------------------------------
 
--- O bootstrap é dono da janela principal. Inicializamos uma única janela
--- com dimensões automáticas (0, 0 = resolução do monitor/tela) antes de
--- executar main.lua ou a tela NoGame. Chamadas posteriores a InitWindow()
--- feitas pelo jogo são virtualizadas pelo Launcher e não recriam a janela.
--- A Raylib inicializa a janela diretamente; o Launcher só é carregado
--- depois que a janela principal já existe.
-InitWindow(0, 0, "Selene")
+-- O bootstrap é dono da janela principal. Todas as telas iniciais
+-- (jogo, NoGame e Error) compartilham esta janela.
+-- Desktop: resolução fixa 1280x720.
+-- Android: 0x0 para a Raylib usar a superfície nativa do dispositivo.
+-- Web: tela cheia para ocupar o viewport do navegador.
+local selene_platform = rawget(_G, "__selene_platform") or ""
+local window_width, window_height = 1280, 720
 
+if selene_platform == "android" or selene_platform == "web" then
+    window_width, window_height = 0, 0
+end
+
+if selene_platform == "web" then
+    local fullscreen_flag = rawget(_G, "FLAG_FULLSCREEN_MODE")
+    if type(fullscreen_flag) == "number" and type(SetConfigFlags) == "function" then
+        SetConfigFlags(fullscreen_flag)
+    end
+elseif selene_platform ~= "android" then
+    -- Desktop windows should be resizable from the first frame.
+    local resizable_flag = rawget(_G, "FLAG_WINDOW_RESIZABLE")
+    if type(resizable_flag) == "number" and type(SetConfigFlags) == "function" then
+        SetConfigFlags(resizable_flag)
+    end
+end
+
+-- Carrega/instala o Launcher ANTES de criar a janela. Assim ele passa a
+-- controlar a única chamada nativa a InitWindow desde o bootstrap.
 local launcher = require("selene.launcher")
 launcher.set_main("main.lua")
+
+if type(launcher.init) ~= "function" then
+    error("selene.launcher não oferece launcher.init()", 0)
+end
+
+local window_ready = launcher.init(window_width, window_height, "Selene")
+if not window_ready or type(launcher.is_ready) ~= "function" or not launcher.is_ready() then
+    error("Selene: Launcher/janela nativa não ficou pronta; main.lua não será executado", 0)
+end
 rawset(selene, "launcher", launcher)
 -- A mesma função fica disponível por todos os aliases públicos:
 -- selene.run(), rl.run(), sel.run() e run().
@@ -406,7 +616,21 @@ local function is_missing_main(err)
     return name == "main.lua"
 end
 
-local function load_main()
+local function load_main(alias)
+    -- Nunca execute/reexecute um projeto enquanto o bootstrap gráfico não
+    -- estiver pronto. Isso também protege a seleção de projetos via SAF.
+    if not launcher.is_ready() then
+        return false, "Selene: Launcher ainda não está pronto"
+    end
+
+    -- The native dofile resolver accepts a mounted SAF alias as a
+    -- folder-selection token and maps it to that mount's main.lua.
+    -- Do not append ":main.lua": aliases are not URI schemes, and that
+    -- form is parsed as a malformed virtual path (for example
+    -- "Launcher:main.lua").
+    if type(alias) == "string" and alias ~= "" then
+        return pcall(dofile, alias)
+    end
     return pcall(dofile, "main.lua")
 end
 
@@ -426,12 +650,6 @@ if not ok then
     -- the no-project state.  Do not silently replace a failed screen
     -- initialization with a one-shot folder picker: that hid Lua errors
     -- and made startup failures look like an unexplained app exit.
-    local no_game = require("selene.no_game")
-
-    if type(no_game) ~= "table" or type(no_game.show) ~= "function" then
-        error("selene.no_game is unavailable or has no show() function", 0)
-    end
-
     no_game.show(load_main)
 
     -- The No Game screen owns the no-project state. If the user closes

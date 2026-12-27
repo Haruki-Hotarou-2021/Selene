@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -17,7 +17,7 @@ jobs:
       - name: Checkout development
         uses: actions/checkout@v4
         with:
-          ref: development
+          ref: ${{ github.sha }}
           submodules: recursive
 
       - name: Set up Java
@@ -30,6 +30,25 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Regenerate and audit Lua bindings
+        run: python3 app/src/main/cpp/tools/generate_lua_bindings.py
+
+      # Keep committed bindings in sync with the pinned submodules. The
+      # generated commit skips CI to avoid a push/build loop.
+      - name: Commit regenerated Lua bindings
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip ci]')
+        run: |
+          set -euo pipefail
+          git add app/src/main/cpp/deps/api
+          if git diff --cached --quiet; then
+            echo "Generated bindings are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: regenerate Lua bindings [skip ci]"
+          git push origin HEAD:development
 
       - name: Configure release signing
         env:
@@ -73,12 +92,23 @@ jobs:
       - name: Install Android build requirements
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-34" "cmake;3.30.3" "ndk;28.2.13676358"
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;35.0.0" "cmake;3.30.3" "ndk;28.2.13676358"
 
       - name: Build release APKs
         run: |
           chmod +x ./gradlew
-          python3 build.py --variant release
+          python3 build.py --platform android --arch all --variant release
+
+      - name: Verify APK signatures and package manifests
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in app/build/outputs/apk/release/app-*-release.apk; do
+            test -s "$apk"
+            echo "Verifying $apk"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk"
+            "$BUILD_TOOLS/aapt" dump badging "$apk" >/dev/null
+          done
 
       - name: Upload universal APK
         uses: actions/upload-artifact@v4

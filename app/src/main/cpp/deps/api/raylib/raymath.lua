@@ -1,17 +1,16 @@
 -- AUTO-GENERATED FILE.
 -- Module: raymath
--- Raylib version: 5.6-dev
--- Binding generator: 1.4.0
+-- Raylib version: 6.5-dev
+-- Binding generator: 3.0.0
 -- DO NOT EDIT MANUALLY.
 
 local ffi = require("ffi")
 
 -- Depends on raylib for shared types
 local _raylib = require("raylib")
+require("ffi_types")
 
 ffi.cdef[[
-
-
 
 
 
@@ -22,7 +21,6 @@ typedef struct float16 float16;
 
 /* Struct definitions */
 
-/* NOTE: Helper types to be used instead of array return types for *ToFloat functions */
 struct float3 {
     float v[3];
 };
@@ -142,6 +140,7 @@ Matrix MatrixIdentity(void);
 Matrix MatrixAdd(Matrix left, Matrix right);
 Matrix MatrixSubtract(Matrix left, Matrix right);
 Matrix MatrixMultiply(Matrix left, Matrix right);
+Matrix MatrixMultiplyValue(Matrix left, float value);
 Matrix MatrixTranslate(float x, float y, float z);
 Matrix MatrixRotate(Vector3 axis, float angle);
 Matrix MatrixRotateX(float angle);
@@ -150,9 +149,9 @@ Matrix MatrixRotateZ(float angle);
 Matrix MatrixRotateXYZ(Vector3 angle);
 Matrix MatrixRotateZYX(Vector3 angle);
 Matrix MatrixScale(float x, float y, float z);
-Matrix MatrixFrustum(double left, double right, double bottom, double top, double nearPlane, double farPlane);
-Matrix MatrixPerspective(double fovY, double aspect, double nearPlane, double farPlane);
-Matrix MatrixOrtho(double left, double right, double bottom, double top, double nearPlane, double farPlane);
+Matrix MatrixFrustum(float left, float right, float bottom, float top, float nearPlane, float farPlane);
+Matrix MatrixPerspective(float fovY, float aspect, float nearPlane, float farPlane);
+Matrix MatrixOrtho(float left, float right, float bottom, float top, float nearPlane, float farPlane);
 Matrix MatrixLookAt(Vector3 eye, Vector3 target, Vector3 up);
 float16 MatrixToFloatV(Matrix mat);
 Vector4 QuaternionAdd(Vector4 q1, Vector4 q2);
@@ -179,6 +178,7 @@ Vector4 QuaternionFromEuler(float pitch, float yaw, float roll);
 Vector3 QuaternionToEuler(Vector4 q);
 Vector4 QuaternionTransform(Vector4 q, Matrix mat);
 int QuaternionEquals(Vector4 p, Vector4 q);
+Matrix MatrixCompose(Vector3 translation, Vector4 rotation, Vector3 scale);
 void MatrixDecompose(Matrix mat, Vector3* translation, Vector4* rotation, Vector3* scale);
 
 ]]
@@ -1346,6 +1346,11 @@ rawset(raymath, 'MatrixMultiply', function(a1, a2)
     return ffi.C.MatrixMultiply(_a1, _a2)
 end)
 
+rawset(raymath, 'MatrixMultiplyValue', function(a1, a2)
+    local _a1 = _sv_Matrix(a1)
+    return ffi.C.MatrixMultiplyValue(_a1, a2)
+end)
+
 rawset(raymath, 'MatrixTranslate', function(a1, a2, a3)
     return ffi.C.MatrixTranslate(a1, a2, a3)
 end)
@@ -1538,6 +1543,13 @@ rawset(raymath, 'QuaternionEquals', function(a1, a2)
     local _a1 = _sv_Quaternion(a1)
     local _a2 = _sv_Quaternion(a2)
     return ffi.C.QuaternionEquals(_a1, _a2)
+end)
+
+rawset(raymath, 'MatrixCompose', function(a1, a2, a3)
+    local _a1 = _sv_Vector3(a1)
+    local _a2 = _sv_Quaternion(a2)
+    local _a3 = _sv_Vector3(a3)
+    return ffi.C.MatrixCompose(_a1, _a2, _a3)
 end)
 
 rawset(raymath, 'MatrixDecompose', function(a1, a2, a3, a4)

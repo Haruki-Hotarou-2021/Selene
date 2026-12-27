@@ -1,0 +1,45 @@
+#include <jni.h>
+
+typedef void (*SeleneLifecycleCallback)(void);
+
+static SeleneLifecycleCallback g_on_start;
+static SeleneLifecycleCallback g_on_stop;
+static int g_callbacks_enabled;
+
+
+void SetOnStartCallBack(SeleneLifecycleCallback callback) { g_on_start = callback; }
+void SetOnStopCallBack(SeleneLifecycleCallback callback) { g_on_stop = callback; }
+
+void InitCallBacks(void)
+{
+    /* JNI entry points are statically exported by this adapter. */
+    g_callbacks_enabled = 1;
+}
+
+JNIEXPORT void JNICALL
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppStart(JNIEnv *env, jclass type)
+{
+    (void)env; (void)type;
+    if (g_callbacks_enabled && g_on_start) g_on_start();
+}
+
+JNIEXPORT void JNICALL
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppResume(JNIEnv *env, jclass type)
+{
+    (void)env; (void)type;
+    /* Focus changes are reported separately by nativeOnAppFocus. */
+}
+
+JNIEXPORT void JNICALL
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppPause(JNIEnv *env, jclass type)
+{
+    (void)env; (void)type;
+    /* Focus changes are reported separately by nativeOnAppFocus. */
+}
+
+JNIEXPORT void JNICALL
+Java_com_selene_framework_SeleneSafBridge_nativeOnAppStop(JNIEnv *env, jclass type)
+{
+    (void)env; (void)type;
+    if (g_callbacks_enabled && g_on_stop) g_on_stop();
+}

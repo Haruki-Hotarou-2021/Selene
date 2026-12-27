@@ -21,13 +21,13 @@
 #-renamesourcefileattribute SourceFile
 
 # Keep the NativeLoader class and its methods for launching the native application.
--keep class com.raylib.raymob.NativeLoader {
+-keep class com.selene.framework.NativeLoader {
     public <methods>;
 }
 
 # SAF is accessed from native code through JNI/reflection. Keep its class,
 # methods and native callback names unchanged in minified release builds.
--keep class **.SafFolder { *; }
+-keep class com.selene.framework.SeleneSafBridge { *; }
 
 -keep class **.AndroidUI { *; }
 

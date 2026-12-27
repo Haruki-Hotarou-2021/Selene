@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "parser": {
+    "implementation": "selene-c-parser",
+    "source": "tools/selene_c_parser",
+    "language": "C",
+    "role": "authoritative-public-api-inventory"
+  },
+  "libraries": [
+    {
+      "id": "raylib",
+      "kind": "c",
+      "root": "deps/raylib/src",
+      "modules": [
+        {
+          "id": "raylib",
+          "header": "raylib.h",
+          "export_macro": "RLAPI",
+          "primary": true
+        },
+        {
+          "id": "raymath",
+          "header": "raymath.h",
+          "export_macro": "RMAPI"
+        },
+        {
+          "id": "rlgl",
+          "header": "rlgl.h",
+          "export_macro": "RLAPI",
+          "truncate_after": "RLGL IMPLEMENTATION"
+        },
+        {
+          "id": "rcamera",
+          "header": "rcamera.h",
+          "export_macro": "RLAPI"
+        }
+      ],
+      "output": "deps/api/raylib"
+    },
+    {
+      "id": "box2d",
+      "kind": "c",
+      "root": "deps/box2d/include",
+      "public_header_globs": [
+        "box2d/*.h"
+      ],
+      "export_macro": "B2_API",
+      "output": "deps/api/box2d",
+      "requires_abi_validation": true,
+      "umbrella_header": "box2d/box2d.h",
+      "preprocessor_defines": {
+        "__GNUC__": 1,
+        "__clang__": 1,
+        "NDEBUG": 1,
+        "BOX2D_VALIDATE": 1,
+        "__STDC__": 1,
+        "__STDC_VERSION__": 201710,
+        "B2_ENABLE_VALIDATION": 0
+      },
+      "preprocessor_undefines": [
+        "__cplusplus",
+        "_MSC_VER",
+        "_WIN32",
+        "BOX2D_DOUBLE_PRECISION"
+      ]
+    },
+    {
+      "id": "box3d",
+      "kind": "c",
+      "root": "deps/box3d/include",
+      "public_header_globs": [
+        "box3d/*.h"
+      ],
+      "export_macro": "B3_API",
+      "output": "deps/api/box3d",
+      "requires_abi_validation": true,
+      "umbrella_header": "box3d/box3d.h",
+      "opaque_types": [
+        "b3DebugShape"
+      ],
+      "preprocessor_defines": {
+        "__GNUC__": 1,
+        "__clang__": 1,
+        "NDEBUG": 1,
+        "BOX3D_VALIDATE": 1,
+        "__STDC__": 1,
+        "__STDC_VERSION__": 201710,
+        "B3_ENABLE_VALIDATION": 0
+      },
+      "preprocessor_undefines": [
+        "__cplusplus",
+        "_MSC_VER",
+        "_WIN32",
+        "BOX3D_DOUBLE_PRECISION"
+      ],
+      "excluded_functions": {
+        "b3World_DumpShapeBounds": "Declared in Box3D's public header but has no implementation/export in the pinned Box3D submodule; exposing it makes LuaJIT FFI fail at module load."
+      }
+    }
+  ],
+  "policy": {
+    "never_silently_skip_public_functions": true,
+    "fail_on_unparsed_public_declaration": true,
+    "fail_on_unsupported_abi_type": true,
+    "platforms_are_isolated": true,
+    "third_party_submodules_are_read_only": true,
+    "bindings_scope": [
+      "third_party_libraries",
+      "selene_core"
+    ],
+    "platform_api_exposure": "core_internal_connectors_only",
+    "platform_connectors_are_not_lua_bindings": true
+  },
+  "compatibility_parser": {
+    "implementation": "raylib-rlparser",
+    "source": "tools/rlparser.c",
+    "must_remain_unmodified": true,
+    "role": "legacy-raylib-binding-lowering"
+  },
+  "platforms": [
+    {
+      "id": "android",
+      "role": "core-internal-connector"
+    },
+    {
+      "id": "linux",
+      "role": "core-internal-connector"
+    },
+    {
+      "id": "windows",
+      "role": "core-internal-connector"
+    },
+    {
+      "id": "web",
+      "role": "core-internal-connector"
+    }
+  ]
+}

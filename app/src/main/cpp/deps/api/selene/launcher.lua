@@ -9,21 +9,10 @@
 --   launcher.run("games/pong/main.lua")    -- bloqueia até o jogo terminar
 --   CloseWindow()
 --
--- Como o jogo filho enxerga a Raylib:
---   Cada função "perigosa" é VIRTUALIZADA: faz o que faria num programa
---   independente, só que sobre a janela que já existe.
---     InitWindow(w,h,t)  -> SetWindowSize + SetWindowTitle (+ centraliza).
---                           Onde a janela não redimensiona (Android), o jogo
---                           desenha em w x h e o launcher escala para a tela;
---                           GetScreenWidth/Height e mouse/toque seguem w x h.
---     CloseWindow()      -> encerra só o jogo filho
---     IsWindowReady()    -> reflete o InitWindow/CloseWindow do filho
---     InitAudioDevice()  -> liga o áudio se preciso / CloseAudioDevice() silencia
---     IsAudioDeviceReady -> reflete o Init/Close do filho
---     SetConfigFlags(f)  -> guarda e aplica no InitWindow as flags mutáveis
---     SetExitKey(k)      -> tecla de saída do filho (0 = desativa o ESC)
---     SetTargetFPS, SetWindowSize, SetWindowTitle, cursor -> restaurados ao sair
---
+-- O Launcher protege operações globais/únicas e o ciclo de vida das cenas.
+-- InitWindow repetido reutiliza a janela nativa, atualizando dimensões e título.
+-- Os jogos filhos compartilham a janela e o contexto gráfico do processo.
+
 -- Navegação (histórico de telas):
 --   ESC / botão Voltar          -> volta para a tela anterior
 --   launcher.back()             -> o mesmo que ESC (para botões na UI)
@@ -62,12 +51,9 @@ launcher.config = {
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
   isolate         = true, -- restaura _G e package.loaded depois de cada jogo
   chdir           = true, -- muda o diretório de trabalho para a pasta do jogo
-  center          = true, -- recentraliza a janela quando o filho chama InitWindow
   track_resources = true, -- descarrega texturas, sons etc. que o filho esquecer
-  virtual         = true, -- resolução virtual (renderiza no tamanho do InitWindow e escala);
-                          -- false = o jogo desenha direto na tela, sem textura intermediária
   raw_frame       = false, -- DIAGNÓSTICO: BeginDrawing/EndDrawing vão direto para a Raylib
-                           -- (sem medidor, sem ESC por EndDrawing, sem resolução virtual)
+                           -- (sem medidor e sem ESC por EndDrawing)
   profile         = false, -- medidor de frames: true = avisa quando um frame passa de profile_ms,
                            -- "verbose" = também imprime um resumo por segundo (fps, pior frame)
   gc_step         = false, -- número (KB) = roda um passo do coletor de lixo por frame, no tempo
@@ -91,15 +77,17 @@ local bitlib = rawget(_G, "bit")
 local band = bitlib and bitlib.band or load("return function(a, b) return a & b end")()
 local bor  = bitlib and bitlib.bor  or load("return function(a, b) return a | b end")()
 
--- Estado "virtual" de uma tela (pai ou filho): o que ela acha que configurou
+-- Estado lógico da tela atual (pai ou filho)
 local function new_ctx()
   return {
     w = nil, h = nil, title = nil, fps = nil,
+    auto_size = false, -- Android surface controls dimensions when InitWindow(0, 0) is used
     exit_key = KEY_ESCAPE,
     window = false, audio = false,
     want_close = false, uses_wsc = false,
     pending_flags = 0,
     cursor_hidden = false, cursor_disabled = false, mouse_cursor = 0,
+    orientation = nil, orientation_explicit = false,
   }
 end
 
@@ -113,9 +101,6 @@ local state = {
   frame = 0,            -- contador de frames (EndDrawing)
   esc_frame = -1,       -- último frame em que o ESC/Voltar foi consultado
   stats = { t = 0, frames = 0, max = 0, dbl_begin = 0, orphan_end = 0 }, -- medidor de frames
-  vrt = nil,            -- RenderTexture da resolução virtual { rt=, w=, h= }
-  vactive = nil,        -- frame atual está sendo desenhado na resolução virtual
-  vfail = false,        -- o blit falhou: desiste da resolução virtual
   main_path = "main.lua",
   history_enabled = launcher.config.history,
   unwind = nil,         -- quantas telas devem permanecer na pilha (back/home/navigate)
@@ -126,16 +111,13 @@ local state = {
 
 local real, wrapped, guards, missing = {}, {}, {}, {}
 
--- Raymob só é disponibilizado no runtime Android. Não use a resolução
--- virtual no desktop: ali SetWindowSize deve controlar a janela nativa.
+-- Detecta o runtime Android para tratar InitWindow(0, 0).
 local function is_mobile_runtime()
   local api = rawget(_G, "selene")
-  local rm = type(api) == "table" and rawget(api, "raymob")
-  return type(rm) == "table" and type(rm.GetAndroidApp) == "function"
-end
-
-local function virtual_enabled(cfg)
-  return is_mobile_runtime() and (cfg or launcher.config).virtual ~= false
+  local android = type(api) == "table" and rawget(api, "android")
+  if type(android) ~= "table" or type(android.isAvailable) ~= "function" then return false end
+  local ok, available = pcall(android.isAvailable)
+  return ok and available == true
 end
 
 local function depth() return #state.stack end
@@ -219,32 +201,55 @@ local function monitor_size()
   if mw and mh and mw > 0 and mh > 0 then return mw, mh end
 end
 
-local function center_window(w, h)
-  pcall(function()
-    local mw, mh = monitor_size()
-    if mw then
-      call("SetWindowPosition", math.floor((mw - w) / 2), math.floor((mh - h) / 2))
-    end
-  end)
+local function android_runtime()
+  local platform = rawget(_G, "__selene_platform")
+  return platform == "android" or is_mobile_runtime()
 end
 
--- InitWindow(0, 0) = tamanho do monitor, como na Raylib
-local function apply_size(w, h)
+local function apply_initwindow_size(w, h)
   local c = state.cur
-  local cfg = top_cfg() or launcher.config
   local auto = type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0
+
+  if android_runtime() then
+    -- A janela nativa já foi criada pelo init.lua. No Android, InitWindow()
+    -- dentro de um jogo é somente um wrapper: atualiza as dimensões gráficas
+    -- através de SetWindowSize(), sem solicitar ou inferir orientação.
+    c.auto_size = auto
+    if not auto then
+      call("SetWindowSize", w, h)
+      c.w, c.h = w, h
+    else
+      local current_w = call("GetScreenWidth")
+      local current_h = call("GetScreenHeight")
+      c.w, c.h = current_w or w, current_h or h
+    end
+    return
+  end
+
   if auto then
     local mw, mh = monitor_size()
-    if not mw then return end
+    if not mw then
+      error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 3)
+    end
     w, h = mw, mh
   end
-  -- A resolução virtual só substitui o redimensionamento nativo no Android.
-  -- No desktop, SetWindowSize continua controlando a janela normalmente.
-  local virtual = virtual_enabled(cfg)
-  if not virtual then call("SetWindowSize", w, h) end
+
+  local current_w = call("GetScreenWidth")
+  local current_h = call("GetScreenHeight")
+  if current_w ~= w or current_h ~= h then
+    call("SetWindowSize", w, h)
+  end
   c.w, c.h = w, h
-  if auto or not virtual then c.vw, c.vh = nil, nil else c.vw, c.vh = w, h end
-  if cfg.center then center_window(w, h) end
+end
+
+local function apply_initwindow_title(title)
+  if title == nil then return end
+  local c = state.cur
+  -- Evita chamadas repetidas à API nativa de título, especialmente no Android.
+  if c.title ~= title then
+    call("SetWindowTitle", title)
+    c.title = title
+  end
 end
 
 local function apply_flags(flags)
@@ -288,93 +293,59 @@ end
 
 function guards.InitWindow(w, h, title)
   local c = state.cur
-  if depth() == 0 then -- a janela real só é inicializada uma vez
-    if state.window or call("IsWindowReady") then
-      state.window, c.window = true, true
-      apply_size(w, h)
-      if title then call("SetWindowTitle", title); c.title = title end
-    else
-      -- O bootstrap chama InitWindow(0, 0) para ocupar a tela inteira.
-      -- A Raylib nativa não trata dimensões zero como "fullscreen" em todas
-      -- as plataformas; convertemos para a resolução do monitor antes de
-      -- inicializar a única janela real do processo.
-      if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then
-        local mw, mh = monitor_size()
-        if mw and mh then
-          w, h = mw, mh
-        else
-          error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 2)
-        end
+
+  if depth() == 0 and not (state.window or call("IsWindowReady")) then
+    -- Primeira e única criação da janela nativa do processo.
+    local platform = rawget(_G, "__selene_platform")
+    local android_runtime = platform == "android" or is_mobile_runtime()
+    if not android_runtime and
+       (type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0) then
+      local mw, mh = monitor_size()
+      if not mw then
+        error("launcher: não foi possível determinar a resolução do monitor para InitWindow(0, 0)", 2)
       end
-      call("InitWindow", w, h, title)
-      state.window, c.window = true, true
-      c.w = call("GetScreenWidth") or w
-      c.h = call("GetScreenHeight") or h
-      c.title = title
+      w, h = mw, mh
     end
+
+    call("InitWindow", w, h, title)
+    state.window, c.window = true, true
+    c.auto_size = android_runtime and
+      (type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0) or false
+    c.w = call("GetScreenWidth") or w
+    c.h = call("GetScreenHeight") or h
+    c.title = title
+    -- Mantém a configuração gráfica inicial coerente com SetWindowSize().
+    -- A orientação é controlada exclusivamente por selene.android.
     return
   end
-  -- jogo filho: a janela já existe; só aplica tamanho, título e flags
+
+  -- A janela já existe. Reproduz os efeitos públicos de InitWindow,
+  -- mas preserva a janela/contexto e os dispositivos globais do processo.
   if not c.window then
     c.window = true
-    c.want_close = false -- reabriu depois de um CloseWindow
+    c.want_close = false
   end
+
   apply_flags(c.pending_flags)
   c.pending_flags = 0
-  apply_size(w, h)
-  if title then
-    call("SetWindowTitle", title)
-    c.title = title
-  end
+  apply_initwindow_size(w, h)
+  apply_initwindow_title(title)
 end
 
 function guards.CloseWindow()
   local c = state.cur
   if depth() == 0 then
-    -- CloseWindow também só pode encerrar uma janela real existente.
     if state.window or call("IsWindowReady") then call("CloseWindow") end
     state.window, c.window = false, false
   else
     c.window = false
-    c.want_close = true -- o filho só "fecha" o próprio jogo
+    c.want_close = true
   end
 end
 
 function guards.IsWindowReady()
   if depth() == 0 then return call("IsWindowReady") end
   return state.cur.window and true or false
-end
-
--- Frameworks costumam chamar SetWindowSize/SetWindowTitle/SetTargetFPS todo
--- frame. Se nada mudou, a chamada é ignorada (no Android cada uma vira um
--- aviso no logcat e uma ida à Raylib à toa).
-function guards.SetWindowSize(w, h)
-  local c = state.cur
-  local same = (c.w == w and c.h == h)
-  local cfg = top_cfg() or launcher.config
-  local virtual = virtual_enabled(cfg) and
-    type(w) == "number" and type(h) == "number" and w > 0 and h > 0
-
-  c.w, c.h = w, h
-  if virtual then
-    -- A resolução virtual substitui o redimensionamento da janela nativa.
-    -- BeginDrawing renderiza em uma textura w x h e a escala para a tela;
-    -- GetScreenWidth/Height e as coordenadas de toque/mouse acompanham w x h.
-    c.vw, c.vh = w, h
-  else
-    c.vw, c.vh = nil, nil
-  end
-
-  if same then return end
-  if virtual then return end -- nunca chamar o SetWindowSize nativo no modo virtual
-  return call("SetWindowSize", w, h)
-end
-
-function guards.SetWindowTitle(title)
-  local c = state.cur
-  if c.title == title then return end
-  c.title = title
-  return call("SetWindowTitle", title)
 end
 
 -- tecla de saída pressionada neste frame? (marca a tecla como "consumida")
@@ -522,63 +493,11 @@ end
 ---------------------------------------------------------------------
 -- Desenho e blocos Begin*/End*
 ---------------------------------------------------------------------
--- Resolução virtual: se o tamanho real da tela difere do que o filho pediu
--- no InitWindow, ele desenha numa RenderTexture w x h e o launcher escala
--- (com barras pretas) para a tela. Retorna escala, offset x/y ou nil.
-local function vlayout(c)
-  if state.vfail or not c.vw then return nil end
-  local rw, rh = state.rw, state.rh -- atualizados 1x por frame (end_frame)
-  if not rw then
-    rw, rh = call("GetScreenWidth"), call("GetScreenHeight")
-    state.rw, state.rh = rw, rh
-  end
-  if not rw or not rh or rw <= 0 or rh <= 0 then return nil end
-  if rw == c.vw and rh == c.vh then return nil end
-  local s = math.min(rw / c.vw, rh / c.vh)
-  return s, (rw - c.vw * s) / 2, (rh - c.vh * s) / 2
-end
-
-local function drop_rt()
-  if state.vrt then
-    pcall(call, "UnloadRenderTexture", state.vrt.rt)
-    state.vrt = nil
-  end
-end
-
-local function get_rt(w, h)
-  local v = state.vrt
-  if v and v.w == w and v.h == h then return v.rt end
-  drop_rt()
-  local ok, rt = pcall(call, "LoadRenderTexture", w, h) -- original: não rastreado
-  if not ok or rt == nil then state.vfail = true; return nil end
-  pcall(call, "SetTextureFilter", get(rt, "texture") or rt, 1) -- bilinear
-  state.vrt = { rt = rt, w = w, h = h }
-  return rt
-end
-
--- tabelas reaproveitadas (a binding copia os valores): zero lixo por frame
-local BLACK  = { r = 0, g = 0, b = 0, a = 255 }
-local WHITE  = { r = 255, g = 255, b = 255, a = 255 }
-local SRC    = { x = 0, y = 0, width = 0, height = 0 }
-local DST    = { x = 0, y = 0, width = 0, height = 0 }
-local ORIGIN = { x = 0, y = 0 }
-
-local function blit(v)
-  local rw = state.rw or call("GetScreenWidth")
-  local rh = state.rh or call("GetScreenHeight")
-  local s = math.min(rw / v.vw, rh / v.vh)
-  local dw, dh = v.vw * s, v.vh * s
-  SRC.width, SRC.height = v.vw, -v.vh
-  DST.x, DST.y, DST.width, DST.height = (rw - dw) / 2, (rh - dh) / 2, dw, dh
-  call("ClearBackground", BLACK)
-  call("DrawTexturePro", v.rt.texture, SRC, DST, ORIGIN, 0, WHITE)
-end
-
 -- Medidor de frame lento: se um frame passa de config.profile_ms, imprime
--- quanto tempo foi gasto em cada fase (lógica, desenho, escala, EndDrawing)
+-- quanto tempo foi gasto em cada fase (lógica, desenho e EndDrawing)
 -- e o uso de memória Lua. Mostra se o travamento vem do jogo, da GPU/swap
 -- ou do coletor de lixo. Desligue com launcher.config.profile = false.
-local function profile_frame(t1, t2, virt)
+local function profile_frame(t1, t2)
   local t3 = now()
   local t0, prev = state.t0, state.prev_end
   state.prev_end = t3
@@ -597,39 +516,25 @@ local function profile_frame(t1, t2, virt)
 
   if total < launcher.config.profile_ms or t3 - (state.last_log or -10) < 1 then return end
   state.last_log = t3
-  print(("[launcher] frame lento %.0f ms | lógica %.0f, desenho %.0f, escala %.0f, EndDrawing %.0f | Lua %.1f MB, recursos %d%s"):format(
-    total, (t0 - prev) * 1000, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000,
-    collectgarbage("count") / 1024, #state.res, virt and " (virtual)" or ""))
+  print(("[launcher] frame lento %.0f ms | lógica %.0f, desenho %.0f, EndDrawing %.0f | Lua %.1f MB, recursos %d"):format(
+    total, (t0 - prev) * 1000, (t1 - t0) * 1000, (t3 - t2) * 1000,
+    collectgarbage("count") / 1024, #state.res))
 end
 
 local function end_frame()
   local prof = launcher.config.profile
   local t1, t2
-  if prof then t1 = now() end
-  local v = state.vactive
-  local virt = v ~= nil
-  if v then
-    state.vactive = nil
-    pcall(call, "EndTextureMode")
-    local ok, e = pcall(blit, v)
-    if not ok then
-      state.vfail = true
-      print("[launcher] resolução virtual desativada (falha ao escalar): " .. tostring(e))
-    end
-  end
-  if prof then t2 = now() end
   -- O EndDrawing espera o fim do frame (SetTargetFPS): o tempo ocioso dele é
   -- o melhor momento para um pedacinho do coletor de lixo (config.gc_step).
   local gc = launcher.config.gc_step
   if gc then collectgarbage("step", gc) end
+  if prof then t1 = now() end
   state.drawing = false
   call("EndDrawing")
+  if prof then t2 = now() end
   state.consumed = nil -- novo poll de eventos: a tecla consumida já passou
   state.frame = state.frame + 1
-  if state.cur.vw then -- só a resolução virtual precisa do tamanho real
-    state.rw, state.rh = call("GetScreenWidth"), call("GetScreenHeight")
-  end
-  if prof then profile_frame(t1, t2, virt) end
+  if prof then profile_frame(t1, t2) end
 end
 
 function guards.BeginDrawing()
@@ -648,80 +553,6 @@ function guards.BeginDrawing()
   state.drawing = true
   if launcher.config.profile then state.t0 = now() end
   call("BeginDrawing")
-  local c = state.cur
-  if vlayout(c) then
-    local rt = get_rt(c.vw, c.vh)
-    if rt then
-      call("BeginTextureMode", rt)
-      state.vactive = { rt = rt, vw = c.vw, vh = c.vh, tex = 0 }
-    end
-  end
-end
-
--- Tamanho da tela e entrada (mouse/toque) na resolução do jogo
-for _, n in ipairs({ "GetScreenWidth", "GetRenderWidth" }) do
-  guards[n] = function()
-    local c = state.cur
-    if c.vw and not state.vfail then return c.vw end
-    return call(n)
-  end
-end
-for _, n in ipairs({ "GetScreenHeight", "GetRenderHeight" }) do
-  guards[n] = function()
-    local c = state.cur
-    if c.vh and not state.vfail then return c.vh end
-    return call(n)
-  end
-end
-
-local function map_xy(x, y)
-  if x == nil or y == nil then return x, y end
-  local s, dx, dy = vlayout(state.cur)
-  if not s then return x, y end
-  return (x - dx) / s, (y - dy) / s
-end
-
-local function map_vec(v)
-  if v == nil then return v end
-  local mx, my = map_xy(get(v, "x"), get(v, "y"))
-  if mx ~= nil then pcall(function() v.x = mx; v.y = my end) end
-  return v
-end
-
-function guards.GetMouseX()
-  local mx = map_xy(call("GetMouseX"), call("GetMouseY"))
-  return mx and math.floor(mx)
-end
-function guards.GetMouseY()
-  local _, my = map_xy(call("GetMouseX"), call("GetMouseY"))
-  return my and math.floor(my)
-end
--- Vector2 como tabela/cdata (mapeado no lugar) ou como dois números (x, y)
-function guards.GetMousePosition()
-  local a, b = call("GetMousePosition")
-  if type(a) == "number" then return map_xy(a, b) end
-  return map_vec(a)
-end
-function guards.GetTouchPosition(i)
-  local a, b = call("GetTouchPosition", i)
-  if type(a) == "number" then return map_xy(a, b) end
-  return map_vec(a)
-end
-function guards.GetTouchX(i)
-  local mx = map_xy(call("GetTouchX", i), call("GetTouchY", i))
-  return mx and math.floor(mx)
-end
-function guards.GetTouchY(i)
-  local _, my = map_xy(call("GetTouchX", i), call("GetTouchY", i))
-  return my and math.floor(my)
-end
-function guards.GetMouseDelta()
-  local v = call("GetMouseDelta")
-  if v == nil then return v end
-  local s = vlayout(state.cur)
-  if not s then return v end
-  pcall(function() v.x = v.x / s; v.y = v.y / s end)
-  return v
 end
 
 -- Filho com loop próprio que nunca chama WindowShouldClose também
@@ -762,21 +593,11 @@ for _, pair in ipairs(BLOCKS) do
   local b, e = pair[1], pair[2]
   guards[b] = function(...)
     state.open[e] = (state.open[e] or 0) + 1
-    if b == "BeginTextureMode" and state.vactive then
-      state.vactive.tex = state.vactive.tex + 1
-    end
     return call(b, ...)
   end
   guards[e] = function(...)
     state.open[e] = math.max(0, (state.open[e] or 0) - 1)
-    local r = call(e, ...)
-    -- o EndTextureMode do filho volta para a tela: reentra na textura virtual
-    local v = state.vactive
-    if e == "EndTextureMode" and v and v.tex > 0 then
-      v.tex = v.tex - 1
-      if v.tex == 0 then pcall(call, "BeginTextureMode", v.rt) end
-    end
-    return r
+    return call(e, ...)
   end
 end
 
@@ -869,6 +690,27 @@ function launcher.install()
     end
   end
 
+  -- Cada contexto (main.lua e cada jogo) mantém sua própria orientação.
+  -- O hook fica dentro da API Android, assim também captura aliases como
+  -- portrait(), sensorOrientation(), set_orientation() e unlockOrientation().
+  local api = rawget(_G, "selene")
+  local android = type(api) == "table" and rawget(api, "android")
+  if type(android) == "table" then
+    android._onOrientationChanged = function(value)
+      state.cur.orientation = value
+      if not state.setting_initwindow_orientation then
+        state.cur.orientation_explicit = true
+      end
+    end
+    android._onDefaultOrientationChanged = function(value)
+      state.cur.default_orientation = value
+      state.cur.orientation_explicit = true
+    end
+    android._onGetDefaultOrientation = function()
+      return state.cur.default_orientation
+    end
+  end
+
   -- Integra os carregadores Lua ao Launcher sem exigir require("launcher")
   -- nos projetos. O main.lua raiz é o único dofile executado diretamente
   -- pelo bootstrap; os demais scripts entram no histórico automaticamente.
@@ -953,12 +795,6 @@ local function restore(target, snapshot, keep)
   end
 end
 
-local function get_window_pos()
-  local ok, a, b = pcall(call, "GetWindowPosition")
-  if not ok or a == nil then return nil end
-  return vec2(a, b)
-end
-
 -- Fecha tudo que o filho deixou aberto e devolve a Raylib ao estado da
 -- tela anterior (`saved` = contexto dela; state.cur já aponta para ele)
 local function cleanup_child(mark, open0, saved, snap, cfg)
@@ -972,9 +808,6 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
   end
   -- 2. frame que ficou aberto
   if state.drawing then pcall(end_frame); state.drawing = false end
-  state.vactive = nil
-  drop_rt()
-  state.vfail = false
 
   -- 3. recursos que o filho não descarregou (do mais novo para o mais antigo)
   for i = #state.res, mark + 1, -1 do
@@ -983,13 +816,41 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
     pcall(call, r.unload, r.value)
   end
 
-  -- 4. flags, tamanho, título, posição, FPS, tecla de saída, cursor, volume
+  -- 4. Restaura o estado visual pertencente à cena anterior. InitWindow
+  -- do filho pode ter alterado dimensões/orientação e título.
   restore_flags(snap.flags)
-  if not virtual_enabled(cfg) and saved.w and saved.h and saved.w > 0 and saved.h > 0 then
-    call("SetWindowSize", saved.w, saved.h)
+  if android_runtime() then
+    -- Restaura exatamente o modo Android anterior (portrait, sensor,
+    -- full_sensor etc.). Inferir apenas pela proporção perde essas opções.
+    local api = rawget(_G, "selene")
+    local android = type(api) == "table" and rawget(api, "android")
+    if type(android) == "table" and type(android.setOrientation) == "function" then
+      -- nil significa que o contexto pai não definiu orientação própria:
+      -- restaura UNSPECIFIED (padrão do Android), nunca herda a do jogo filho.
+      pcall(android.setOrientation, saved.orientation or 8)
+    end
+
+    -- O contexto pai usa a superfície Android como resolução lógica.
+    -- Não restaure saved.w/saved.h: eles podem pertencer à orientação
+    -- anterior. Releia a superfície NESTE momento e sincronize a Raylib.
+    -- Isso também cobre o caso em que a orientação solicitada não gera um
+    -- novo callback de resize (por exemplo, quando a rotação final coincide
+    -- com a orientação física atual).
+    if saved.auto_size then
+      local surface_w = call("GetMonitorWidth", 0)
+      local surface_h = call("GetMonitorHeight", 0)
+      if type(surface_w) == "number" and surface_w > 0
+        and type(surface_h) == "number" and surface_h > 0 then
+        call("SetWindowSize", surface_w, surface_h)
+        saved.w, saved.h = surface_w, surface_h
+      end
+    elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+      pcall(apply_initwindow_size, saved.w, saved.h)
+    end
+  elseif saved.w and saved.h and saved.w > 0 and saved.h > 0 then
+    pcall(apply_initwindow_size, saved.w, saved.h)
   end
-  if saved.title then call("SetWindowTitle", saved.title) end
-  if snap.wx then pcall(call, "SetWindowPosition", snap.wx, snap.wy) end
+  if saved.title ~= nil then pcall(apply_initwindow_title, saved.title) end
   call("SetTargetFPS", saved.fps or launcher.config.fps)
   apply_exit_key()
 
@@ -998,6 +859,7 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
   call("SetMouseCursor", saved.mouse_cursor or 0)
 
   if snap.volume then pcall(call, "SetMasterVolume", snap.volume) end
+
 end
 
 -- Para filhos que retornam { load, update, draw, unload } em vez de ter loop próprio
@@ -1037,9 +899,19 @@ local function run_once(path, opts)
     saved.window = state.window
     saved.audio = state.audio
   end
-  local sw, sh = call("GetScreenWidth"), call("GetScreenHeight")
-  if sw and sh then saved.w, saved.h = sw, sh end
-  state.rw, state.rh = sw, sh
+
+  -- O bootstrap pode ter criado a janela antes de o Launcher registrar
+  -- as dimensões no contexto raiz. Captura o tamanho lógico real uma vez,
+  -- para que a restauração após um jogo filho tenha valores confiáveis.
+  if (type(saved.w) ~= "number" or saved.w <= 0 or type(saved.h) ~= "number" or saved.h <= 0)
+    and call("IsWindowReady") then
+    local current_w = call("GetScreenWidth")
+    local current_h = call("GetScreenHeight")
+    if type(current_w) == "number" and current_w > 0
+      and type(current_h) == "number" and current_h > 0 then
+      saved.w, saved.h = current_w, current_h
+    end
+  end
   state.prev_end, state.t0 = nil, nil -- a troca de tela não conta como frame lento
   state.esc_frame = -1
 
@@ -1047,15 +919,21 @@ local function run_once(path, opts)
   local g_snap = cfg.isolate and shallow_copy(_G)
   local p_snap = cfg.isolate and shallow_copy(package.loaded)
   local old_cwd = call("GetWorkingDirectory")
-  local wx, wy = get_window_pos()
   local mark = #state.res
   local open0 = shallow_copy(state.open)
-  local snap = { flags = snapshot_flags(), wx = wx, wy = wy }
+  local snap = { flags = snapshot_flags() }
+
+  -- A orientação solicitada pertence à Activity. O getter público atual
+  -- retorna a rotação física do display (0..3), não o SCREEN_ORIENTATION
+  -- solicitado; por isso o Launcher mantém o valor exato interceptando
+  -- setOrientation() e salva o contexto pai aqui.
+  saved.orientation = saved.orientation
+
   if call("IsAudioDeviceReady") then snap.volume = call("GetMasterVolume") end
 
-  -- contexto virtual novo para o filho (herda o que o pai configurou)
+  -- contexto lógico novo para o filho
   local c = new_ctx()
-  c.w, c.h, c.title, c.fps = saved.w, saved.h, saved.title, saved.fps
+  c.fps = saved.fps
   state.cur = c
   state.stack[#state.stack + 1] = {
     path = scene_name, cfg = cfg, mark = mark,
@@ -1070,10 +948,10 @@ local function run_once(path, opts)
   -- "test.lua", o resolver SAF procura na raiz do jogo e perde "games/".
   -- Em SAF, preserve o caminho completo e deixe o VFS resolver a árvore.
   local api = rawget(_G, "selene")
-  local rm = type(api) == "table" and api.raymob or nil
+  local android = type(api) == "table" and api.android or nil
   local saf_count = 0
-  if type(rm) == "table" and type(rm.GetSafMountCount) == "function" then
-    local ok, count = pcall(rm.GetSafMountCount)
+  if type(android) == "table" and type(android.getSafMountCount) == "function" then
+    local ok, count = pcall(android.getSafMountCount)
     if ok and type(count) == "number" then saf_count = count end
   end
   local use_chdir = cfg.chdir and saf_count == 0
@@ -1129,7 +1007,6 @@ local function run_once(path, opts)
     launcher.install() -- _G foi restaurado: garante as proteções
   end
 
-  state.rw, state.rh = call("GetScreenWidth"), call("GetScreenHeight")
   state.prev_end, state.t0 = nil, nil
   if parent_was_drawing then guards.BeginDrawing() end
 
@@ -1146,12 +1023,25 @@ end
 -- API pública
 ---------------------------------------------------------------------
 
--- (opcional) abre a janela principal, se o main.lua não tiver aberto
+-- Estado de prontidão do bootstrap. A janela real é criada pelo init.lua
+-- através de launcher.init(); main.lua só é liberado depois deste ponto.
+function launcher.is_ready()
+  return state.bootstrap_ready and not not call("IsWindowReady")
+end
+
+-- Inicializa a única janela nativa do processo. Chamadas posteriores a
+-- InitWindow no main.lua raiz são tratadas como compatibilidade/no-op.
 function launcher.init(w, h, title, flags)
   launcher.install()
   if flags and flags ~= 0 then call("SetConfigFlags", flags) end
-  guards.InitWindow(w, h, title)
+  if not (state.window or call("IsWindowReady")) then
+    guards.InitWindow(w, h, title)
+  else
+    state.window, state.cur.window = true, true
+  end
   guards.SetTargetFPS(launcher.config.fps)
+  state.bootstrap_ready = not not call("IsWindowReady")
+  return state.bootstrap_ready
 end
 
 -- Executa uma tela/jogo completo e empilha no histórico. ESC (ou
@@ -1166,6 +1056,9 @@ function launcher.run(path, opts)
   local ok, err, result
   while true do
     ok, err, result = run_once(path, opts)
+    -- Erros de cenas filhas não são resultados normais de navegação:
+    -- propaga-os até StartSelene(), que abre a tela global de erros.
+    if not ok then error(err or "launcher: erro desconhecido ao executar a cena", 0) end
 
     -- back/home/navigate/X pediram para voltar mais de uma tela:
     -- fecha também a tela que chamou run() e deixa o próximo run() continuar

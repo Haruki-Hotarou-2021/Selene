@@ -23,13 +23,13 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="${APP_ICON}"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="${APP_ROUND_ICON}"
         tools:targetApi="31">
         <activity
-            android:name=".NativeLoader"
-            android:configChanges="keyboardHidden|screenSize"
+            android:name="com.selene.framework.NativeLoader"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
             android:screenOrientation="${APP_ORIENTATION}" android:launchMode="singleTask"
             android:resizeableActivity="false"
             android:clearTaskOnLaunch="true"
@@ -44,6 +44,9 @@
                 android:value="${APP_LIB_NAME}" />
         </activity>
 
+        <meta-data android:name="selene.feature.display_keep_on" android:value="${FEATURE_DISPLAY_KEEP_ON}" />
+        <meta-data android:name="selene.feature.display_immersive" android:value="${FEATURE_DISPLAY_IMMERSIVE}" />
+        <meta-data android:name="selene.feature.display_into_cutout" android:value="${FEATURE_DISPLAY_INTO_CUTOUT}" />
     </application>
 
 </manifest>
