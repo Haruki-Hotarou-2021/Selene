@@ -48,3 +48,28 @@ end
 On Android, the application manifest grants the normal INTERNET permission.
 The application must still have network connectivity, and public servers may
 require additional configuration such as TLS, authentication, or firewall rules.
+
+
+## Demonstrações multiplayer
+
+A pasta `examples/network_tests` contém o **Selene Networking Lab**, um único jogo com três demonstrações:
+
+- **Arena 2D:** movimentação e sincronização de jogadores usando ENet/UDP.
+- **Arena 3D:** movimentação e sincronização em uma cena 3D usando ENet/UDP.
+- **Chat:** troca de mensagens em tempo real usando LuaSocket/TCP.
+
+Execute a pasta em duas instâncias da Selene, preferencialmente em dois dispositivos conectados à mesma rede local. Na primeira instância, selecione a demonstração e pressione `H` para hospedar. Na segunda, selecione a mesma demonstração, pressione `A` para informar o endereço IP do host e `J` para entrar.
+
+Controles do laboratório:
+
+| Tecla | Ação |
+| --- | --- |
+| `1`, `2`, `3` | Selecionar Arena 2D, Arena 3D ou Chat |
+| `H` | Hospedar a demonstração selecionada |
+| `A` | Definir o IP do servidor |
+| `J` | Entrar na demonstração selecionada |
+| `WASD` / setas | Mover o jogador nas arenas |
+| `Enter` | Enviar mensagem no chat |
+| `Esc` | Voltar ao menu |
+
+Portas utilizadas: **27880/UDP** para as arenas ENet e **27881/TCP** para o chat. Libere essas portas no firewall do dispositivo que hospeda a demonstração. Para conexões pela internet, será necessário configurar roteamento/port forwarding ou um servidor acessível publicamente.
