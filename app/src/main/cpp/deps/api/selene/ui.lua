@@ -182,13 +182,32 @@ function M.pointer()
     if count > 0 then
         local pok, p = pcall(rl.GetTouchPosition, 0)
         if pok and p ~= nil then
-            return p.x, p.y
+            local x_ok, x = pcall(function() return p.x end)
+            local y_ok, y = pcall(function() return p.y end)
+            if x_ok and y_ok and type(x) == "number" and type(y) == "number" then
+                return x, y
+            end
+        end
+    end
+
+    -- GetMousePosition() returns a Vector2. Some binding backends expose
+    -- that struct differently, so prefer Raylib's scalar accessors on
+    -- desktop and retain the Vector2 path as a portable fallback.
+    if type(rl.GetMouseX) == "function" and type(rl.GetMouseY) == "function" then
+        local x_ok, x = pcall(rl.GetMouseX)
+        local y_ok, y = pcall(rl.GetMouseY)
+        if x_ok and y_ok and type(x) == "number" and type(y) == "number" then
+            return x, y
         end
     end
 
     local mok, p = pcall(rl.GetMousePosition)
     if mok and p ~= nil then
-        return p.x, p.y
+        local x_ok, x = pcall(function() return p.x end)
+        local y_ok, y = pcall(function() return p.y end)
+        if x_ok and y_ok and type(x) == "number" and type(y) == "number" then
+            return x, y
+        end
     end
 
     return 0, 0
