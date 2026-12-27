@@ -5129,24 +5129,60 @@ static int SeleneShowLuaErrorScreen(
 #if defined(__linux__) && !defined(__ANDROID__)
 static void SeleneLinuxConfigureLaunchArgument(int argc, char **argv)
 {
-    if (argc < 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\0') return;
-    char resolved[PATH_MAX];
-    struct stat info;
-    if (realpath(argv[1], resolved) == NULL || stat(resolved, &info) != 0) {
-        fprintf(stderr, "[Selene] Ignoring invalid game path: %s\n", argv[1]);
+    if (argc < 2 || argv == NULL) return;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        const char *argument = argv[i];
+        if (argument == NULL || argument[0] == '\0') continue;
+
+        if (strncmp(argument, "--game=", 7) == 0)
+            argument += 7;
+        else if (argument[0] == '-')
+        {
+            if (strcmp(argument, "--game") == 0 && i + 1 < argc)
+                argument = argv[++i];
+            else
+                continue;
+        }
+
+        char resolved[PATH_MAX];
+        struct stat info;
+        if (realpath(argument, resolved) == NULL || stat(resolved, &info) != 0)
+            continue;
+
+        char *root = resolved;
+        if (S_ISREG(info.st_mode))
+        {
+            /* A file argument is supported when it is the game's main.lua. */
+            if (strcmp(strrchr(resolved, '/') ? strrchr(resolved, '/') + 1 : resolved,
+                       "main.lua") != 0)
+                continue;
+
+            char *slash = strrchr(resolved, '/');
+            if (slash == NULL) continue;
+            *slash = '\0';
+            root = resolved;
+        }
+        else if (!S_ISDIR(info.st_mode))
+        {
+            continue;
+        }
+
+        char main_file[PATH_MAX];
+        if (snprintf(main_file, sizeof(main_file), "%s/main.lua", root) >= (int)sizeof(main_file) ||
+            stat(main_file, &info) != 0 || !S_ISREG(info.st_mode))
+        {
+            fprintf(stderr, "[Selene] Ignoring game path without main.lua: %s\n", argument);
+            continue;
+        }
+
+        if (setenv("SELENE_GAME_ROOT", root, 1) != 0)
+            fprintf(stderr, "[Selene] Unable to configure game path: %s\n", root);
+        else
+            fprintf(stderr, "[Selene] Opening game: %s\n", root);
         return;
     }
-    char *root = resolved;
-    if (S_ISREG(info.st_mode)) {
-        char *slash = strrchr(resolved, '/');
-        if (!slash) return;
-        *slash = '\0';
-        root = resolved;
-    } else if (!S_ISDIR(info.st_mode)) {
-        return;
-    }
-    if (setenv("SELENE_GAME_ROOT", root, 1) != 0)
-        fprintf(stderr, "[Selene] Unable to configure game path.\n");
 }
 #endif
 
