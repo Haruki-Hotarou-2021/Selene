@@ -38,8 +38,11 @@ local function now()
 end
 
 local function close_quietly(value)
-    if value and type(value.close) == "function" then
+    if not value then return end
+    if type(value.close) == "function" then
         pcall(value.close, value)
+    elseif type(value.destroy) == "function" then
+        pcall(value.destroy, value)
     end
 end
 
@@ -131,7 +134,10 @@ local function update_enet(dt)
             parse_game_packet(event.data or "", event.peer)
         elseif event.type == "disconnect" and network.role == "server" then
             local id = network.peer_ids and network.peer_ids[event.peer]
-            if id then players[id] = nil end
+            if id then
+                players[id] = nil
+                network.peer_ids[event.peer] = nil
+            end
         end
         event = host:service(0)
     end
