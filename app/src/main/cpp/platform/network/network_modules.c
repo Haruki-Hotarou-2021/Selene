@@ -10,14 +10,12 @@ extern int luaopen_enet(lua_State *L);
 
 static int preload_socket(lua_State *L)
 {
-    lua_pushcfunction(L, luaopen_socket_core);
-    return 1;
+    return luaopen_socket_core(L);
 }
 
 static int preload_mime_core(lua_State *L)
 {
-    lua_pushcfunction(L, luaopen_mime_core);
-    return 1;
+    return luaopen_mime_core(L);
 }
 
 static void set_preload(lua_State *L, const char *name, lua_CFunction loader)
