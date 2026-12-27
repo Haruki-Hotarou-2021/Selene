@@ -11,8 +11,6 @@ local enet = require("enet")
 
 local results = {}
 local summary = { passed = 0, failed = 0 }
-local running = true
-local font_size = 20
 
 local function record(name, ok, detail)
     results[#results + 1] = {
@@ -265,44 +263,34 @@ local function draw_text(text, x, y, size, color)
     end
 end
 
-function update()
-    if type(WindowShouldClose) == "function" and WindowShouldClose() then
-        running = false
+return {
+    update = function(_dt)
+        -- Os testes são executados uma vez no carregamento.
+    end,
+
+    draw = function()
+        if type(ClearBackground) == "function" then
+            ClearBackground(RAYWHITE)
+        end
+
+        draw_text("SELENE - TESTES DE REDE", 24, 20, 28, DARKGRAY)
+        draw_text("LuaSocket + ENet | testes locais", 24, 55, 18, GRAY)
+
+        local y = 100
+        for i = 1, #results do
+            local item = results[i]
+            local status = item.ok and "[OK]" or "[FALHOU]"
+            local color = item.ok and DARKGREEN or RED
+            draw_text(status .. " " .. item.name, 28, y, 18, color)
+            draw_text(item.detail, 52, y + 21, 14, GRAY)
+            y = y + 48
+        end
+
+        local total = summary.passed + summary.failed
+        draw_text(
+            string.format("Resultado: %d/%d aprovados | %d falhas", summary.passed, total, summary.failed),
+            24, y + 8, 20, summary.failed == 0 and DARKGREEN or RED
+        )
+        draw_text("Consulte o console para detalhes adicionais.", 24, y + 38, 14, GRAY)
     end
-end
-
-function draw()
-    if type(ClearBackground) == "function" then
-        ClearBackground(type(RAYWHITE) == "number" and RAYWHITE or { r = 245, g = 247, b = 250, a = 255 })
-    end
-
-    draw_text("SELENE - TESTES DE REDE", 24, 20, 28, type(DARKGRAY) == "number" and DARKGRAY or { r = 40, g = 45, b = 55, a = 255 })
-    draw_text("LuaSocket + ENet | testes locais", 24, 55, 18, type(GRAY) == "number" and GRAY or { r = 110, g = 115, b = 125, a = 255 })
-
-    local y = 100
-    for i = 1, #results do
-        local item = results[i]
-        local status = item.ok and "[OK]" or "[FALHOU]"
-        local color = item.ok and (type(DARKGREEN) == "number" and DARKGREEN or { r = 20, g = 130, b = 70, a = 255 })
-            or (type(RED) == "number" and RED or { r = 190, g = 45, b = 45, a = 255 })
-        draw_text(status .. " " .. item.name, 28, y, 18, color)
-        draw_text(item.detail, 52, y + 21, 14, type(GRAY) == "number" and GRAY or { r = 110, g = 115, b = 125, a = 255 })
-        y = y + 48
-    end
-
-    local total = summary.passed + summary.failed
-    draw_text(
-        string.format("Resultado: %d/%d aprovados | %d falhas", summary.passed, total, summary.failed),
-        24, y + 8, 20,
-        summary.failed == 0 and (type(DARKGREEN) == "number" and DARKGREEN or { r = 20, g = 130, b = 70, a = 255 })
-            or (type(RED) == "number" and RED or { r = 190, g = 45, b = 45, a = 255 })
-    )
-    draw_text("Consulte também o console para detalhes de erros.", 24, y + 38, 14, type(GRAY) == "number" and GRAY or { r = 110, g = 115, b = 125, a = 255 })
-end
-
-function quit()
-    running = false
-end
-
--- Mantém o jogo aberto para leitura do relatório.
--- A Selene chama update/draw no ciclo normal do Launcher.
+}
