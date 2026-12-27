@@ -210,25 +210,10 @@ local function apply_initwindow_size(w, h)
   local auto = type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0
 
   if android_runtime() then
-    -- Android não possui uma janela redimensionável como desktop. As dimensões
-    -- de InitWindow representam a orientação desejada; a superfície EGL/
-    -- ANativeWindow continua sendo a fonte das dimensões reais do framebuffer.
+    -- A janela nativa já foi criada pelo init.lua. No Android, InitWindow()
+    -- dentro de um jogo é somente um wrapper: atualiza as dimensões gráficas
+    -- através de SetWindowSize(), sem solicitar ou inferir orientação.
     if not auto then
-      local api = rawget(_G, "selene")
-      local android = type(api) == "table" and rawget(api, "android")
-      if type(android) == "table" and type(android.setOrientation) == "function"
-          and not c.orientation_explicit then
-        local orientation = w > h and "landscape" or "portrait"
-        state.setting_initwindow_orientation = true
-        local ok, err = pcall(android.setOrientation, orientation)
-        state.setting_initwindow_orientation = false
-        if not ok then error("Selene Android: falha ao solicitar orientação em InitWindow: " .. tostring(err), 3) end
-      end
-    end
-    if not auto then
-      -- A orientação é assíncrona, mas InitWindow também aplica imediatamente
-      -- as dimensões lógicas do jogo. No Android, SetWindowSize atualiza
-      -- screen/render/viewport sem redimensionar a ANativeWindow.
       call("SetWindowSize", w, h)
       c.w, c.h = w, h
     else
@@ -325,9 +310,8 @@ function guards.InitWindow(w, h, title)
     c.w = call("GetScreenWidth") or w
     c.h = call("GetScreenHeight") or h
     c.title = title
-    -- A primeira chamada também precisa respeitar a orientação indicada
-    -- pelas dimensões. Antes, esse caminho ignorava apply_initwindow_size().
-    if android_runtime then apply_initwindow_size(w, h) end
+    -- Mantém a configuração gráfica inicial coerente com SetWindowSize().
+    -- A orientação é controlada exclusivamente por selene.android.
     return
   end
 
