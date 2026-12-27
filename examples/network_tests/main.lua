@@ -1,302 +1,414 @@
--- Selene Networking Test Suite
--- Testes locais de LuaSocket e ENet. Não exige servidor externo.
--- Execute como jogo normal da Selene.
+-- Selene Networking Lab
+-- Três demonstrações reais de comunicação entre instâncias:
+-- 1) Arena 2D multiplayer (ENet/UDP)
+-- 2) Arena 3D multiplayer (ENet/UDP)
+-- 3) Chat TCP (LuaSocket)
+--
+-- Execute esta pasta em duas instâncias/dispositivos na mesma LAN.
+-- Em uma instância escolha HOST; na outra escolha JOIN e informe o IP do host.
+-- ENet usa a porta 27880. O chat TCP usa a porta 27881.
 
-local socket = require("socket")
-local mime = require("mime")
-local ltn12 = require("ltn12")
-local http = require("socket.http")
-local url = require("socket.url")
+local rl = require("raylib")
 local enet = require("enet")
+local socket = require("socket")
 
-local results = {}
-local summary = { passed = 0, failed = 0 }
+local W, H = 960, 600
+local PORT_GAME, PORT_CHAT = 27880, 27881
+local scene = { mode = "menu", title = "Selene Networking Lab" }
+local address = "127.0.0.1"
+local player_name = "Jogador"
+local status = "Escolha uma demonstração."
+local input_mode = nil
+local input_text = ""
+local network = nil
+local last_send = 0
+local players = {}
+local my_id = 1
+local my_x, my_y = 0, 0
+local chat_lines = {}
+local chat_input = ""
+local chat_sockets = {}
+local chat_server = nil
+local chat_client = nil
+local chat_buffer = {}
 
-local function record(name, ok, detail)
-    results[#results + 1] = {
-        name = name,
-        ok = not not ok,
-        detail = tostring(detail or (ok and "OK" or "Falhou"))
+local function now()
+    return socket.gettime()
+end
+
+local function close_quietly(value)
+    if value and type(value.close) == "function" then
+        pcall(value.close, value)
+    end
+end
+
+local function draw(text, x, y, size, color)
+    rl.DrawText(tostring(text), x, y, size, color)
+end
+
+local function key(code)
+    return rl.IsKeyPressed(code)
+end
+
+local function add_chat(message)
+    chat_lines[#chat_lines + 1] = tostring(message)
+    while #chat_lines > 16 do table.remove(chat_lines, 1) end
+end
+
+local function reset_network()
+    if network then
+        close_quietly(network.host)
+        network = nil
+    end
+    if chat_server then close_quietly(chat_server); chat_server = nil end
+    if chat_client then close_quietly(chat_client); chat_client = nil end
+    for i = 1, #chat_sockets do close_quietly(chat_sockets[i]) end
+    chat_sockets = {}
+    chat_buffer = {}
+    players = {}
+end
+
+local function start_enet(kind)
+    reset_network()
+    local host
+    if kind == "host" then
+        host = assert(enet.host_create("*:" .. PORT_GAME, 16, 2))
+        my_id = 1
+        players[my_id] = { x = 0, y = 0, name = player_name }
+        network = { host = host, role = "server" }
+        status = "Servidor ENet ativo na porta " .. PORT_GAME
+    else
+        host = assert(enet.host_create(nil, 1, 2))
+        local peer = assert(host:connect(address .. ":" .. PORT_GAME, 2))
+        network = { host = host, role = "client", peer = peer, connected = false }
+        status = "Conectando a " .. address .. ":" .. PORT_GAME .. "..."
+    end
+    last_send = 0
+end
+
+local function parse_game_packet(packet, peer)
+    local kind, a, b, c = packet:match("^([A-Z])|([^|]*)|?([^|]*)|?([^|]*)$")
+    if kind == "W" then
+        my_id = tonumber(a) or my_id
+        network.connected = true
+        status = "Conectado. Jogador " .. my_id
+    elseif kind == "P" and network.role == "server" then
+        local x, y = tonumber(a), tonumber(b)
+        if x and y then
+            local id = network.peer_ids[peer]
+            if id then players[id] = { x = x, y = y, name = "Jogador " .. id } end
+        end
+    elseif kind == "S" then
+        local id, x, y = tonumber(a), tonumber(b), tonumber(c)
+        if id and x and y then players[id] = { x = x, y = y, name = "Jogador " .. id } end
+    elseif kind == "D" then
+        local id = tonumber(a)
+        if id then players[id] = nil end
+    end
+end
+
+local function update_enet(dt)
+    if not network then return end
+    local host = network.host
+    local event = host:service(0)
+    while event do
+        if event.type == "connect" and network.role == "server" then
+            network.next_id = (network.next_id or 1) + 1
+            local id = network.next_id
+            network.peer_ids = network.peer_ids or {}
+            network.peer_ids[event.peer] = id
+            event.peer:send("W|" .. id, 0, "reliable")
+            players[id] = { x = 0, y = 0, name = "Jogador " .. id }
+            status = "Novo jogador conectado: " .. id
+        elseif event.type == "receive" then
+            parse_game_packet(event.data or "", event.peer)
+        elseif event.type == "disconnect" and network.role == "server" then
+            local id = network.peer_ids and network.peer_ids[event.peer]
+            if id then players[id] = nil end
+        end
+        event = host:service(0)
+    end
+
+    local speed = 190 * dt
+    if key(rl.KEY_RIGHT) or key(rl.KEY_D) then my_x = my_x + speed end
+    if key(rl.KEY_LEFT) or key(rl.KEY_A) then my_x = my_x - speed end
+    if key(rl.KEY_DOWN) or key(rl.KEY_S) then my_y = my_y + speed end
+    if key(rl.KEY_UP) or key(rl.KEY_W) then my_y = my_y - speed end
+    my_x = math.max(-420, math.min(420, my_x))
+    my_y = math.max(-240, math.min(240, my_y))
+
+    last_send = last_send + dt
+    if last_send >= 0.05 then
+        last_send = 0
+        if network.role == "client" and network.connected then
+            network.peer:send(string.format("P|%.1f|%.1f", my_x, my_y), 0, "unreliable")
+        elseif network.role == "server" then
+            players[my_id] = { x = my_x, y = my_y, name = player_name }
+            local packet = "S|" .. my_id .. "|" .. my_x .. "|" .. my_y
+            for id, player in pairs(players) do
+                if id ~= my_id then
+                    packet = packet .. ";" .. id .. "|" .. player.x .. "|" .. player.y
+                end
+            end
+            for peer in pairs(network.peer_ids or {}) do
+                peer:send(packet, 0, "unreliable")
+            end
+        end
+    end
+end
+
+local function draw_2d()
+    rl.ClearBackground({ r = 18, g = 24, b = 38, a = 255 })
+    draw("ARENA 2D / ENet", 24, 18, 28, rl.RAYWHITE)
+    draw(status, 24, 54, 16, rl.SKYBLUE)
+    draw("WASD / setas para mover | ESC para voltar", 24, H - 32, 16, rl.LIGHTGRAY)
+    rl.DrawRectangle(24, 92, W - 48, H - 150, { r = 28, g = 38, b = 55, a = 255 })
+    for id, p in pairs(players) do
+        local x, y = W / 2 + p.x, H / 2 + p.y
+        local color = id == my_id and rl.LIME or rl.ORANGE
+        rl.DrawCircleV({ x = x, y = y }, 18, color)
+        draw(p.name or ("Jogador " .. id), x - 42, y + 24, 14, rl.RAYWHITE)
+    end
+    if network and network.role == "client" then
+        rl.DrawCircleV({ x = W / 2 + my_x, y = H / 2 + my_y }, 18, rl.LIME)
+    end
+end
+
+local function draw_3d()
+    rl.ClearBackground({ r = 16, g = 22, b = 34, a = 255 })
+    local camera = {
+        position = { x = 12, y = 12, z = 12 },
+        target = { x = 0, y = 0, z = 0 },
+        up = { x = 0, y = 1, z = 0 },
+        fovy = 45,
+        projection = rl.CAMERA_PERSPECTIVE or 0
     }
-    if ok then
-        summary.passed = summary.passed + 1
+    rl.BeginMode3D(camera)
+    rl.DrawGrid(20, 1)
+    for id, p in pairs(players) do
+        local color = id == my_id and rl.LIME or rl.ORANGE
+        rl.DrawCube({ x = p.x / 45, y = 1, z = p.y / 45 }, 1, 2, 1, color)
+        rl.DrawCubeWires({ x = p.x / 45, y = 1, z = p.y / 45 }, 1, 2, 1, rl.RAYWHITE)
+    end
+    if network and network.role == "client" then
+        rl.DrawCube({ x = my_x / 45, y = 1, z = my_y / 45 }, 1, 2, 1, rl.LIME)
+    end
+    rl.EndMode3D()
+    draw("ARENA 3D / ENet", 24, 18, 28, rl.RAYWHITE)
+    draw(status, 24, 54, 16, rl.SKYBLUE)
+    draw("WASD / setas para mover | ESC para voltar", 24, H - 32, 16, rl.LIGHTGRAY)
+end
+
+local function start_chat(kind)
+    reset_network()
+    chat_lines = {}
+    if kind == "host" then
+        chat_server = assert(socket.bind("*", PORT_CHAT))
+        chat_server:settimeout(0)
+        status = "Servidor de chat ativo na porta " .. PORT_CHAT
     else
-        summary.failed = summary.failed + 1
+        chat_client = assert(socket.tcp())
+        chat_client:settimeout(2)
+        assert(chat_client:connect(address, PORT_CHAT))
+        chat_client:settimeout(0)
+        status = "Conectado ao chat em " .. address
+        chat_client:send(player_name .. " entrou na conversa\n")
     end
 end
 
-local function test(name, fn)
-    local ok, a, b = pcall(fn)
-    if ok and a ~= false then
-        record(name, true, b or a or "OK")
+local function broadcast_chat(line, except)
+    add_chat(line)
+    for i = #chat_sockets, 1, -1 do
+        local client = chat_sockets[i]
+        if client ~= except then
+            local sent = client:send(line .. "\n")
+            if not sent then
+                close_quietly(client)
+                table.remove(chat_sockets, i)
+                chat_buffer[client] = nil
+            end
+        end
+    end
+end
+
+local function update_chat()
+    if chat_server then
+        while true do
+            local client = chat_server:accept()
+            if not client then break end
+            client:settimeout(0)
+            chat_sockets[#chat_sockets + 1] = client
+            chat_buffer[client] = ""
+            broadcast_chat("Sistema: novo participante conectado", client)
+        end
+        for i = #chat_sockets, 1, -1 do
+            local client = chat_sockets[i]
+            local line, err, partial = client:receive("*l")
+            if line then
+                broadcast_chat(line, client)
+            elseif err == "closed" then
+                close_quietly(client)
+                table.remove(chat_sockets, i)
+                chat_buffer[client] = nil
+            elseif partial and #partial > 0 then
+                chat_buffer[client] = (chat_buffer[client] or "") .. partial
+            end
+        end
+    elseif chat_client then
+        while true do
+            local line, err, partial = chat_client:receive("*l")
+            if line then
+                add_chat(line)
+            elseif err == "closed" then
+                status = "Conexão encerrada pelo servidor."
+                close_quietly(chat_client)
+                chat_client = nil
+                break
+            elseif partial and #partial > 0 then
+                chat_buffer.client = (chat_buffer.client or "") .. partial
+            else
+                break
+            end
+        end
+    end
+
+    if key(rl.KEY_ENTER) and chat_input ~= "" then
+        local message = player_name .. ": " .. chat_input
+        if chat_client then
+            chat_client:send(message .. "\n")
+            add_chat(message)
+        elseif chat_server then
+            broadcast_chat(message)
+        end
+        chat_input = ""
+    end
+    if key(rl.KEY_BACKSPACE) and #chat_input > 0 then
+        chat_input = chat_input:sub(1, -2)
+    end
+    local ch = rl.GetCharPressed()
+    while ch and ch > 0 do
+        if ch >= 32 and ch <= 126 and #chat_input < 120 then
+            chat_input = chat_input .. string.char(ch)
+        end
+        ch = rl.GetCharPressed()
+    end
+end
+
+local function draw_chat()
+    rl.ClearBackground({ r = 20, g = 28, b = 40, a = 255 })
+    draw("CHAT TCP / LuaSocket", 24, 18, 28, rl.RAYWHITE)
+    draw(status, 24, 54, 16, rl.SKYBLUE)
+    rl.DrawRectangle(24, 92, W - 48, H - 170, { r = 30, g = 42, b = 58, a = 255 })
+    local first = math.max(1, #chat_lines - 13)
+    local y = 108
+    for i = first, #chat_lines do
+        draw(chat_lines[i], 42, y, 17, rl.RAYWHITE)
+        y = y + 30
+    end
+    rl.DrawRectangle(24, H - 66, W - 48, 42, { r = 42, g = 58, b = 76, a = 255 })
+    draw("> " .. chat_input .. "_", 38, H - 56, 18, rl.LIME)
+    draw("ENTER enviar | BACKSPACE apagar | ESC voltar", 24, H - 18, 13, rl.LIGHTGRAY)
+end
+
+local function start_demo(mode, role)
+    scene.mode = mode
+    my_x, my_y = 0, 0
+    if mode == "chat" then
+        start_chat(role)
     else
-        record(name, false, ok and (b or "retornou false") or a)
+        start_enet(role)
     end
 end
 
-local function close_quietly(obj)
-    if obj and type(obj.close) == "function" then
-        pcall(obj.close, obj)
+local function menu_update()
+    if key(rl.KEY_ONE) then start_demo("2d", "host") end
+    if key(rl.KEY_TWO) then start_demo("3d", "host") end
+    if key(rl.KEY_THREE) then start_demo("chat", "host") end
+    if key(rl.KEY_H) then
+        if scene.selection == "3d" then start_demo("3d", "host")
+        elseif scene.selection == "chat" then start_demo("chat", "host")
+        else start_demo("2d", "host") end
+    end
+    if key(rl.KEY_J) then
+        input_mode = "address"
+        input_text = address
+        status = "Digite o IP do servidor e pressione ENTER."
+    end
+    if key(rl.KEY_BACKSPACE) and input_mode == "address" then
+        input_text = input_text:sub(1, -2)
+    end
+    if input_mode == "address" then
+        local ch = rl.GetCharPressed()
+        while ch and ch > 0 do
+            if ch >= 32 and ch <= 126 and #input_text < 48 then
+                input_text = input_text .. string.char(ch)
+            end
+            ch = rl.GetCharPressed()
+        end
+        if key(rl.KEY_ENTER) then
+            address = input_text
+            input_mode = nil
+            status = "IP definido: " .. address .. ". Escolha 1, 2 ou 3 e use JOIN."
+        end
+    end
+    if key(rl.KEY_KP_1) then start_demo("2d", "join") end
+    if key(rl.KEY_KP_2) then start_demo("3d", "join") end
+    if key(rl.KEY_KP_3) then start_demo("chat", "join") end
+end
+
+local function menu_draw()
+    rl.ClearBackground({ r = 15, g = 22, b = 35, a = 255 })
+    draw("SELENE NETWORKING LAB", 32, 28, 34, rl.RAYWHITE)
+    draw("Demonstrações multiplayer entre duas instâncias", 34, 72, 18, rl.SKYBLUE)
+    draw("1  Arena 2D multiplayer  - ENet / UDP", 48, 142, 22, rl.LIME)
+    draw("2  Arena 3D multiplayer  - ENet / UDP", 48, 190, 22, rl.LIME)
+    draw("3  Chat em tempo real    - LuaSocket / TCP", 48, 238, 22, rl.LIME)
+    draw("H  Hospedar a demonstração selecionada (padrão: 2D)", 48, 322, 17, rl.RAYWHITE)
+    draw("J  Definir IP do servidor: " .. (input_mode and input_text .. "_" or address), 48, 354, 17, rl.RAYWHITE)
+    draw("JOIN: use 1/2/3 no teclado numérico para entrar na demonstração.", 48, 400, 15, rl.LIGHTGRAY)
+    draw("HOST: selecione 1/2/3 para iniciar como servidor.", 48, 426, 15, rl.LIGHTGRAY)
+    draw("Portas: ENet " .. PORT_GAME .. " / TCP " .. PORT_CHAT, 48, 480, 15, rl.GRAY)
+    draw(status, 48, 530, 16, rl.SKYBLUE)
+end
+
+scene.update = function(dt)
+    if key(rl.KEY_ESCAPE) then
+        if scene.mode ~= "menu" then
+            reset_network()
+            scene.mode = "menu"
+            status = "Demonstração encerrada."
+        else
+            return
+        end
+    end
+
+    if scene.mode == "menu" then
+        menu_update()
+    elseif scene.mode == "2d" or scene.mode == "3d" then
+        update_enet(dt)
+    elseif scene.mode == "chat" then
+        update_chat()
     end
 end
 
-local function test_luasocket_modules()
-    test("LuaSocket: require('socket')", function()
-        assert(type(socket) == "table")
-        assert(type(socket.tcp) == "function")
-        assert(type(socket.udp) == "function")
-        assert(type(socket.bind) == "function")
-        return true, "módulo e construtores disponíveis"
-    end)
-
-    test("LuaSocket: MIME", function()
-        assert(type(mime) == "table")
-        assert(type(mime.b64) == "function")
-        local encoded = mime.b64("Selene")
-        assert(type(encoded) == "string" and #encoded > 0)
-        return true, "Base64: " .. encoded:gsub("%s+", "")
-    end)
-
-    test("LuaSocket: LTN12", function()
-        assert(type(ltn12) == "table")
-        assert(type(ltn12.source) == "table")
-        assert(type(ltn12.sink) == "table")
-        return true, "source e sink disponíveis"
-    end)
-
-    test("LuaSocket: HTTP/URL", function()
-        assert(type(http) == "table" and type(http.request) == "function")
-        assert(type(url) == "table" and type(url.parse) == "function")
-        local parsed = url.parse("http://localhost:8080/test?q=selene")
-        assert(type(parsed) == "table")
-        assert(parsed.host == "localhost")
-        return true, "socket.http e socket.url carregados"
-    end)
-
-    test("LuaSocket: DNS localhost", function()
-        local ip, err = socket.dns.toip("localhost")
-        assert(ip, err or "não foi possível resolver localhost")
-        return true, "localhost -> " .. tostring(ip)
-    end)
-
-    test("LuaSocket: versão", function()
-        assert(type(socket._VERSION) == "string")
-        return true, socket._VERSION
-    end)
-end
-
-local function test_tcp_loopback()
-    local server, client, accepted
-    local port
-    local payload = "SELENE_TCP_LOOPBACK"
-
-    local ok, err = pcall(function()
-        server = assert(socket.bind("127.0.0.1", 0))
-        server:settimeout(0)
-        local ip
-        ip, port = server:getsockname()
-        assert(port and port > 0, "porta TCP inválida")
-
-        client = assert(socket.tcp())
-        client:settimeout(2)
-        assert(client:connect("127.0.0.1", port))
-
-        server:settimeout(2)
-        accepted = assert(server:accept())
-        accepted:settimeout(2)
-
-        assert(client:send(payload))
-        local received = assert(accepted:receive(#payload))
-        assert(received == payload, "conteúdo TCP diferente")
-
-        local reply = "SELENE_TCP_REPLY"
-        assert(accepted:send(reply))
-        local response = assert(client:receive(#reply))
-        assert(response == reply, "resposta TCP diferente")
-    end)
-
-    close_quietly(accepted)
-    close_quietly(client)
-    close_quietly(server)
-    record("LuaSocket: TCP loopback (cliente/servidor)", ok, ok and ("porta " .. tostring(port) .. ", ida e volta") or err)
-end
-
-local function test_udp_loopback()
-    local receiver, sender
-    local port
-    local payload = "SELENE_UDP_DATAGRAM"
-
-    local ok, err = pcall(function()
-        receiver = assert(socket.udp())
-        assert(receiver:setsockname("127.0.0.1", 0))
-        receiver:settimeout(2)
-        local ip
-        ip, port = receiver:getsockname()
-        assert(port and port > 0, "porta UDP inválida")
-
-        sender = assert(socket.udp())
-        sender:settimeout(2)
-        assert(sender:sendto(payload, "127.0.0.1", port))
-
-        local data, from, from_port = assert(receiver:receivefrom())
-        assert(data == payload, "datagrama UDP diferente")
-        assert(from == "127.0.0.1" or from == "localhost", "origem UDP inesperada")
-        assert(from_port and from_port > 0, "porta de origem UDP inválida")
-    end)
-
-    close_quietly(sender)
-    close_quietly(receiver)
-    record("LuaSocket: UDP loopback", ok, ok and ("porta " .. tostring(port) .. ", datagrama recebido") or err)
-end
-
-local function test_socket_select()
-    local receiver, sender
-    local ok, err = pcall(function()
-        receiver = assert(socket.udp())
-        assert(receiver:setsockname("127.0.0.1", 0))
-        receiver:settimeout(0)
-        local _, port = receiver:getsockname()
-
-        sender = assert(socket.udp())
-        assert(sender:sendto("SELECT_READY", "127.0.0.1", port))
-
-        local readable = socket.select({ receiver }, nil, 2)
-        assert(type(readable) == "table" and readable[1] == receiver, "select não sinalizou leitura")
-        local data = assert(receiver:receive())
-        assert(data == "SELECT_READY")
-    end)
-    close_quietly(sender)
-    close_quietly(receiver)
-    record("LuaSocket: select/readiness", ok, ok and "socket sinalizado como legível" or err)
-end
-
-local function test_enet()
-    local server, client, server_peer, client_peer
-    local port = 27941
-    local reliable_message = "SELENE_ENET_RELIABLE"
-    local reply_message = "SELENE_ENET_REPLY"
-
-    local ok, err = pcall(function()
-        server = assert(enet.host_create("*:" .. tostring(port), 8, 2))
-        client = assert(enet.host_create(nil, 1, 2))
-        client_peer = assert(client:connect("127.0.0.1:" .. tostring(port), 2))
-
-        local connected = false
-        local deadline = socket.gettime() + 5
-        while socket.gettime() < deadline and not connected do
-            local event = server:service(10)
-            while event do
-                if event.type == "connect" then
-                    server_peer = event.peer
-                    connected = true
-                end
-                event = server:service(0)
-            end
-
-            local client_event = client:service(0)
-            while client_event do
-                if client_event.type == "connect" then
-                    connected = true
-                end
-                client_event = client:service(0)
-            end
-        end
-        assert(connected, "timeout aguardando conexão ENet")
-
-        assert(client_peer:send(reliable_message, 0, "reliable"))
-        local received = false
-        deadline = socket.gettime() + 5
-        while socket.gettime() < deadline and not received do
-            local event = server:service(10)
-            while event do
-                if event.type == "receive" and event.data == reliable_message then
-                    server_peer = event.peer
-                    received = true
-                end
-                event = server:service(0)
-            end
-        end
-        assert(received, "servidor não recebeu pacote confiável")
-
-        assert(server_peer:send(reply_message, 0, "reliable"))
-        local replied = false
-        deadline = socket.gettime() + 5
-        while socket.gettime() < deadline and not replied do
-            local event = client:service(10)
-            while event do
-                if event.type == "receive" and event.data == reply_message then
-                    replied = true
-                end
-                event = client:service(0)
-            end
-        end
-        assert(replied, "cliente não recebeu resposta ENet")
-
-        client_peer:disconnect(0)
-        client:flush()
-    end)
-
-    if client_peer then pcall(function() client_peer:disconnect_now(0) end) end
-    close_quietly(client)
-    close_quietly(server)
-    record("ENet: conexão + envio confiável + resposta", ok, ok and ("porta " .. tostring(port) .. ", ida e volta") or err)
-end
-
-local function test_enet_api()
-    test("ENet: módulo e construtor", function()
-        assert(type(enet) == "table")
-        assert(type(enet.host_create) == "function")
-        return true, "enet.host_create disponível"
-    end)
-end
-
-test_luasocket_modules()
-test_tcp_loopback()
-test_udp_loopback()
-test_socket_select()
-test_enet_api()
-test_enet()
-
-local function draw_text(text, x, y, size, color)
-    if type(DrawText) == "function" then
-        DrawText(text, x, y, size, color)
+scene.draw = function()
+    if scene.mode == "menu" then
+        menu_draw()
+    elseif scene.mode == "2d" then
+        draw_2d()
+    elseif scene.mode == "3d" then
+        draw_3d()
+    elseif scene.mode == "chat" then
+        draw_chat()
     end
 end
 
-local test_scene = {
-    update = function(_dt)
-        -- Os testes são executados uma vez no carregamento.
-    end,
+scene.unload = function()
+    reset_network()
+end
 
-    draw = function()
-        if type(ClearBackground) == "function" then
-            ClearBackground(RAYWHITE)
-        end
-
-        draw_text("SELENE - TESTES DE REDE", 24, 20, 28, DARKGRAY)
-        draw_text("LuaSocket + ENet | testes locais", 24, 55, 18, GRAY)
-
-        local y = 100
-        for i = 1, #results do
-            local item = results[i]
-            local status = item.ok and "[OK]" or "[FALHOU]"
-            local color = item.ok and DARKGREEN or RED
-            draw_text(status .. " " .. item.name, 28, y, 18, color)
-            draw_text(item.detail, 52, y + 21, 14, GRAY)
-            y = y + 48
-        end
-
-        local total = summary.passed + summary.failed
-        draw_text(
-            string.format("Resultado: %d/%d aprovados | %d falhas", summary.passed, total, summary.failed),
-            24, y + 8, 20, summary.failed == 0 and DARKGREEN or RED
-        )
-        draw_text("Consulte o console para detalhes adicionais.", 24, y + 38, 14, GRAY)
-    end
-}
-
--- O main.lua raiz é executado pelo bootstrap, fora de uma cena.
--- launcher.run() mantém o ciclo de eventos ativo até o usuário sair.
+rl.InitWindow(W, H, "Selene Networking Lab")
+rl.SetTargetFPS(60)
 assert(type(launcher) == "table" and type(launcher.run) == "function",
     "Selene Launcher indisponível")
-launcher.run(test_scene)
+launcher.run(scene)
