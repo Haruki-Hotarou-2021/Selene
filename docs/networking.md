@@ -73,3 +73,8 @@ Controles do laboratório:
 | `Esc` | Voltar ao menu |
 
 Portas utilizadas: **27880/UDP** para as arenas ENet e **27881/TCP** para o chat. Libere essas portas no firewall do dispositivo que hospeda a demonstração. Para conexões pela internet, será necessário configurar roteamento/port forwarding ou um servidor acessível publicamente.
+
+
+### Interface do laboratório
+
+O menu apresenta as três demonstrações em uma lista vertical. Cada item possui ações **HOST** e **JOIN**, acionáveis por toque no Android e por clique do mouse no desktop. Ao escolher JOIN, use o campo de endereço para informar o IP do host; no mobile, o campo abre um teclado numérico integrado, sem depender do teclado físico. No desktop, também é possível usar o teclado: `1/2/3` selecionam a demonstração, `H` hospeda, `J` entra e `A` edita o endereço.
