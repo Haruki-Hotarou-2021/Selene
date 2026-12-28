@@ -577,21 +577,16 @@ end
 local function request_application_exit()
   local api = rawget(_G, "selene")
   local android = type(api) == "table" and rawget(api, "android")
-  if type(android) == "table"
-    and type(android.isAvailable) == "function"
-    and type(android.exitApplication) == "function" then
-    local ok, available = pcall(android.isAvailable)
-    if ok and available then
-      local exit_ok, result = pcall(android.exitApplication, false)
-      if exit_ok and result then return true end
+  if rawget(_G, "__selene_platform") == "android" then
+    if type(android) == "table" and type(android.exitApplication) == "function" then
+      local ok, result = pcall(android.exitApplication, false)
+      if ok and result then return true end
     end
+    -- Never destroy NativeActivity's Raylib window as a fallback.
+    return false
   end
-  -- Never destroy NativeActivity's Raylib window as an Android fallback.
-  -- If the Java bridge is unavailable, leave the surface intact rather than
-  -- risking the black-screen state caused by closing it from the render thread.
-  if rawget(_G, "__selene_platform") == "android" then return false end
   pcall(call, "SetWindowShouldClose", true)
-  return false
+  return true
 end
 
 -- Filho com loop próprio que nunca chama WindowShouldClose também
