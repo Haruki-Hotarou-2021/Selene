@@ -4512,7 +4512,7 @@ bool SeleneAndroidInitVFS(void)
     {
         char startupAlias[64] = {0};
         if (SeleneSafGetStartupGameAlias(startupAlias, sizeof(startupAlias))
-            && startupAlias[0] != '\\0') {
+            && startupAlias[0] != '\0') {
             if (SeleneSafIsAlias(startupAlias)) {
                 SeleneAndroidSetDefaultSafAlias(startupAlias);
             } else {
