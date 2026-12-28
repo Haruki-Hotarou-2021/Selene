@@ -124,7 +124,7 @@ if(RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_SET_WINDOW_SIZE")
     // A game's CloseWindow() is virtualized by Selene and does not reach here.
     if (CORE.Window.ready)
     {
-#if defined(SUPPORT_MODULE_RTEXT) && defined(SUPPORT_DEFAULT_FONT)
+#if SUPPORT_MODULE_RTEXT
         UnloadFontDefault();
 #endif
         rlglClose();
@@ -344,7 +344,7 @@ if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDO
     // remains ready here unless the application itself closed it.
     if (CORE.Window.ready)
     {
-#if defined(SUPPORT_MODULE_RTEXT) && defined(SUPPORT_DEFAULT_FONT)
+#if SUPPORT_MODULE_RTEXT
         UnloadFontDefault();
 #endif
         rlglClose();
