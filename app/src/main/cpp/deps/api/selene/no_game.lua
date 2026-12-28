@@ -40,6 +40,7 @@ local ffi = try_require("ffi") or require("ffi")
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 local launcher = try_require("selene.launcher") or try_require("launcher")
+local android = try_require("selene.android")
 
 --- Log tolerante a falhas.
 local function log(message)
@@ -115,8 +116,17 @@ end
 -----------------------------------------------------------------------
 
 local function quit()
-    -- Let the normal raylib loop observe WindowShouldClose(). Calling
-    -- os.exit() from Lua terminates the Android native activity abruptly.
+    -- Android must finish its Activity, not destroy Raylib's native window
+    -- underneath NativeActivity's render thread (that can leave a black,
+    -- unresponsive surface). NoGame also clears only the startup selection;
+    -- SAF grants and mounts remain intact.
+    if android and type(android.isAvailable) == "function"
+        and android.isAvailable()
+        and type(android.exitApplication) == "function" then
+        android.exitApplication(true)
+        return
+    end
+
     pcall(rl.CloseWindow)
 end
 
@@ -153,6 +163,11 @@ local function finish_picked_folder(load, alias)
 
     local loaded, err = load(alias)
     if loaded then
+        -- Commit the startup target only after the game actually started.
+        -- This keeps a broken/empty folder from poisoning the next launch.
+        if android and type(android.setStartupGameAlias) == "function" then
+            pcall(android.setStartupGameAlias, alias)
+        end
         state.started = false
         state.busy = false
         state.picker_pending = false
