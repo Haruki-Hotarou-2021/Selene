@@ -490,7 +490,7 @@ local function update_chat()
 end
 
 local function draw_chat()
-    local w, h = screen_size()
+    local w, h = rl.GetScreenWidth(), rl.GetScreenHeight()
     local margin = math.max(12, math.floor(w * 0.04))
     local title_size = math.max(20, math.min(30, math.floor(w * 0.055)))
     local body_size = math.max(13, math.min(18, math.floor(w * 0.034)))
