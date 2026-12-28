@@ -648,7 +648,41 @@ local function load_main(alias, managed)
     return true
 end
 
-local ok, err = load_main()
+-- Android restores the last explicitly selected SAF game before
+-- falling back to the generic main.lua search / NoGame screen. The Java
+-- bridge persists the alias separately from the persisted document grant.
+local startup_alias = nil
+if selene_platform == "android" and type(android.getStartupGameAlias) == "function" then
+    local alias_ok, alias = pcall(android.getStartupGameAlias)
+    if alias_ok and type(alias) == "string" and alias ~= "" then
+        local ffi = require("ffi")
+        local configured, valid = pcall(function()
+            ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
+            ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+            return ffi.C.SeleneVFSFileExists(alias .. ":/main.lua") ~= 0
+        end)
+
+        if configured and valid then
+            startup_alias = alias
+            _G.SAF_ALIAS = alias
+        else
+            -- A revoked SAF grant or removed main.lua invalidates only the
+            -- startup selection. Keep other SAF mounts and their grants.
+            pcall(function()
+                ffi.C.SeleneVFSClearGameRoot()
+                ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+            end)
+            pcall(android.setStartupGameAlias, "")
+        end
+    end
+end
+
+local ok, err
+if startup_alias then
+    ok, err = load_main(startup_alias .. ":/main.lua", true)
+else
+    ok, err = load_main()
+end
 
 if not ok and not is_missing_main(err) then
     -- Erro real do jogo/API: propaga sem abrir o seletor.
@@ -666,7 +700,7 @@ local should_quit = type(launcher.should_quit) == "function"
 if is_missing_main(err) or (ok and not should_quit) then
     no_game.show(function(alias)
         return load_main(alias, true)
-    end)
+    end, startup_alias)
 end
 
 -- O encerramento solicitado pelo usuário ou a saída normal do NoGame
