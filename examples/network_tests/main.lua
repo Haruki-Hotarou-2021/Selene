@@ -64,7 +64,7 @@ local function end_text_input()
     input_mode = nil
 end
 
-local function read_soft_key(value, max_length, current)
+local function read_soft_key(max_length, current)
     local api = android_api()
     if not api or type(api.isAvailable) ~= "function" then return current, false end
     local ok, available = pcall(api.isAvailable)
@@ -72,9 +72,9 @@ local function read_soft_key(value, max_length, current)
     local read_ok, char = pcall(api.getLastSoftKeyChar)
     if not read_ok or type(char) ~= "string" or char == "" then return current, false end
     pcall(api.clearLastSoftKey)
-    if char == "\\n" or char == "\\r" then return current, true end
-    if char == "\\b" then return current:sub(1, -2), false end
-    if #current < max_length and char:match("^[%w%p ]$") then current = current .. char end
+    if char == "\n" or char == "\r" then return current, true end
+    if char == "\b" then return current:sub(1, -2), false end
+    if #current + #char <= max_length and char:match("^[%w%p ]$") or (#char > 1 and #current + #char <= max_length) then current = current .. char end
     return current, false
 end
 
@@ -419,7 +419,7 @@ local function update_chat()
 
     local submitted
     if chat_input_focused then
-        chat_input, submitted = read_soft_key(chat_input, 120, chat_input)
+        chat_input, submitted = read_soft_key(120, chat_input)
     end
     if pointer_click then
         local w, h = rl.GetScreenWidth(), rl.GetScreenHeight()
@@ -535,7 +535,7 @@ local function menu_update()
 
     if input_mode == "address" then
         local submitted
-        input_text, submitted = read_soft_key(input_text, 48, input_text)
+        input_text, submitted = read_soft_key(48, input_text)
         if key(rl.KEY_BACKSPACE) and #input_text > 0 then input_text = input_text:sub(1, -2) end
         local ch = rl.GetCharPressed()
         while ch and ch > 0 do
