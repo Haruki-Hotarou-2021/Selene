@@ -690,16 +690,30 @@ static int SeleneResolveReadPath(
                 sizeof(alias),
                 &relative))
         {
-            if (!allow_api &&
-                SelenePathIsProtectedApi(relative != NULL ? relative : ""))
+            const char *saf_relative = relative != NULL ? relative : "";
+
+            if (!allow_api && SelenePathIsProtectedApi(saf_relative))
             {
                 return -1;
+            }
+
+            /*
+             * An explicit SAF alias identifies a mount, not proof that the
+             * requested file exists. require() relies on NOTFOUND to continue
+             * from "<module>.lua" to "<module>/init.lua". Returning a SAF
+             * result unconditionally made an absent first candidate become
+             * a terminal open error and prevented the package searcher from
+             * trying the directory entry point.
+             */
+            if (!SeleneVFSSafFileExists(alias, saf_relative))
+            {
+                return 0;
             }
 
             SeleneSetSafReadPath(
                 out,
                 alias,
-                relative != NULL ? relative : ""
+                saf_relative
             );
 
             return 2;
