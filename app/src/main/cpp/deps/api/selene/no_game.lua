@@ -190,10 +190,16 @@ local function finish_picked_folder(load, alias)
         return false
     end
 
-    -- A failed selection must not become the next startup target.
+    -- A failed selection must not become the next startup target or remain
+    -- as the implicit VFS root for a later Retry.
     if android and type(android.setStartupGameAlias) == "function" then
         pcall(android.setStartupGameAlias, "")
     end
+    state.selected_alias = nil
+    pcall(function()
+        ffi.C.SeleneVFSClearGameRoot()
+        ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+    end)
     state.busy = false
     state.picker_pending = false
     if is_missing_main(err) then
