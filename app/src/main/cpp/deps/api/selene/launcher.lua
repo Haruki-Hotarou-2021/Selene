@@ -14,8 +14,10 @@
 -- Os jogos filhos compartilham a janela e o contexto gráfico do processo.
 
 -- Navegação (histórico de telas):
---   ESC / botão Voltar          -> volta para a tela anterior
---   launcher.back()             -> o mesmo que ESC (para botões na UI)
+--   ESC / botão Voltar          -> abre o diálogo Sair / Voltar ao início / Ficar
+--   ESC duplo                   -> fallback quando o jogo consome ESC
+--   Shift+ESC (desktop)         -> força o diálogo
+--   launcher.back()             -> volta para a tela anterior (para botões na UI)
 --   launcher.run(path)          -> empilha uma nova tela
 --   launcher.navigate(path)     -> troca a tela atual (sem empilhar)
 --   launcher.home()             -> volta direto ao script principal
@@ -45,7 +47,7 @@ local pack = function(...) return { n = select("#", ...), ... } end
 local unpack_values = unpack or table.unpack
 
 launcher.config = {
-  escape          = true, -- ESC volta para a cena anterior
+  escape          = true, -- ESC abre o diálogo de saída durante uma cena filha
   history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha
   back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
