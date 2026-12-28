@@ -422,8 +422,9 @@ local function update_chat()
         chat_input, submitted = read_soft_key(chat_input, 120, chat_input)
     end
     if pointer_click then
-        local w, h = screen_size()
-        if point_in_rect(pointer_click.x, pointer_click.y, 12, h - 76, w - 24, 58) then
+        local w, h = rl.GetScreenWidth(), rl.GetScreenHeight()
+        if pointer_click.x >= 12 and pointer_click.x <= w - 12
+            and pointer_click.y >= h - 76 and pointer_click.y <= h - 18 then
             chat_input_focused = true
             local api = android_api()
             if api and type(api.isAvailable) == "function" then
