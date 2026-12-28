@@ -140,7 +140,14 @@ local function pick_folder(_load)
     return false
 end
 
+local function reset_launcher_input()
+    if launcher and type(launcher.reset_exit_state) == "function" then
+        pcall(launcher.reset_exit_state)
+    end
+end
+
 local function finish_picked_folder(load, alias)
+    reset_launcher_input()
     _G.SAF_ALIAS = alias
     state.status = "Procurando main.lua em \"" .. alias .. "\"..."
 
@@ -206,6 +213,7 @@ local function process_picker(load)
 end
 
 local function retry(load)
+    reset_launcher_input()
     state.status = "Procurando main.lua..."
     state.detail = nil
 
@@ -517,6 +525,7 @@ local function process_dropped_files(load)
     end
 
     state.busy = true
+    reset_launcher_input()
     local loaded, err = load()
     state.busy = false
     if loaded then
