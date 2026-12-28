@@ -8,9 +8,7 @@
 -- Em uma instância escolha HOST; na outra escolha JOIN e informe o IP do host.
 -- ENet usa a porta 27880. O chat TCP usa a porta 27881.
 
-local rl = require("raylib")
-local enet = require("enet")
-local socket = require("socket")
+-- Consome os módulos e bindings globais publicados pelo bootstrap da Selene.
 
 local W, H = 960, 600
 local PORT_GAME, PORT_CHAT = 27880, 27881
@@ -30,6 +28,7 @@ local my_id = 1
 local my_x, my_y = 0, 0
 local chat_lines = {}
 local chat_input = ""
+local soft_keyboard_open = false
 local chat_sockets = {}
 local chat_server = nil
 local chat_client = nil
@@ -37,6 +36,46 @@ local chat_connecting = nil
 local chat_connect_started_at = 0
 local chat_send_queue = {}
 local chat_buffer = {}
+
+
+local function android_api()
+    local api = rawget(_G, "selene")
+    return type(api) == "table" and type(api.android) == "table" and api.android or nil
+end
+
+local function begin_text_input(mode, initial)
+    input_mode = mode
+    input_text = initial or ""
+    local api = android_api()
+    if api and type(api.isAvailable) == "function" then
+        local ok, available = pcall(api.isAvailable)
+        if ok and available then
+            pcall(api.showSoftKeyboard)
+            soft_keyboard_open = true
+        end
+    end
+end
+
+local function end_text_input()
+    local api = android_api()
+    if soft_keyboard_open and api then pcall(api.hideSoftKeyboard) end
+    soft_keyboard_open = false
+    input_mode = nil
+end
+
+local function read_soft_key(value, max_length, current)
+    local api = android_api()
+    if not api or type(api.isAvailable) ~= "function" then return current, false end
+    local ok, available = pcall(api.isAvailable)
+    if not ok or not available then return current, false end
+    local read_ok, char = pcall(api.getLastSoftKeyChar)
+    if not read_ok or type(char) ~= "string" or char == "" then return current, false end
+    pcall(api.clearLastSoftKey)
+    if char == "\\n" or char == "\\r" then return current, true end
+    if char == "\\b" then return current:sub(1, -2), false end
+    if #current < max_length and char:match("^[%w%p ]$") then current = current .. char end
+    return current, false
+end
 
 local function now()
     return socket.gettime()
@@ -472,19 +511,17 @@ local function menu_update()
     local card_w = w - margin * 2
 
     if input_mode == "address" then
-        if key(rl.KEY_BACKSPACE) and #input_text > 0 then
-            input_text = input_text:sub(1, -2)
-        end
+        local submitted
+        input_text, submitted = read_soft_key(input_text, 48, input_text)
+        if key(rl.KEY_BACKSPACE) and #input_text > 0 then input_text = input_text:sub(1, -2) end
         local ch = rl.GetCharPressed()
         while ch and ch > 0 do
-            if ((ch >= 48 and ch <= 57) or ch == 46) and #input_text < 48 then
-                input_text = input_text .. string.char(ch)
-            end
+            if ((ch >= 48 and ch <= 57) or ch == 46) and #input_text < 48 then input_text = input_text .. string.char(ch) end
             ch = rl.GetCharPressed()
         end
-        if key(rl.KEY_ENTER) then
+        if submitted or key(rl.KEY_ENTER) then
             if input_text ~= "" then address = input_text end
-            input_mode = nil
+            end_text_input()
             status = "Servidor definido: " .. address
         end
     end
