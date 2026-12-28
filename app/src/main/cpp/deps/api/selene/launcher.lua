@@ -436,6 +436,12 @@ end
 ---------------------------------------------------------------------
 -- Teclas: a tecla que acabou de fechar o filho não vaza para a tela anterior
 ---------------------------------------------------------------------
+guards.GetKeyPressed = function(...)
+  local key = call("GetKeyPressed", ...)
+  if depth() > 0 and key == KEY_ESCAPE then state.game_escape_seen = true end
+  return key
+end
+
 for _, name in ipairs({ "IsKeyPressed", "IsKeyPressedRepeat", "IsKeyReleased", "IsKeyDown" }) do
   guards[name] = function(key, ...)
     if state.consumed ~= nil and key == state.consumed then return false end
