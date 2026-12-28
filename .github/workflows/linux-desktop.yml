@@ -48,6 +48,8 @@ jobs:
             libxcursor-dev libxi-dev libxext-dev libxfixes-dev
 
       - name: Run Python unit tests
+        env:
+          PYTHONPATH: app/src/main/cpp/tools
         run: python3 -m unittest discover -s app/src/main/cpp/tools/tests -v
 
       - name: Regenerate and audit Lua bindings
