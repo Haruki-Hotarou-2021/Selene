@@ -801,58 +801,26 @@ static int SeleneResolveReadPath(
     }
 
     /*
-     * 5) SAF mounts: default alias first, then every other mount.
+     * 5) Only the explicitly selected startup SAF alias is eligible for
+     * unqualified bootstrap reads. Other persisted mounts are permissions,
+     * not launch targets. Explicit Alias:path access remains supported above.
      */
     {
         SeleneCorePump();
 
-        const char *defaultAlias = SeleneVFSGetDefaultSAFAlias();
+        const char *alias = SeleneVFSGetDefaultSAFAlias();
         const char *rootDir = SeleneVFSGetGameRootDir();
-        int mountCount = SeleneVFSGetSafMountCount();
 
-        for (int i = -1; i < mountCount; ++i)
+        if (alias != NULL && alias[0] != '\\0')
         {
-            const char *alias = NULL;
-
-            if (i < 0)
-            {
-                alias = defaultAlias;
-
-                if (alias == NULL || alias[0] == '\0')
-                {
-                    continue;
-                }
-            }
-            else
-            {
-                alias = SeleneVFSGetSafMountAlias(i);
-
-                if (alias == NULL || alias[0] == '\0')
-                {
-                    continue;
-                }
-
-                if (defaultAlias != NULL &&
-                    strcmp(alias, defaultAlias) == 0)
-                {
-                    continue;
-                }
-            }
-
             char relative[SELENE_VFS_PATH_MAX];
 
-            if (rootDir != NULL && rootDir[0] != '\0' &&
-                SeleneJoinRelativePath(
-                    rootDir,
-                    filename,
-                    relative,
-                    sizeof(relative)) &&
+            if (rootDir != NULL && rootDir[0] != '\\0' &&
+                SeleneJoinRelativePath(rootDir, filename, relative, sizeof(relative)) &&
                 SeleneVFSSafFileExists(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
-                {
                     return -1;
-                }
 
                 SeleneSetSafReadPath(out, alias, relative);
                 return 2;
@@ -861,9 +829,7 @@ static int SeleneResolveReadPath(
             if (SeleneVFSSafFileExists(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
-                {
                     return -1;
-                }
 
                 SeleneSetSafReadPath(out, alias, filename);
                 return 2;
