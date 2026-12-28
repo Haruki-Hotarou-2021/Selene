@@ -395,9 +395,12 @@ function guards.WindowShouldClose()
     state.unwind = 0
     return true
   end
-  if exit_pressed(c) then
-    c.want_close = true
-    return true
+  -- Capture without consuming: the game must still receive its ESC event.
+  if not state.escape_requested then
+    local escape = c.exit_key ~= KEY_NULL and call("IsKeyPressed", c.exit_key)
+    local cfg = top_cfg()
+    local back = cfg and cfg.back_key and call("IsKeyPressed", KEY_BACK)
+    if escape or back then state.escape_requested = true end
   end
   return false
 end
@@ -436,7 +439,12 @@ end
 for _, name in ipairs({ "IsKeyPressed", "IsKeyPressedRepeat", "IsKeyReleased", "IsKeyDown" }) do
   guards[name] = function(key, ...)
     if state.consumed ~= nil and key == state.consumed then return false end
-    return call(name, key, ...)
+    local result = call(name, key, ...)
+    if depth() > 0 and result and (key == KEY_ESCAPE or key == KEY_BACK)
+      and (name == "IsKeyPressed" or name == "IsKeyPressedRepeat") then
+      state.game_escape_seen = true
+    end
+    return result
   end
 end
 
@@ -557,6 +565,65 @@ end
 
 -- Filho com loop próprio que nunca chama WindowShouldClose também
 -- precisa obedecer ao ESC: encerra desenrolando a pilha dele.
+local function show_exit_dialog()
+  local function inside(x, y, r)
+    return x >= r.x and y >= r.y and x <= r.x + r.w and y <= r.y + r.h
+  end
+  local function draw_button(r, label, color)
+    call("DrawRectangle", r.x, r.y, r.w, r.h, color)
+    local tw = call("MeasureText", label, 22) or (#label * 12)
+    call("DrawText", label, math.floor(r.x + (r.w - tw) / 2),
+      math.floor(r.y + (r.h - 22) / 2), 22, WHITE)
+  end
+
+  local touch_was_down = false
+  while true do
+    local pump = rawget(_G, "__selene_core_pump")
+    if type(pump) == "function" then pcall(pump) end
+    local w, h = call("GetScreenWidth") or 800, call("GetScreenHeight") or 600
+    local scale = math.max(0.75, math.min(1.25, math.min(w / 420, h / 720)))
+    local bw = math.min(w - 40, 420 * scale)
+    local bh, gap = math.max(48, 54 * scale), math.max(10, 14 * scale)
+    local total = bh * 3 + gap * 2
+    local x, y = (w - bw) / 2, (h - total) / 2 + 28 * scale
+    local buttons = {
+      { x=x, y=y, w=bw, h=bh, action="quit", label="Sair", color=RED },
+      { x=x, y=y+bh+gap, w=bw, h=bh, action="home", label="Voltar ao início", color=BLUE },
+      { x=x, y=y+(bh+gap)*2, w=bw, h=bh, action="stay", label="Ficar", color=DARKGRAY },
+    }
+    call("BeginDrawing")
+    call("ClearBackground", BLACK)
+    call("DrawRectangle", 0, 0, w, h, call("Fade", BLACK, 0.78) or BLACK)
+    local card_w, card_h = bw + 28 * scale, total + 112 * scale
+    local cx, cy = (w-card_w)/2, (h-card_h)/2
+    call("DrawRectangle", cx, cy, card_w, card_h, call("Fade", DARKGRAY, 0.96) or DARKGRAY)
+    local title = "Deseja sair do jogo?"
+    local tw = call("MeasureText", title, 24) or 240
+    call("DrawText", title, math.floor((w-tw)/2), math.floor(cy+24*scale), 24, WHITE)
+    for i=1,#buttons do draw_button(buttons[i], buttons[i].label, buttons[i].color) end
+    call("EndDrawing")
+
+    local mx, my = call("GetMouseX") or -1, call("GetMouseY") or -1
+    local click = call("IsMouseButtonReleased", 0) == true
+    local touch_count = call("GetTouchPointCount") or 0
+    local touch_down = touch_count > 0
+    if touch_down then
+      local p = call("GetTouchPosition", 0)
+      local px, py = vec2(p)
+      if px and py then mx, my = px, py end
+    end
+    if touch_was_down and not touch_down then click = true end
+    touch_was_down = touch_down
+    if click then
+      for i=1,#buttons do
+        if inside(mx, my, buttons[i]) then return buttons[i].action end
+      end
+    end
+    if call("IsKeyPressed", KEY_ESCAPE) or call("IsKeyPressed", KEY_BACK) then return "stay" end
+    if call("WindowShouldClose") then return "quit" end
+  end
+end
+
 function guards.EndDrawing()
   if launcher.config.raw_frame then
     state.drawing = false
@@ -569,13 +636,40 @@ function guards.EndDrawing()
       print("[launcher] aviso: EndDrawing chamado sem BeginDrawing (desenho fora do frame)")
     end
   end
-  end_frame()
-  if depth() == 0 then return end
+  if depth() == 0 then end_frame(); return end
   local c = state.cur
-  if c.want_close or c.uses_wsc then return end
-  if exit_pressed(c) then
-    c.want_close = true
-    error(EXIT, 0)
+  if c.want_close then end_frame(); return end
+
+  local cfg = top_cfg()
+  local requested = state.escape_requested
+  if not requested and not c.uses_wsc then requested = exit_pressed(c) end
+  local game_used = state.game_escape_seen == true
+  local shift = call("IsKeyDown", 340) or call("IsKeyDown", 344)
+  local forced = shift and call("IsKeyPressed", KEY_ESCAPE) or false
+
+  end_frame()
+  state.escape_requested = false
+  state.game_escape_seen = false
+
+  if requested and cfg and cfg.escape then
+    local t = now()
+    if not game_used or forced or (state.last_game_escape and t - state.last_game_escape <= 1.2) then
+      state.last_game_escape = nil
+      local choice = show_exit_dialog()
+      if choice == "home" then
+        state.unwind = 0
+        c.want_close = true
+        error(EXIT, 0)
+      elseif choice == "quit" then
+        state.quit = true
+        state.unwind = 0
+        call("SetWindowShouldClose", true)
+        c.want_close = true
+        error(EXIT, 0)
+      end
+    else
+      state.last_game_escape = t
+    end
   end
 end
 
