@@ -5,6 +5,8 @@ local ffi = require("ffi")
 ffi.cdef[[
     int SeleneAndroidSetScreenOrientation(int);
     int SeleneSafMountCount(void);
+    int SeleneSafSetStartupGameAlias(const char*);
+    int SeleneAndroidExitApplication(int);
     void SeleneAndroidSensorsInitialize(void);
     void SeleneAndroidSensorEnable(int sensor);
     void SeleneAndroidSensorDisable(int sensor);
@@ -60,6 +62,21 @@ function M.getSafMountCount()
     local ok, count = pcall(function() return ffi.C.SeleneSafMountCount() end)
     return ok and tonumber(count) or 0
 end
+
+-- Defines the game to be opened on the next application launch.
+-- This is independent from persisted SAF permissions/mounts.
+function M.setStartupGameAlias(alias)
+    assert(alias == nil or type(alias) == "string", "startup game alias must be a string or nil")
+    return ffi.C.SeleneSafSetStartupGameAlias(alias or "") ~= 0
+end
+M.set_startup_game_alias = M.setStartupGameAlias
+
+-- Finish the Android Activity cleanly. clearStartupGame is used only by
+-- the NoGame screen; the in-game exit dialog preserves the selected game.
+function M.exitApplication(clearStartupGame)
+    return ffi.C.SeleneAndroidExitApplication(clearStartupGame == true and 1 or 0) ~= 0
+end
+M.exit_application = M.exitApplication
 
 function M.initializeSensors() ffi.C.SeleneAndroidSensorsInitialize() end
 function M.enableSensor(sensor) ffi.C.SeleneAndroidSensorEnable(sensor) end
