@@ -626,22 +626,27 @@ local function is_missing_main(err)
     return name == "main.lua"
 end
 
-local function load_main(alias)
+local function load_main(alias, managed)
     -- Nunca execute/reexecute um projeto enquanto o bootstrap gráfico não
     -- estiver pronto. Isso também protege a seleção de projetos via SAF.
     if not launcher.is_ready() then
         return false, "Selene: Launcher ainda não está pronto"
     end
 
-    -- The native dofile resolver accepts a mounted SAF alias as a
-    -- folder-selection token and maps it to that mount's main.lua.
-    -- Do not append ":main.lua": aliases are not URI schemes, and that
-    -- form is parsed as a malformed virtual path (for example
-    -- "Launcher:main.lua").
-    if type(alias) == "string" and alias ~= "" then
-        return pcall(dofile, alias)
+    -- A primeira tentativa pertence ao bootstrap e precisa executar o
+    -- main.lua diretamente para detectar [selene:not_found]. Depois que a
+    -- tela NoGame assume o controle, TODA abertura (seletor, retry ou drop)
+    -- precisa criar um contexto filho real no Launcher.
+    local target = type(alias) == "string" and alias ~= "" and alias or "main.lua"
+    if managed then
+        local ok, result, run_err = pcall(launcher.run, target)
+        if not ok then return false, result end
+        if result ~= true then return false, run_err or "Launcher não iniciou o jogo" end
+        return true
     end
-    return pcall(dofile, "main.lua")
+
+    -- Na primeira inicialização, o dofile raiz permanece fora do histórico.
+    return pcall(dofile, target)
 end
 
 local ok, err = load_main()
@@ -660,7 +665,9 @@ if not ok then
     -- the no-project state.  Do not silently replace a failed screen
     -- initialization with a one-shot folder picker: that hid Lua errors
     -- and made startup failures look like an unexplained app exit.
-    no_game.show(load_main)
+    no_game.show(function(alias)
+        return load_main(alias, true)
+    end)
 
     -- The No Game screen owns the no-project state. If the user closes
     -- it without selecting a game, finish the bootstrap normally instead
