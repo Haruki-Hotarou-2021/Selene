@@ -6,6 +6,7 @@ ffi.cdef[[
     int SeleneAndroidSetScreenOrientation(int);
     int SeleneSafMountCount(void);
     int SeleneSafSetStartupGameAlias(const char*);
+    int SeleneSafGetStartupGameAlias(char*, size_t);
     int SeleneAndroidExitApplication(int);
     void SeleneAndroidSensorsInitialize(void);
     void SeleneAndroidSensorEnable(int sensor);
@@ -70,6 +71,20 @@ function M.setStartupGameAlias(alias)
     return ffi.C.SeleneSafSetStartupGameAlias(alias or "") ~= 0
 end
 M.set_startup_game_alias = M.setStartupGameAlias
+
+-- Returns the SAF alias selected for automatic startup, or nil when none is
+-- stored. A nil result is distinct from an empty selection and lets bootstrap
+-- avoid clearing preferences when the Java bridge is temporarily unavailable.
+function M.getStartupGameAlias()
+    local buffer = ffi.new("char[256]")
+    local ok, result = pcall(function()
+        return ffi.C.SeleneSafGetStartupGameAlias(buffer, 256)
+    end)
+    if not ok or result == 0 then return nil end
+    local alias = ffi.string(buffer)
+    return alias ~= "" and alias or nil
+end
+M.get_startup_game_alias = M.getStartupGameAlias
 
 -- Finish the Android Activity cleanly. clearStartupGame is used only by
 -- the NoGame screen; the in-game exit dialog preserves the selected game.
