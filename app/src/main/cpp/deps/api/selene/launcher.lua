@@ -1005,6 +1005,14 @@ local function run_module(m)
 end
 
 -- Executa UMA tela. Retorna ok, err.
+local function reset_exit_state()
+  state.escape_requested = false
+  state.game_escape_seen = false
+  state.last_game_escape = nil
+  state.consumed = nil
+  state.esc_frame = -1
+end
+
 local function run_once(path, opts)
   local cfg = setmetatable(shallow_copy(opts or {}), { __index = launcher.config })
   local scene_name = type(path) == "string" and path or
@@ -1038,7 +1046,7 @@ local function run_once(path, opts)
     end
   end
   state.prev_end, state.t0 = nil, nil -- a troca de tela não conta como frame lento
-  state.esc_frame = -1
+  reset_exit_state()
 
   -- foto do estado real
   local g_snap = cfg.isolate and shallow_copy(_G)
@@ -1281,6 +1289,13 @@ end
 
 function launcher.current() local f = state.stack[#state.stack]; return f and f.path end
 function launcher.depth() return depth() end
+
+-- Limpa teclas/gestos residuais antes de iniciar um jogo por outro fluxo
+-- (por exemplo, NoGame > Tentar novamente em vez do seletor SAF).
+function launcher.reset_exit_state()
+  reset_exit_state()
+  return true
+end
 
 -- true se o usuário fechou a janela de verdade (botão X) durante um filho
 function launcher.should_quit() return state.quit end
