@@ -165,6 +165,30 @@ local function parse_game_packet(packet, peer)
     end
 end
 
+local function touch_movement()
+    local count = rl.GetTouchPointCount()
+    if not count or count <= 0 then return 0, 0 end
+    local ok, p = pcall(rl.GetTouchPosition, 0)
+    if not ok or not p then return 0, 0 end
+    local x, y
+    pcall(function() x, y = p.x, p.y end)
+    if type(x) ~= "number" or type(y) ~= "number" then return 0, 0 end
+    local pad_x, pad_y = 82, H - 92
+    local dx, dy = x - pad_x, y - pad_y
+    if math.abs(dx) > 78 or math.abs(dy) > 78 then return 0, 0 end
+    local mx, my = 0, 0
+    if math.abs(dx) > 20 then mx = dx > 0 and 1 or -1 end
+    if math.abs(dy) > 20 then my = dy > 0 and 1 or -1 end
+    return mx, my
+end
+
+local function draw_touch_pad()
+    local x, y = 82, H - 92
+    rl.DrawCircleV({ x = x, y = y }, 76, { r = 70, g = 90, b = 115, a = 120 })
+    rl.DrawCircleV({ x = x, y = y }, 24, { r = 150, g = 175, b = 200, a = 180 })
+    draw("TOQUE PARA MOVER", 16, H - 178, 12, rl.LIGHTGRAY)
+end
+
 local function update_enet(dt)
     if not network then return end
     if network.role == "client" and not network.connected
@@ -200,10 +224,18 @@ local function update_enet(dt)
     end
 
     local speed = 190 * dt
-    if rl.IsKeyDown(rl.KEY_RIGHT) or rl.IsKeyDown(rl.KEY_D) then my_x = my_x + speed end
-    if rl.IsKeyDown(rl.KEY_LEFT) or rl.IsKeyDown(rl.KEY_A) then my_x = my_x - speed end
-    if rl.IsKeyDown(rl.KEY_DOWN) or rl.IsKeyDown(rl.KEY_S) then my_y = my_y + speed end
-    if rl.IsKeyDown(rl.KEY_UP) or rl.IsKeyDown(rl.KEY_W) then my_y = my_y - speed end
+    local touch_x, touch_y = touch_movement()
+    local move_x = touch_x
+    local move_y = touch_y
+    if rl.IsKeyDown(rl.KEY_RIGHT) or rl.IsKeyDown(rl.KEY_D) then move_x = move_x + 1 end
+    if rl.IsKeyDown(rl.KEY_LEFT) or rl.IsKeyDown(rl.KEY_A) then move_x = move_x - 1 end
+    if rl.IsKeyDown(rl.KEY_DOWN) or rl.IsKeyDown(rl.KEY_S) then move_y = move_y + 1 end
+    if rl.IsKeyDown(rl.KEY_UP) or rl.IsKeyDown(rl.KEY_W) then move_y = move_y - 1 end
+    if move_x ~= 0 or move_y ~= 0 then
+        local length = math.sqrt(move_x * move_x + move_y * move_y)
+        my_x = my_x + (move_x / length) * speed
+        my_y = my_y + (move_y / length) * speed
+    end
     my_x = math.max(-420, math.min(420, my_x))
     my_y = math.max(-240, math.min(240, my_y))
 
@@ -242,6 +274,7 @@ local function draw_2d()
     if network and network.role == "client" then
         rl.DrawCircleV({ x = W / 2 + my_x, y = H / 2 + my_y }, 18, rl.LIME)
     end
+    draw_touch_pad()
 end
 
 local function draw_3d()
@@ -266,7 +299,8 @@ local function draw_3d()
     rl.EndMode3D()
     draw("ARENA 3D / ENet", 24, 18, 28, rl.RAYWHITE)
     draw(status, 24, 54, 16, rl.SKYBLUE)
-    draw("WASD / setas para mover | ESC para voltar", 24, H - 32, 16, rl.LIGHTGRAY)
+    draw("Toque no direcional para mover | ESC para voltar", 24, H - 32, 16, rl.LIGHTGRAY)
+    draw_touch_pad()
 end
 
 local function start_chat(kind)
