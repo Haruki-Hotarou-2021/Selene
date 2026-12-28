@@ -11,7 +11,7 @@ import java.util.*;
 /** Selene-owned SAF implementation; independent of legacy platform glue's SafFolder. */
 public final class SeleneSafBridge {
   private static final int REQUEST_TREE=0x53454C54, REQUEST_FILE=0x53454C46, REQUEST_SAVE=0x53454C47;
-  private static final String PREFS="selene_saf_v1", KEY="mounts";
+  private static final String PREFS="selene_saf_v1", KEY="mounts", KEY_STARTUP_GAME="startup_game";
   private final Activity activity;
   private final LinkedHashMap<String,String> mounts=new LinkedHashMap<>();
   private String pendingUri,pendingFileUri;
@@ -71,6 +71,30 @@ public final class SeleneSafBridge {
     if(uri==null||uri.isEmpty())return null;String base=sanitize(displayName(uri)),alias=base;int n=2;
     while(mounts.containsKey(alias)&&!uri.equals(mounts.get(alias)))alias=base+(n++);
     mounts.put(alias,uri);persist();return alias;
+  }
+  /** Persists only the explicitly selected game, independently of SAF grants. */
+  public synchronized void setStartupGameAlias(String alias){
+    String value=alias==null?"":alias.trim();
+    if(!value.isEmpty()&&!mounts.containsKey(value))return;
+    activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
+      .putString(KEY_STARTUP_GAME,value).apply();
+  }
+  public synchronized String getStartupGameAlias(){
+    return activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+      .getString(KEY_STARTUP_GAME,"");
+  }
+  /** Finish the Activity cleanly; NoGame can optionally clear the startup game. */
+  public void exitApplication(boolean clearStartupGame){
+    if(clearStartupGame)setStartupGameAlias("");
+    activity.runOnUiThread(()->{
+      try{
+        if(android.os.Build.VERSION.SDK_INT>=21)activity.finishAndRemoveTask();
+        else activity.finish();
+      }catch(Exception e){
+        android.util.Log.e("SeleneLifecycle","Unable to finish Activity",e);
+        activity.finish();
+      }
+    });
   }
   public synchronized boolean mount(String alias,String uri){
     if(alias==null||uri==null||alias.isEmpty()||uri.isEmpty())return false;
