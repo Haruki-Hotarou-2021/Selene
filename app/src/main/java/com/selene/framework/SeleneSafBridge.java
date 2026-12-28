@@ -83,17 +83,24 @@ public final class SeleneSafBridge {
     return activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
       .getString(KEY_STARTUP_GAME,"");
   }
-  /** Finish the Activity cleanly; NoGame can optionally clear the startup game. */
+  /**
+   * Request a normal Activity finish after the native Lua frame has unwound.
+   * Do not use finishAndRemoveTask(): NativeActivity owns a native render
+   * thread and removing its task while Lua is still unwinding can race
+   * onDestroy() against the native loop, leaving a black, stuck task.
+   */
   public void exitApplication(boolean clearStartupGame){
     if(clearStartupGame)setStartupGameAlias("");
-    activity.runOnUiThread(()->{
-      try{
-        if(android.os.Build.VERSION.SDK_INT>=21)activity.finishAndRemoveTask();
-        else activity.finish();
-      }catch(Exception e){
-        android.util.Log.e("SeleneLifecycle","Unable to finish Activity",e);
-        activity.finish();
-      }
+    final Activity target=activity;
+    target.runOnUiThread(()->{
+      Runnable finish=()->{
+        if(target.isFinishing()||target.isDestroyed())return;
+        try{target.finish();}
+        catch(Exception e){android.util.Log.e("SeleneLifecycle","Unable to finish Activity",e);}
+      };
+      View decor=target.getWindow()!=null?target.getWindow().getDecorView():null;
+      if(decor!=null)decor.postDelayed(finish,250);
+      else new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(finish,250);
     });
   }
   public synchronized boolean mount(String alias,String uri){
