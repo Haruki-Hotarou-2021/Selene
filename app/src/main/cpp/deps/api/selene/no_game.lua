@@ -690,7 +690,7 @@ end
 
 --- Mostra a tela No Game. Retorna true se um jogo foi iniciado.
 -- @param load Função opcional: load(alias) -> ok, err
-function M.show(load)
+function M.show(load, selected_alias)
     if type(load) ~= "function" then
         load = default_load
     end
@@ -704,6 +704,11 @@ function M.show(load)
     state.started = false
     state.picker_pending = false
     state.exit_requested = false
+    state.selected_alias = type(selected_alias) == "string" and selected_alias ~= ""
+        and selected_alias or nil
+    if state.selected_alias then
+        _G.SAF_ALIAS = state.selected_alias
+    end
 
     -- Do not swallow Lua failures here.  Let the bootstrap propagate
     -- them to StartSelene(), where the native error-screen handler can
