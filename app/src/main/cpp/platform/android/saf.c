@@ -48,12 +48,12 @@ int SeleneSafSetStartupGameAlias(const char *alias){
  env_end(a);return ok;
 }
 int SeleneSafGetStartupGameAlias(char*out,size_t cap){
- if(!out||cap==0)return 0;out[0]='\\0';int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge){if(e)env_end(a);return 0;}
+ if(!out||cap==0)return 0;out[0]='\0';int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge){if(e)env_end(a);return 0;}
  jmethodID m=method(e,"getStartupGameAlias","()Ljava/lang/String;");
  jstring value=m?(jstring)(*e)->CallObjectMethod(e,g_bridge,m):NULL;
  const char*t=value?(*e)->GetStringUTFChars(e,value,NULL):NULL;int ok=0;
  if(t){size_t n=strlen(t);if(n+1<=cap){memcpy(out,t,n+1);ok=1;}(*e)->ReleaseStringUTFChars(e,value,t);}
- if(value)(*e)->DeleteLocalRef(e,value);if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;out[0]='\\0';}
+ if(value)(*e)->DeleteLocalRef(e,value);if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;out[0]='\0';}
  env_end(a);return ok;
 }
 int SeleneAndroidExitApplication(int clearStartupGame){
