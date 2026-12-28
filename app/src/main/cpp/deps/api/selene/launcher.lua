@@ -574,6 +574,17 @@ end
 local function show_exit_dialog()
   local white = {r=245,g=248,b=255,a=255}
   local last_touch_x, last_touch_y = -1, -1
+  local background_texture = nil
+  local image_ok, image = pcall(call, "LoadImageFromScreen")
+  if image_ok and image then
+    local texture_ok, texture = pcall(call, "LoadTextureFromImage", image)
+    pcall(call, "UnloadImage", image)
+    if texture_ok then background_texture = texture end
+  end
+  local function finish(action)
+    if background_texture then pcall(call, "UnloadTexture", background_texture) end
+    return action
+  end
   local function inside(x, y, r)
     return x >= r.x and y >= r.y and x <= r.x + r.w and y <= r.y + r.h
   end
@@ -601,7 +612,11 @@ local function show_exit_dialog()
     }
     call("BeginDrawing")
     local black = {r=0,g=0,b=0,a=255}
-    call("ClearBackground", black)
+    if background_texture then
+      call("DrawTexture", background_texture, 0, 0, white)
+    else
+      call("ClearBackground", black)
+    end
     call("DrawRectangle", 0, 0, w, h, {r=0,g=0,b=0,a=190})
     local card_w, card_h = bw + 28 * scale, total + 112 * scale
     local cx, cy = (w-card_w)/2, (h-card_h)/2
@@ -630,11 +645,11 @@ local function show_exit_dialog()
     touch_was_down = touch_down
     if click then
       for i=1,#buttons do
-        if inside(mx, my, buttons[i]) then return buttons[i].action end
+        if inside(mx, my, buttons[i]) then return finish(buttons[i].action) end
       end
     end
-    if call("IsKeyPressed", KEY_ESCAPE) or call("IsKeyPressed", KEY_BACK) then return "stay" end
-    if call("WindowShouldClose") then return "quit" end
+    if call("IsKeyPressed", KEY_ESCAPE) or call("IsKeyPressed", KEY_BACK) then return finish("stay") end
+    if call("WindowShouldClose") then return finish("quit") end
   end
 end
 
