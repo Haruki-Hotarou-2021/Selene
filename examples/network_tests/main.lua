@@ -733,8 +733,12 @@ local function menu_draw()
 end
 
 scene.update = function(dt)
-    if key(rl.KEY_ESCAPE) then
-        if scene.mode ~= "menu" then
+    local back_pressed = key(rl.KEY_ESCAPE) or key(rl.KEY_BACK or 4)
+    if back_pressed then
+        if soft_keyboard_open then
+            end_text_input()
+            chat_input_focused = false
+        elseif scene.mode ~= "menu" then
             reset_network()
             scene.mode = "menu"
             status = "Demonstração encerrada."
