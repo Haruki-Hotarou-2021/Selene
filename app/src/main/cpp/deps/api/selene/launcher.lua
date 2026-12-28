@@ -441,7 +441,7 @@ for _, name in ipairs({ "IsKeyPressed", "IsKeyPressedRepeat", "IsKeyReleased", "
     if state.consumed ~= nil and key == state.consumed then return false end
     local result = call(name, key, ...)
     if depth() > 0 and result and (key == KEY_ESCAPE or key == KEY_BACK)
-      and (name == "IsKeyPressed" or name == "IsKeyPressedRepeat") then
+      and (name == "IsKeyPressed" or name == "IsKeyPressedRepeat" or name == "IsKeyDown") then
       state.game_escape_seen = true
     end
     return result
