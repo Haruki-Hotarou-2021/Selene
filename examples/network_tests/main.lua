@@ -9,6 +9,13 @@
 -- ENet usa a porta 27880. O chat TCP usa a porta 27881.
 
 -- Consome os módulos e bindings globais publicados pelo bootstrap da Selene.
+assert(type(rl) == "table", "Binding Raylib global 'rl' indisponível.")
+assert(type(socket) == "table", "LuaSocket não foi exposto globalmente.")
+assert(type(enet) == "table", "lua-enet não foi exposto globalmente.")
+assert(sel.socket == socket and selene.socket == socket and rl.socket == socket,
+    "LuaSocket não está consistente nas tabelas sel, selene e rl.")
+assert(sel.enet == enet and selene.enet == enet and rl.enet == enet,
+    "ENet não está consistente nas tabelas sel, selene e rl.")
 
 local W, H = 960, 600
 local PORT_GAME, PORT_CHAT = 27880, 27881
