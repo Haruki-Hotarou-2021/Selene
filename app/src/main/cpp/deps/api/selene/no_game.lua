@@ -86,6 +86,7 @@ local state = {
     hover_x = 0,
     hover_y = 0,
     started = false,
+    selected_alias = nil,
 }
 
 -----------------------------------------------------------------------
@@ -120,10 +121,12 @@ local function quit()
     -- underneath NativeActivity's render thread (that can leave a black,
     -- unresponsive surface). NoGame also clears only the startup selection;
     -- SAF grants and mounts remain intact.
-    if android and type(android.isAvailable) == "function"
-        and android.isAvailable()
-        and type(android.exitApplication) == "function" then
-        android.exitApplication(true)
+    if rawget(_G, "__selene_platform") == "android" then
+        if android and type(android.exitApplication) == "function" then
+            local ok, result = pcall(android.exitApplication, true)
+            if ok and result then return end
+        end
+        log("não foi possível solicitar o encerramento da Activity Android")
         return
     end
 
@@ -159,7 +162,16 @@ end
 local function finish_picked_folder(load, alias)
     reset_launcher_input()
     _G.SAF_ALIAS = alias
+    state.selected_alias = alias
     state.status = "Procurando main.lua em \"" .. alias .. "\"..."
+
+    -- A selected folder is the root of the game, not a filename. Configure
+    -- the VFS alias first and load the canonical main.lua so native dofile()
+    -- recognizes it as the root script and establishes the game-root context.
+    pcall(function()
+        ffi.C.SeleneVFSClearGameRoot()
+        ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
+    end)
 
     -- Persist before entering the blocking game loop: the in-game Sair
     -- action may finish the Activity before this function resumes.
@@ -167,7 +179,7 @@ local function finish_picked_folder(load, alias)
         pcall(android.setStartupGameAlias, alias)
     end
 
-    local loaded, err = load(alias)
+    local loaded, err = load("main.lua")
     if loaded then
         state.started = false
         state.busy = false
@@ -237,7 +249,17 @@ local function retry(load)
     state.status = "Procurando main.lua..."
     state.detail = nil
 
-    local loaded, err = load(nil)
+    -- After Voltar ao início, keep the chosen project mounted and explicitly
+    -- selected. Re-establish the VFS root before retrying; the previous child
+    -- context may have changed it while executing the game.
+    if state.selected_alias then
+        pcall(function()
+            ffi.C.SeleneVFSClearGameRoot()
+            ffi.C.SeleneVFSSetDefaultSAFAlias(state.selected_alias)
+        end)
+    end
+
+    local loaded, err = load("main.lua")
 
     if loaded then
         state.started = false
