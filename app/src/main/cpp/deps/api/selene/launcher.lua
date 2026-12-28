@@ -586,6 +586,10 @@ local function request_application_exit()
       if exit_ok and result then return true end
     end
   end
+  -- Never destroy NativeActivity's Raylib window as an Android fallback.
+  -- If the Java bridge is unavailable, leave the surface intact rather than
+  -- risking the black-screen state caused by closing it from the render thread.
+  if rawget(_G, "__selene_platform") == "android" then return false end
   pcall(call, "SetWindowShouldClose", true)
   return false
 end
