@@ -161,9 +161,30 @@ function M.getLastSoftKeyChar()
     if code == 67 then return "\b" end
     if not code or code == 0 then return "" end
     local unicode = M.getLastSoftKeyUnicode()
-    if not unicode or unicode <= 0 then return "" end
-    if unicode > 0xFF then return "?" end
-    return string.char(unicode)
+    if not unicode or unicode <= 0 or unicode > 0x10FFFF
+        or (unicode >= 0xD800 and unicode <= 0xDFFF) then return "" end
+    -- Android soft-key events provide Unicode code points, not necessarily
+    -- single-byte characters. Return valid UTF-8 for names and chat messages.
+    if unicode <= 0x7F then
+        return string.char(unicode)
+    elseif unicode <= 0x7FF then
+        return string.char(
+            0xC0 + math.floor(unicode / 0x40),
+            0x80 + (unicode % 0x40)
+        )
+    elseif unicode <= 0xFFFF then
+        return string.char(
+            0xE0 + math.floor(unicode / 0x1000),
+            0x80 + (math.floor(unicode / 0x40) % 0x40),
+            0x80 + (unicode % 0x40)
+        )
+    end
+    return string.char(
+        0xF0 + math.floor(unicode / 0x40000),
+        0x80 + (math.floor(unicode / 0x1000) % 0x40),
+        0x80 + (math.floor(unicode / 0x40) % 0x40),
+        0x80 + (unicode % 0x40)
+    )
 end
 function M.clearLastSoftKey() ffi.C.SeleneAndroidClearLastSoftKey() end
 
