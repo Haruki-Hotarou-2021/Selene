@@ -566,6 +566,8 @@ end
 -- Filho com loop próprio que nunca chama WindowShouldClose também
 -- precisa obedecer ao ESC: encerra desenrolando a pilha dele.
 local function show_exit_dialog()
+  local white = {r=245,g=248,b=255,a=255}
+  local last_touch_x, last_touch_y = -1, -1
   local function inside(x, y, r)
     return x >= r.x and y >= r.y and x <= r.x + r.w and y <= r.y + r.h
   end
@@ -593,7 +595,6 @@ local function show_exit_dialog()
     }
     call("BeginDrawing")
     local black = {r=0,g=0,b=0,a=255}
-    local white = {r=245,g=248,b=255,a=255}
     call("ClearBackground", black)
     call("DrawRectangle", 0, 0, w, h, {r=0,g=0,b=0,a=190})
     local card_w, card_h = bw + 28 * scale, total + 112 * scale
@@ -612,7 +613,12 @@ local function show_exit_dialog()
     if touch_down then
       local p, py_value = call("GetTouchPosition", 0)
       local px, py = vec2(p, py_value)
-      if px and py then mx, my = px, py end
+      if px and py then
+        mx, my = px, py
+        last_touch_x, last_touch_y = px, py
+      end
+    elseif touch_was_down then
+      mx, my = last_touch_x, last_touch_y
     end
     if touch_was_down and not touch_down then click = true end
     touch_was_down = touch_down
