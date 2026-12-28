@@ -575,7 +575,7 @@ local function show_exit_dialog()
     call("DrawRectangle", r.x, r.y, r.w, r.h, color)
     local tw = call("MeasureText", label, 22) or (#label * 12)
     call("DrawText", label, math.floor(r.x + (r.w - tw) / 2),
-      math.floor(r.y + (r.h - 22) / 2), 22, WHITE)
+      math.floor(r.y + (r.h - 22) / 2), 22, white)
   end
 
   local touch_was_down = false
