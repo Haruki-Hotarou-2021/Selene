@@ -477,6 +477,14 @@ local function open_window()
 end
 
 local function default_load()
+    -- Even the standalone NoGame entry point must create a managed child.
+    -- Calling dofile("main.lua") at depth zero bypasses the launcher's
+    -- context, ESC handling and per-game orientation restoration.
+    if launcher and type(launcher.run) == "function" then
+        local ok, result, run_err = pcall(launcher.run, "main.lua")
+        if not ok then return false, result end
+        return result == true, run_err
+    end
     return pcall(dofile, "main.lua")
 end
 
