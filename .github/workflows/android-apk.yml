@@ -32,6 +32,8 @@ jobs:
           python-version: '3.12'
 
       - name: Run Python unit tests
+        env:
+          PYTHONPATH: app/src/main/cpp/tools
         run: python3 -m unittest discover -s app/src/main/cpp/tools/tests -v
 
       - name: Regenerate and audit Lua bindings
