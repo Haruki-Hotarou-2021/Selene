@@ -7,7 +7,7 @@ Selene bundles LuaSocket and lua-enet for Android and desktop builds.
 LuaSocket provides TCP, UDP, DNS and the higher-level HTTP/FTP/SMTP helpers.
 
 ```lua
-local socket = require("socket")
+local socket = socket -- global Selene (também disponível em sel.socket, selene.socket e rl.socket)
 local tcp = assert(socket.tcp())
 tcp:settimeout(5)
 assert(tcp:connect("example.com", 80))
@@ -25,7 +25,7 @@ ENet is intended for game multiplayer over UDP, with optional reliable,
 ordered packet delivery.
 
 ```lua
-local enet = require("enet")
+local enet = enet -- global Selene (também disponível em sel.enet, selene.enet e rl.enet)
 
 -- Server
 local host = assert(enet.host_create("*:6789"))
@@ -68,7 +68,8 @@ Controles do laboratório:
 | `H` | Hospedar a demonstração selecionada |
 | `A` | Definir o IP do servidor |
 | `J` | Entrar na demonstração selecionada |
-| `WASD` / setas | Mover o jogador nas arenas |
+| `WASD` / setas | Mover o jogador nas arenas (desktop) |
+| Toque no direcional | Mover o jogador nas arenas (mobile) |
 | `Enter` | Enviar mensagem no chat |
 | `Esc` | Voltar ao menu |
 
@@ -77,4 +78,4 @@ Portas utilizadas: **27880/UDP** para as arenas ENet e **27881/TCP** para o chat
 
 ### Interface do laboratório
 
-O menu apresenta as três demonstrações em uma lista vertical. Cada item possui ações **HOST** e **JOIN**, acionáveis por toque no Android e por clique do mouse no desktop. Ao escolher JOIN, use o campo de endereço para informar o IP do host; no mobile, o campo abre um teclado numérico integrado, sem depender do teclado físico. No desktop, também é possível usar o teclado: `1/2/3` selecionam a demonstração, `H` hospeda, `J` entra e `A` edita o endereço.
+O menu apresenta as três demonstrações em uma lista vertical. Cada item possui ações **HOST** e **JOIN**, acionáveis por toque no Android e por clique do mouse no desktop. Ao escolher JOIN, use o campo de endereço para informar o IP do host; no Android, o campo abre o softkeyboard nativo por meio de `selene.android.showSoftKeyboard()`. O chat também usa o teclado virtual e aceita texto Unicode. As arenas oferecem controle de movimento por toque. No desktop, também é possível usar o teclado: `1/2/3` selecionam a demonstração, `H` hospeda, `J` entra e `A` edita o endereço.
