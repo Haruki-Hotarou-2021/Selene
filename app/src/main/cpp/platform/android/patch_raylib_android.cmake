@@ -249,5 +249,33 @@ string(REPLACE "${OLD_INITIAL_VIEWPORT}" "${NEW_INITIAL_VIEWPORT}" RAYLIB_ANDROI
 
 SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
 
+# The Android native thread outlives Selene's Lua main() until the Activity
+# reports destroyRequested. ClosePlatform() must run only after that loop:
+# CloseWindow() remains the normal per-game Raylib API and must not tear down
+# the platform EGL display/context used by the Launcher.
+if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN")
+    set(OLD_ANDROID_MAIN_END [=[    }
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+    set(NEW_ANDROID_MAIN_END [=[    }
+
+    // SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN
+    // Activity destruction is the platform boundary, not a game's
+    // CloseWindow(). Release EGL and reset Raylib's static CORE/platform
+    // state here, after the NativeActivity event loop has fully stopped.
+    ClosePlatform();
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+
+    string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_MAIN_END}" OLD_ANDROID_MAIN_END_INDEX)
+    if(OLD_ANDROID_MAIN_END_INDEX EQUAL -1)
+        message(FATAL_ERROR "Raylib Android android_main teardown insertion point not found")
+    endif()
+
+    string(REPLACE "${OLD_ANDROID_MAIN_END}" "${NEW_ANDROID_MAIN_END}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+endif()
+
 file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
 message(STATUS "Applied Selene Android SetWindowSize, orientation-resize and physical-surface-size patches to Raylib")
