@@ -145,7 +145,7 @@ function M.getRequestedOrientation()
     local ok, value = pcall(function()
         return tonumber(ffi.C.SeleneAndroidGetRequestedScreenOrientation())
     end)
-    return ok and value or M.ORIENTATION_UNSPECIFIED
+    return ok and value or nil
 end
 M.get_requested_orientation = M.getRequestedOrientation
 function M.unlockOrientation() return M.setOrientation(M.ORIENTATION_FULL_SENSOR) end
