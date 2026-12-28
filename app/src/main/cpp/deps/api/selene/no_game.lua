@@ -117,6 +117,7 @@ end
 -----------------------------------------------------------------------
 
 local function quit()
+    state.exit_requested = true
     -- Android must finish its Activity, not destroy Raylib's native window
     -- underneath NativeActivity's render thread (that can leave a black,
     -- unresponsive surface). NoGame also clears only the startup selection;
@@ -628,6 +629,7 @@ local function run_loop(load)
                 return true
             end
         end
+        if state.exit_requested then break end
 
         -- SAF folder selection is asynchronous. Keep the raylib frame loop
         -- alive while Android displays the system document picker.
@@ -664,6 +666,7 @@ function M.show(load)
     state.press_moved = false
     state.started = false
     state.picker_pending = false
+    state.exit_requested = false
 
     -- Do not swallow Lua failures here.  Let the bootstrap propagate
     -- them to StartSelene(), where the native error-screen handler can
