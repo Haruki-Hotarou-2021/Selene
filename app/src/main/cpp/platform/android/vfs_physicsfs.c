@@ -4503,6 +4503,26 @@ bool SeleneAndroidInitVFS(void)
 
     SeleneAndroidUnlockDefaultIOStorage();
 
+#ifdef __ANDROID__
+    /*
+     * Restore only the explicitly selected startup game. SAF permissions
+     * remain mounted independently; an arbitrary old mount must never become
+     * the application entry point merely because it contains main.lua.
+     */
+    {
+        char startupAlias[64] = {0};
+        if (SeleneSafGetStartupGameAlias(startupAlias, sizeof(startupAlias))
+            && startupAlias[0] != '\\0') {
+            if (SeleneSafIsAlias(startupAlias)) {
+                SeleneAndroidSetDefaultSafAlias(startupAlias);
+            } else {
+                SeleneSafSetStartupGameAlias("");
+            }
+        } else {
+            SeleneAndroidSetDefaultSafAlias(NULL);
+        }
+    }
+#endif
 
     g_vfs_initialized =
         true;
