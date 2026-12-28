@@ -39,6 +39,7 @@ local rl = try_require("raylib")
 local ffi = try_require("ffi") or require("ffi")
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
+local launcher = try_require("selene.launcher") or try_require("launcher")
 
 --- Log tolerante a falhas.
 local function log(message)
@@ -145,10 +146,12 @@ local function finish_picked_folder(load, alias)
 
     local loaded, err = load(alias)
     if loaded then
-        state.started = true
+        state.started = false
         state.busy = false
         state.picker_pending = false
-        return true
+        state.status = "Jogo encerrado. Selecione outra pasta ou abra novamente."
+        state.detail = nil
+        return false
     end
 
     state.busy = false
@@ -209,8 +212,10 @@ local function retry(load)
     local loaded, err = load(nil)
 
     if loaded then
-        state.started = true
-        return true
+        state.started = false
+        state.status = "Jogo encerrado. Selecione uma pasta para continuar."
+        state.detail = nil
+        return false
     end
 
     if is_missing_main(err) then
@@ -515,8 +520,10 @@ local function process_dropped_files(load)
     local loaded, err = load()
     state.busy = false
     if loaded then
-        state.started = true
-        return true
+        state.started = false
+        state.status = "Jogo encerrado. Selecione uma pasta para continuar."
+        state.detail = nil
+        return false
     end
 
     state.status = "Falha ao carregar o jogo"
@@ -543,6 +550,10 @@ local function run_loop(load)
             if not ok then error("[Selene core pump] " .. tostring(err), 0) end
         end
         if process_dropped_files(load) then return true end
+        if launcher and type(launcher.should_quit) == "function" then
+            local ok, quitting = pcall(launcher.should_quit)
+            if ok and quitting then break end
+        end
         if rl.WindowShouldClose() then break end
 
         local w = rl.GetScreenWidth()
