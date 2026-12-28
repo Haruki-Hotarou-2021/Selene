@@ -397,9 +397,9 @@ function guards.WindowShouldClose()
   end
   -- Capture without consuming: the game must still receive its ESC event.
   if not state.escape_requested then
-    local escape = c.exit_key ~= KEY_NULL and call("IsKeyPressed", c.exit_key)
     local cfg = top_cfg()
-    local back = cfg and cfg.back_key and call("IsKeyPressed", KEY_BACK)
+    local escape = cfg and cfg.escape and c.exit_key ~= KEY_NULL and call("IsKeyPressed", c.exit_key)
+    local back = cfg and cfg.escape and cfg.back_key and call("IsKeyPressed", KEY_BACK)
     if escape or back then state.escape_requested = true end
   end
   return false
@@ -587,19 +587,21 @@ local function show_exit_dialog()
     local total = bh * 3 + gap * 2
     local x, y = (w - bw) / 2, (h - total) / 2 + 28 * scale
     local buttons = {
-      { x=x, y=y, w=bw, h=bh, action="quit", label="Sair", color=RED },
-      { x=x, y=y+bh+gap, w=bw, h=bh, action="home", label="Voltar ao início", color=BLUE },
-      { x=x, y=y+(bh+gap)*2, w=bw, h=bh, action="stay", label="Ficar", color=DARKGRAY },
+      { x=x, y=y, w=bw, h=bh, action="quit", label="Sair", color={r=180,g=62,b=68,a=255} },
+      { x=x, y=y+bh+gap, w=bw, h=bh, action="home", label="Voltar ao início", color={r=58,g=104,b=166,a=255} },
+      { x=x, y=y+(bh+gap)*2, w=bw, h=bh, action="stay", label="Ficar", color={r=65,g=76,b=96,a=255} },
     }
     call("BeginDrawing")
-    call("ClearBackground", BLACK)
-    call("DrawRectangle", 0, 0, w, h, call("Fade", BLACK, 0.78) or BLACK)
+    local black = {r=0,g=0,b=0,a=255}
+    local white = {r=245,g=248,b=255,a=255}
+    call("ClearBackground", black)
+    call("DrawRectangle", 0, 0, w, h, {r=0,g=0,b=0,a=190})
     local card_w, card_h = bw + 28 * scale, total + 112 * scale
     local cx, cy = (w-card_w)/2, (h-card_h)/2
-    call("DrawRectangle", cx, cy, card_w, card_h, call("Fade", DARKGRAY, 0.96) or DARKGRAY)
+    call("DrawRectangle", cx, cy, card_w, card_h, {r=26,g=34,b=54,a=255})
     local title = "Deseja sair do jogo?"
     local tw = call("MeasureText", title, 24) or 240
-    call("DrawText", title, math.floor((w-tw)/2), math.floor(cy+24*scale), 24, WHITE)
+    call("DrawText", title, math.floor((w-tw)/2), math.floor(cy+24*scale), 24, white)
     for i=1,#buttons do draw_button(buttons[i], buttons[i].label, buttons[i].color) end
     call("EndDrawing")
 
@@ -608,8 +610,8 @@ local function show_exit_dialog()
     local touch_count = call("GetTouchPointCount") or 0
     local touch_down = touch_count > 0
     if touch_down then
-      local p = call("GetTouchPosition", 0)
-      local px, py = vec2(p)
+      local p, py_value = call("GetTouchPosition", 0)
+      local px, py = vec2(p, py_value)
       if px and py then mx, my = px, py end
     end
     if touch_was_down and not touch_down then click = true end
