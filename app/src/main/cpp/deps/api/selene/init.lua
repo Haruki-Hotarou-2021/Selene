@@ -633,20 +633,19 @@ local function load_main(alias, managed)
         return false, "Selene: Launcher ainda não está pronto"
     end
 
-    -- A primeira tentativa pertence ao bootstrap e precisa executar o
-    -- main.lua diretamente para detectar [selene:not_found]. Depois que a
-    -- tela NoGame assume o controle, TODA abertura (seletor, retry ou drop)
-    -- precisa criar um contexto filho real no Launcher.
+    -- Toda execução de jogo, inclusive a primeira inicialização, precisa
+    -- ocorrer em um contexto gerenciado. Além de isolar orientação/recursos,
+    -- isso garante que ESC, Voltar ao início e Sair tenham o mesmo tratamento
+    -- após uma reabertura normal do aplicativo.
+    --
+    -- launcher.run("main.lua") continua chamando o dofile nativo. Portanto o
+    -- runtime ainda reconhece main.lua como raiz e preserva a tag
+    -- [selene:not_found] quando o arquivo não existe.
     local target = type(alias) == "string" and alias ~= "" and alias or "main.lua"
-    if managed then
-        local ok, result, run_err = pcall(launcher.run, target)
-        if not ok then return false, result end
-        if result ~= true then return false, run_err or "Launcher não iniciou o jogo" end
-        return true
-    end
-
-    -- Na primeira inicialização, o dofile raiz permanece fora do histórico.
-    return pcall(dofile, target)
+    local ok, result, run_err = pcall(launcher.run, target)
+    if not ok then return false, result end
+    if result ~= true then return false, run_err or "Launcher não iniciou o jogo" end
+    return true
 end
 
 local ok, err = load_main()
