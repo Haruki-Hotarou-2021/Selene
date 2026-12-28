@@ -190,6 +190,34 @@ public final class SeleneSafBridge {
     catch(Exception e){return -1;}
   }
 
+  /** Returns the Activity's requested orientation in Selene's stable 0..15 enum. */
+  public int getRequestedScreenOrientation(){
+    try{
+      switch(activity.getRequestedOrientation()){
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT: return 0;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT: return 1;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE: return 2;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE: return 3;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR: return 4;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR: return 5;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER: return 6;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED: return 7;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED: return 8;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_BEHIND: return 9;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR: return 10;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE: return 11;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT: return 12;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE: return 13;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT: return 14;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER: return 15;
+        default: return 8;
+      }
+    }catch(Exception e){
+      android.util.Log.w("SeleneDisplay","Unable to read requested orientation",e);
+      return 8;
+    }
+  }
+
   /** Applies Android's SCREEN_ORIENTATION constants through the Activity. */
   public void setScreenOrientation(int orientation){
     final int requested;
