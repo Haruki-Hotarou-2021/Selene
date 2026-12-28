@@ -571,6 +571,25 @@ function guards.BeginDrawing()
   call("BeginDrawing")
 end
 
+-- Finish the Android Activity through its Java lifecycle bridge. Closing
+-- Raylib's native window directly while NativeActivity owns the render thread
+-- can strand the process on a black surface. Desktop keeps normal window exit.
+local function request_application_exit()
+  local api = rawget(_G, "selene")
+  local android = type(api) == "table" and rawget(api, "android")
+  if type(android) == "table"
+    and type(android.isAvailable) == "function"
+    and type(android.exitApplication) == "function" then
+    local ok, available = pcall(android.isAvailable)
+    if ok and available then
+      local exit_ok, result = pcall(android.exitApplication, false)
+      if exit_ok and result then return true end
+    end
+  end
+  pcall(call, "SetWindowShouldClose", true)
+  return false
+end
+
 -- Filho com loop próprio que nunca chama WindowShouldClose também
 -- precisa obedecer ao ESC: encerra desenrolando a pilha dele.
 local function show_exit_dialog()
@@ -694,7 +713,7 @@ function guards.EndDrawing()
       elseif choice == "quit" then
         state.quit = true
         state.unwind = 0
-        call("SetWindowShouldClose", true)
+        request_application_exit()
         c.want_close = true
         error(EXIT, 0)
       end
