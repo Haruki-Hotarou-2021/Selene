@@ -152,6 +152,11 @@ int SeleneAndroidGetScreenOrientation(void)
     return SeleneAndroidCallDisplay("getScreenOrientation", "()I", 0, 0, 1);
 }
 
+int SeleneAndroidGetRequestedScreenOrientation(void)
+{
+    return SeleneAndroidCallDisplay("getRequestedScreenOrientation", "()I", 0, 0, 1);
+}
+
 int SeleneAndroidSetScreenOrientation(int orientation)
 {
     return SeleneAndroidCallDisplay("setScreenOrientation", "(I)V",
