@@ -821,6 +821,17 @@ function launcher.install()
   local api = rawget(_G, "selene")
   local android = type(api) == "table" and rawget(api, "android")
   if type(android) == "table" then
+    -- Capture the Activity orientation inherited from AndroidManifest before
+    -- any child scene can override it. The physical display rotation is not
+    -- interchangeable with SCREEN_ORIENTATION.
+    if depth() == 0 and state.cur.orientation == nil
+      and type(android.getRequestedOrientation) == "function" then
+      local ok, value = pcall(android.getRequestedOrientation)
+      if ok and type(value) == "number" and value >= 0 and value <= 15 then
+        state.cur.orientation = value
+      end
+    end
+
     android._onOrientationChanged = function(value)
       state.cur.orientation = value
       if not state.setting_initwindow_orientation then
