@@ -53,6 +53,13 @@ local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
 
+-- Networking modules are registered natively in package.preload before
+-- this bootstrap runs. Keep their canonical module tables available through
+-- require(), globals, and the public Selene aliases.
+local socket = try_require("socket") or {}
+local enet = try_require("enet") or {}
+local mime = try_require("mime") or {}
+
 ------------------------------------------------------------------------
 -- Raylib filesystem bridge: expose VFS directory entries as Lua strings.
 --
@@ -164,7 +171,7 @@ end
 -- 2) Tabela unificada `selene`
 ------------------------------------------------------------------------
 
-local modules = { raylib, box2d, box3d }
+local modules = { raylib, box2d, box3d, socket, enet, mime }
 if raymath then modules[#modules + 1] = raymath end
 if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
@@ -181,6 +188,9 @@ local selene = {
     box3d = box3d,
     android = android,
     vfs = vfs,
+    socket = socket,
+    enet = enet,
+    mime = mime,
 }
 
 -- Ordem de precedência: o primeiro nome encontrado vence.
