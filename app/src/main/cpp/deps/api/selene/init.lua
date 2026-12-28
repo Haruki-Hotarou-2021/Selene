@@ -650,29 +650,25 @@ end
 
 local ok, err = load_main()
 
-if not ok then
-    if not is_missing_main(err) then
-        -- Erro real do jogo/API: propaga sem abrir o seletor.
-        error(err, 0)
-    end
+if not ok and not is_missing_main(err) then
+    -- Erro real do jogo/API: propaga sem abrir o seletor.
+    error(err, 0)
+end
 
-    ------------------------------------------------------------------
-    -- 6) main.lua realmente não existe → tela "No Game"
-    ------------------------------------------------------------------
+-- NoGame é também a tela-pai do fluxo de navegação, não apenas o fallback
+-- quando falta main.lua. Se o primeiro jogo terminar ou escolher
+-- "Voltar ao início", o bootstrap continua aqui e apresenta NoGame.
+-- Se o usuário escolheu Sair no popup, o Launcher marca should_quit e a
+-- Activity está sendo encerrada: nesse caso não reabrimos a interface.
+local should_quit = type(launcher.should_quit) == "function"
+    and launcher.should_quit()
 
-    -- This module is embedded in the application and is required for
-    -- the no-project state.  Do not silently replace a failed screen
-    -- initialization with a one-shot folder picker: that hid Lua errors
-    -- and made startup failures look like an unexplained app exit.
+if is_missing_main(err) or (ok and not should_quit) then
     no_game.show(function(alias)
         return load_main(alias, true)
     end)
-
-    -- The No Game screen owns the no-project state. If the user closes
-    -- it without selecting a game, finish the bootstrap normally instead
-    -- of raising a second error that opens the generic crash/error screen.
-    -- A successful selection has already executed main.lua.
-    return selene
 end
 
+-- O encerramento solicitado pelo usuário ou a saída normal do NoGame
+-- terminam o bootstrap sem gerar um segundo erro.
 return selene
