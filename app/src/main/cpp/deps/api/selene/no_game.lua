@@ -161,13 +161,14 @@ local function finish_picked_folder(load, alias)
     _G.SAF_ALIAS = alias
     state.status = "Procurando main.lua em \"" .. alias .. "\"..."
 
+    -- Persist before entering the blocking game loop: the in-game Sair
+    -- action may finish the Activity before this function resumes.
+    if android and type(android.setStartupGameAlias) == "function" then
+        pcall(android.setStartupGameAlias, alias)
+    end
+
     local loaded, err = load(alias)
     if loaded then
-        -- Commit the startup target only after the game actually started.
-        -- This keeps a broken/empty folder from poisoning the next launch.
-        if android and type(android.setStartupGameAlias) == "function" then
-            pcall(android.setStartupGameAlias, alias)
-        end
         state.started = false
         state.busy = false
         state.picker_pending = false
@@ -176,6 +177,10 @@ local function finish_picked_folder(load, alias)
         return false
     end
 
+    -- A failed selection must not become the next startup target.
+    if android and type(android.setStartupGameAlias) == "function" then
+        pcall(android.setStartupGameAlias, "")
+    end
     state.busy = false
     state.picker_pending = false
     if is_missing_main(err) then
