@@ -169,10 +169,35 @@ local function finish_picked_folder(load, alias)
     -- A selected folder is the root of the game, not a filename. Configure
     -- the VFS alias first and load the canonical main.lua so native dofile()
     -- recognizes it as the root script and establishes the game-root context.
-    pcall(function()
-        ffi.C.SeleneVFSClearGameRoot()
+    -- Register the selected SAF folder as the actual game root, not only
+    -- as the default IO alias. This keeps main.lua and every relative asset
+    -- anchored to the folder returned by the picker.
+    local configured, config_err = pcall(function()
         ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
+        ffi.C.SeleneVFSSetGameRootSAF(alias, "")
     end)
+    if not configured then
+        state.busy = false
+        state.picker_pending = false
+        error("Selene VFS: não foi possível configurar a raiz SAF '" ..
+            tostring(alias) .. "': " .. tostring(config_err), 0)
+    end
+
+    local main_path = tostring(alias) .. ":/main.lua"
+    local exists_ok, exists = pcall(function()
+        return ffi.C.SeleneVFSFileExists(main_path) ~= 0
+    end)
+    if not exists_ok or not exists then
+        if android and type(android.setStartupGameAlias) == "function" then
+            pcall(android.setStartupGameAlias, "")
+        end
+        state.selected_alias = nil
+        state.busy = false
+        state.picker_pending = false
+        state.status = "main.lua não encontrado em \"" .. tostring(alias) .. "\"."
+        state.detail = exists_ok and nil or tostring(exists)
+        return false
+    end
 
     -- Persist before entering the blocking game loop: the in-game Sair
     -- action may finish the Activity before this function resumes.
@@ -180,7 +205,7 @@ local function finish_picked_folder(load, alias)
         pcall(android.setStartupGameAlias, alias)
     end
 
-    local loaded, err = load("main.lua")
+    local loaded, err = load(main_path)
     if loaded then
         state.started = false
         state.busy = false
@@ -259,14 +284,20 @@ local function retry(load)
     -- After Voltar ao início, keep the chosen project mounted and explicitly
     -- selected. Re-establish the VFS root before retrying; the previous child
     -- context may have changed it while executing the game.
+    local retry_path = "main.lua"
     if state.selected_alias then
-        pcall(function()
-            ffi.C.SeleneVFSClearGameRoot()
+        local configured, config_err = pcall(function()
             ffi.C.SeleneVFSSetDefaultSAFAlias(state.selected_alias)
+            ffi.C.SeleneVFSSetGameRootSAF(state.selected_alias, "")
         end)
+        if not configured then
+            error("Selene VFS: não foi possível restaurar a raiz SAF: " ..
+                tostring(config_err), 0)
+        end
+        retry_path = tostring(state.selected_alias) .. ":/main.lua"
     end
 
-    local loaded, err = load("main.lua")
+    local loaded, err = load(retry_path)
 
     if loaded then
         state.started = false
