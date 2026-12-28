@@ -28,6 +28,7 @@ local my_id = 1
 local my_x, my_y = 0, 0
 local chat_lines = {}
 local chat_input = ""
+local chat_input_focused = false
 local soft_keyboard_open = false
 local chat_sockets = {}
 local chat_server = nil
@@ -416,42 +417,63 @@ local function update_chat()
         end
     end
 
-    if key(rl.KEY_ENTER) and chat_input ~= "" then
-        local message = player_name .. ": " .. chat_input
-        if chat_client then
-            queue_tcp(chat_client, "client", message .. "\n")
-            add_chat(message)
-        elseif chat_server then
-            broadcast_chat(message)
+    local submitted
+    if chat_input_focused then
+        chat_input, submitted = read_soft_key(chat_input, 120, chat_input)
+    end
+    if pointer_click then
+        local w, h = screen_size()
+        if point_in_rect(pointer_click.x, pointer_click.y, 12, h - 76, w - 24, 58) then
+            chat_input_focused = true
+            local api = android_api()
+            if api and type(api.isAvailable) == "function" then
+                local ok, available = pcall(api.isAvailable)
+                if ok and available then pcall(api.showSoftKeyboard); soft_keyboard_open = true end
+            end
+        end
+    end
+    if submitted or key(rl.KEY_ENTER) then
+        if chat_input ~= "" then
+            local message = player_name .. ": " .. chat_input
+            if chat_client then
+                queue_tcp(chat_client, "client", message .. "\n")
+                add_chat(message)
+            elseif chat_server then
+                broadcast_chat(message)
+            end
         end
         chat_input = ""
     end
-    if key(rl.KEY_BACKSPACE) and #chat_input > 0 then
-        chat_input = chat_input:sub(1, -2)
-    end
-    local ch = rl.GetCharPressed()
-    while ch and ch > 0 do
-        if ch >= 32 and ch <= 126 and #chat_input < 120 then
-            chat_input = chat_input .. string.char(ch)
+    if key(rl.KEY_BACKSPACE) and #chat_input > 0 then chat_input = chat_input:sub(1, -2) end
+    if not chat_input_focused then
+        local ch = rl.GetCharPressed()
+        while ch and ch > 0 do
+            if ch >= 32 and ch <= 126 and #chat_input < 120 then chat_input = chat_input .. string.char(ch) end
+            ch = rl.GetCharPressed()
         end
-        ch = rl.GetCharPressed()
     end
 end
 
 local function draw_chat()
+    local w, h = screen_size()
+    local margin = math.max(12, math.floor(w * 0.04))
+    local title_size = math.max(20, math.min(30, math.floor(w * 0.055)))
+    local body_size = math.max(13, math.min(18, math.floor(w * 0.034)))
     rl.ClearBackground({ r = 20, g = 28, b = 40, a = 255 })
-    draw("CHAT TCP / LuaSocket", 24, 18, 28, rl.RAYWHITE)
-    draw(status, 24, 54, 16, rl.SKYBLUE)
-    rl.DrawRectangle(24, 92, W - 48, H - 170, { r = 30, g = 42, b = 58, a = 255 })
-    local first = math.max(1, #chat_lines - 13)
-    local y = 108
+    draw("CHAT TCP", margin, 14, title_size, rl.RAYWHITE)
+    draw(status, margin, 18 + title_size, body_size, rl.SKYBLUE)
+    local input_h = 58
+    local input_y = h - input_h - 12
+    rl.DrawRectangle(margin, 72, w - margin * 2, math.max(80, input_y - 86), { r = 30, g = 42, b = 58, a = 255 })
+    local visible = math.max(1, math.floor((input_y - 100) / (body_size + 10)))
+    local first = math.max(1, #chat_lines - visible + 1)
+    local y = 88
     for i = first, #chat_lines do
-        draw(chat_lines[i], 42, y, 17, rl.RAYWHITE)
-        y = y + 30
+        draw(chat_lines[i], margin + 12, y, body_size, rl.RAYWHITE)
+        y = y + body_size + 10
     end
-    rl.DrawRectangle(24, H - 66, W - 48, 42, { r = 42, g = 58, b = 76, a = 255 })
-    draw("> " .. chat_input .. "_", 38, H - 56, 18, rl.LIME)
-    draw("ENTER enviar | BACKSPACE apagar | ESC voltar", 24, H - 18, 13, rl.LIGHTGRAY)
+    rl.DrawRectangle(margin, input_y, w - margin * 2, input_h, { r = 42, g = 58, b = 76, a = 255 })
+    draw(chat_input .. (chat_input_focused and "" or "Toque para digitar..."), margin + 12, input_y + 18, body_size, rl.LIME)
 end
 
 local function start_demo(mode, role)
@@ -668,15 +690,6 @@ local function menu_draw()
     draw(status, margin, h - 22, math.max(10, text_size - 3), rl.SKYBLUE)
 end
 
-scene.load = function()
-    -- Esta demonstração é landscape; o Launcher restaura a orientação do contexto pai ao sair.
-    local api = rawget(_G, "selene")
-    if type(api) == "table" and type(api.android) == "table"
-        and type(api.android.landscape) == "function" then
-        pcall(api.android.landscape)
-    end
-end
-
 scene.update = function(dt)
     if key(rl.KEY_ESCAPE) then
         if scene.mode ~= "menu" then
@@ -712,10 +725,20 @@ end
 
 scene.unload = function()
     reset_network()
+    end_text_input()
 end
 
-rl.InitWindow(W, H, "Selene Networking Lab")
+-- main.lua é executado pelo dofile do bootstrap. A janela já pertence à
+-- Selene; este loop usa a janela existente e não cria outra cena no Launcher.
 rl.SetTargetFPS(60)
-assert(type(launcher) == "table" and type(launcher.run) == "function",
-    "Selene Launcher indisponível")
-launcher.run(scene)
+while not rl.WindowShouldClose() do
+    local current_w, current_h = rl.GetScreenWidth(), rl.GetScreenHeight()
+    if type(current_w) == "number" and current_w > 0 then W = current_w end
+    if type(current_h) == "number" and current_h > 0 then H = current_h end
+    scene.update(rl.GetFrameTime())
+    rl.BeginDrawing()
+    scene.draw()
+    rl.EndDrawing()
+end
+reset_network()
+end_text_input()
