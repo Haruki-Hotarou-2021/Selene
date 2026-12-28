@@ -77,7 +77,7 @@ public final class SeleneSafBridge {
     String value=alias==null?"":alias.trim();
     if(!value.isEmpty()&&!mounts.containsKey(value))return;
     activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-      .putString(KEY_STARTUP_GAME,value).apply();
+      .putString(KEY_STARTUP_GAME,value).commit();
   }
   public synchronized String getStartupGameAlias(){
     return activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
