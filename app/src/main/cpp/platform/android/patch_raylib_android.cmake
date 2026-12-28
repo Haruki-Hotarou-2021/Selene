@@ -311,7 +311,7 @@ SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
 # reports destroyRequested. ClosePlatform() must run only after that loop:
 # CloseWindow() remains the normal per-game Raylib API and must not tear down
 # the platform EGL display/context used by the Launcher.
-if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN")
+if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_FINAL_GRAPHICS_TEARDOWN")
     set(OLD_ANDROID_MAIN_END [=[    }
 }
 
