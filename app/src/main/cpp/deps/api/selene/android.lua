@@ -13,6 +13,7 @@ ffi.cdef[[
     Vector3 SeleneAndroidGetGyroscopeAxis(void);
 
     int SeleneAndroidGetScreenOrientation(void);
+    int SeleneAndroidGetRequestedScreenOrientation(void);
     int SeleneAndroidShowSoftKeyboard(void);
     int SeleneAndroidHideSoftKeyboard(void);
     int SeleneAndroidGetLastSoftKeyCode(void);
@@ -137,6 +138,16 @@ M.get_default_orientation = M.getDefaultOrientation
 
 function M.getOrientation() return tonumber(ffi.C.SeleneAndroidGetScreenOrientation()) end
 M.get_orientation = M.getOrientation
+
+-- Retorna o modo solicitado à Activity (enum Selene 0..15), distinto da
+-- rotação física do display retornada por getOrientation().
+function M.getRequestedOrientation()
+    local ok, value = pcall(function()
+        return tonumber(ffi.C.SeleneAndroidGetRequestedScreenOrientation())
+    end)
+    return ok and value or M.ORIENTATION_UNSPECIFIED
+end
+M.get_requested_orientation = M.getRequestedOrientation
 function M.unlockOrientation() return M.setOrientation(M.ORIENTATION_FULL_SENSOR) end
 M.unlock_orientation = M.unlockOrientation
 function M.portrait() M.setOrientation("portrait") end
