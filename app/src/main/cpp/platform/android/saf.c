@@ -39,6 +39,30 @@ int SeleneSafPollOpenFolder(char*out,size_t cap){
  const char*t=alias?(*e)->GetStringUTFChars(e,alias,NULL):NULL;int ok=0;if(t){size_t n=strlen(t);if(n+1<=cap){memcpy(out,t,n+1);ok=1;}(*e)->ReleaseStringUTFChars(e,alias,t);}
  if(alias)(*e)->DeleteLocalRef(e,alias);(*e)->DeleteLocalRef(e,uri);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);env_end(a);return ok;}
 int SeleneSafMountCount(void){int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return 0;jmethodID m=method(e,"mountCount","()I");jint n=m?(*e)->CallIntMethod(e,g_bridge,m):0;if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);n=0;}env_end(a);return n;}
+int SeleneSafSetStartupGameAlias(const char *alias){
+ int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge){if(e)env_end(a);return 0;}
+ jmethodID m=method(e,"setStartupGameAlias","(Ljava/lang/String;)V");
+ jstring value=js(e,alias?alias:"");if(m)(*e)->CallVoidMethod(e,g_bridge,m,value);
+ if(value)(*e)->DeleteLocalRef(e,value);
+ int ok=m!=NULL&&!(*e)->ExceptionCheck(e);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);
+ env_end(a);return ok;
+}
+int SeleneSafGetStartupGameAlias(char*out,size_t cap){
+ if(!out||cap==0)return 0;out[0]='\\0';int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge){if(e)env_end(a);return 0;}
+ jmethodID m=method(e,"getStartupGameAlias","()Ljava/lang/String;");
+ jstring value=m?(jstring)(*e)->CallObjectMethod(e,g_bridge,m):NULL;
+ const char*t=value?(*e)->GetStringUTFChars(e,value,NULL):NULL;int ok=0;
+ if(t){size_t n=strlen(t);if(n+1<=cap){memcpy(out,t,n+1);ok=1;}(*e)->ReleaseStringUTFChars(e,value,t);}
+ if(value)(*e)->DeleteLocalRef(e,value);if((*e)->ExceptionCheck(e)){(*e)->ExceptionClear(e);ok=0;out[0]='\\0';}
+ env_end(a);return ok;
+}
+int SeleneAndroidExitApplication(int clearStartupGame){
+ int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge){if(e)env_end(a);return 0;}
+ jmethodID m=method(e,"exitApplication","(Z)V");
+ if(m)(*e)->CallVoidMethod(e,g_bridge,m,clearStartupGame?JNI_TRUE:JNI_FALSE);
+ int ok=m!=NULL&&!(*e)->ExceptionCheck(e);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);
+ env_end(a);return ok;
+}
 const char *SeleneSafMountAlias(int i){static char out[256];int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return NULL;jmethodID m=method(e,"mountAliasAt","(I)Ljava/lang/String;");jstring s=m?(jstring)(*e)->CallObjectMethod(e,g_bridge,m,(jint)i):NULL;const char*t=s?(*e)->GetStringUTFChars(e,s,NULL):NULL;if(t){snprintf(out,sizeof(out),"%s",t);(*e)->ReleaseStringUTFChars(e,s,t);}else out[0]=0;if(s)(*e)->DeleteLocalRef(e,s);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);env_end(a);return out[0]?out:NULL;}
 const char *SeleneSafMountURI(const char*alias){static char out[4096];int a;JNIEnv*e=env_get(&a);if(!e||!g_bridge)return NULL;jmethodID m=method(e,"mountUri","(Ljava/lang/String;)Ljava/lang/String;");jstring x=js(e,alias),s=m?(jstring)(*e)->CallObjectMethod(e,g_bridge,m,x):NULL;const char*t=s?(*e)->GetStringUTFChars(e,s,NULL):NULL;if(t){snprintf(out,sizeof(out),"%s",t);(*e)->ReleaseStringUTFChars(e,s,t);}else out[0]=0;if(x)(*e)->DeleteLocalRef(e,x);if(s)(*e)->DeleteLocalRef(e,s);if((*e)->ExceptionCheck(e))(*e)->ExceptionClear(e);env_end(a);return out[0]?out:NULL;}
 int SeleneSafIsAlias(const char*a){return call_bool("isAlias","(Ljava/lang/String;)Z",a,NULL);}
