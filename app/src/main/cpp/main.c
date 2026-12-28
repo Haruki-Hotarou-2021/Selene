@@ -811,11 +811,11 @@ static int SeleneResolveReadPath(
         const char *alias = SeleneVFSGetDefaultSAFAlias();
         const char *rootDir = SeleneVFSGetGameRootDir();
 
-        if (alias != NULL && alias[0] != '\\0')
+        if (alias != NULL && alias[0] != '\0')
         {
             char relative[SELENE_VFS_PATH_MAX];
 
-            if (rootDir != NULL && rootDir[0] != '\\0' &&
+            if (rootDir != NULL && rootDir[0] != '\0' &&
                 SeleneJoinRelativePath(rootDir, filename, relative, sizeof(relative)) &&
                 SeleneVFSSafFileExists(alias, relative))
             {
