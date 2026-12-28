@@ -618,6 +618,39 @@ static void SeleneSetSafReadPath(
     );
 }
 
+/*
+ * SAF providers may report a directory as an existing document. A Lua
+ * module candidate such as "effects.lua" must be a readable file, not a
+ * directory; otherwise require() receives a terminal open error and never
+ * reaches the "<module>/init.lua" candidate.
+ */
+static int SeleneSafPathIsDirectory(
+    const char *alias,
+    const char *relative
+)
+{
+    if (alias == NULL || alias[0] == '\0' || relative == NULL)
+    {
+        return 0;
+    }
+
+    char path[SELENE_VFS_PATH_MAX];
+    int written = snprintf(
+        path,
+        sizeof(path),
+        "%s:/%s",
+        alias,
+        relative
+    );
+
+    if (written < 0 || (size_t)written >= sizeof(path))
+    {
+        return 0;
+    }
+
+    return SeleneVFSIsDirectory(path);
+}
+
 
 /* ============================================================
  * Resolve read path
@@ -705,7 +738,8 @@ static int SeleneResolveReadPath(
              * a terminal open error and prevented the package searcher from
              * trying the directory entry point.
              */
-            if (!SeleneVFSSafFileExists(alias, saf_relative))
+            if (!SeleneVFSSafFileExists(alias, saf_relative) ||
+                SeleneSafPathIsDirectory(alias, saf_relative))
             {
                 return 0;
             }
@@ -766,7 +800,8 @@ static int SeleneResolveReadPath(
                     filename,
                     relative,
                     sizeof(relative)) &&
-                SeleneVFSSafFileExists(alias, relative))
+                SeleneVFSSafFileExists(alias, relative) &&
+                !SeleneSafPathIsDirectory(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
                 {
@@ -777,7 +812,8 @@ static int SeleneResolveReadPath(
                 return 2;
             }
 
-            if (SeleneVFSSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename) &&
+                !SeleneSafPathIsDirectory(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
                 {
@@ -831,7 +867,8 @@ static int SeleneResolveReadPath(
 
             if (rootDir != NULL && rootDir[0] != '\0' &&
                 SeleneJoinRelativePath(rootDir, filename, relative, sizeof(relative)) &&
-                SeleneVFSSafFileExists(alias, relative))
+                SeleneVFSSafFileExists(alias, relative) &&
+                !SeleneSafPathIsDirectory(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
                     return -1;
@@ -840,7 +877,8 @@ static int SeleneResolveReadPath(
                 return 2;
             }
 
-            if (SeleneVFSSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename) &&
+                !SeleneSafPathIsDirectory(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
                     return -1;
