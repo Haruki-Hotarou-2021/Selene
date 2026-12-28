@@ -74,6 +74,30 @@ if(RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_SET_WINDOW_SIZE")
         "${RAYLIB_ANDROID_CONTENT}")
 
     SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
+
+    # Keep the lifecycle teardown active on incremental builds too. The
+    # SetWindowSize marker causes this branch to return before the normal
+    # patching path below.
+    if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN")
+        set(OLD_ANDROID_MAIN_END [=[    }
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+        set(NEW_ANDROID_MAIN_END [=[    }
+
+    // SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN
+    // Close EGL only after NativeActivity has completed its destroy loop.
+    ClosePlatform();
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+        string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_MAIN_END}" OLD_ANDROID_MAIN_END_INDEX)
+        if(OLD_ANDROID_MAIN_END_INDEX EQUAL -1)
+            message(FATAL_ERROR "Raylib Android android_main teardown insertion point not found")
+        endif()
+        string(REPLACE "${OLD_ANDROID_MAIN_END}" "${NEW_ANDROID_MAIN_END}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+    endif()
+
     file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
     message(STATUS "Raylib Android SetWindowSize patch already applied; legacy parallel resize hooks removed")
     return()
