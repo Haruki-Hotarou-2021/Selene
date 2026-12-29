@@ -34,7 +34,7 @@ class BindingGeneratorTests(unittest.TestCase):
                 generator.render_runtime_module_sources(runtime, Path(temporary))
 
     def test_rlparser_json_decodes_legacy_windows_1252_comments(self):
-        raw = b'{"description":"caf\\xe6"}'
+        raw = b'{"description":"caf' + bytes([0xE6]) + b'"}'
         data = generator.decode_rlparser_json(raw, Path("rlgl.json"))
         self.assertEqual(data["description"], "café")
 
