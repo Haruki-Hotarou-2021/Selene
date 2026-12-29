@@ -79,7 +79,7 @@ local KEY_NULL, KEY_BACK, KEY_ESCAPE = 0, 4, 256
 --  MOUSE_PASSTHROUGH, BORDERLESS_WINDOWED)
 local RUNTIME_FLAGS = { 2, 4, 8, 64, 256, 4096, 16384, 32768 }
 
--- Sinal usado para desenrolar a pilha do filho (ESC, back, home, navigate)
+-- Sinal interno para encerrar o contexto de execução atual.
 local EXIT = setmetatable({}, { __tostring = function() return "launcher:exit" end })
 
 -- Operações de bits (LuaJIT: bit; Lua 5.3+: operadores nativos)
