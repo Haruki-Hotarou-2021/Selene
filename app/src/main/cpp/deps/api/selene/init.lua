@@ -562,7 +562,9 @@ end
 -- Carrega/instala o Launcher ANTES de criar a janela. Assim ele passa a
 -- controlar a única chamada nativa a InitWindow desde o bootstrap.
 local launcher = require("selene.launcher")
-launcher.set_main("main.lua")
+local scenes = require("selene.graphics.scenes")
+rawset(selene, "scenes", scenes)
+_G.scenes = scenes
 
 if type(launcher.init) ~= "function" then
     error("selene.launcher não oferece launcher.init()", 0)
@@ -633,21 +635,13 @@ local function load_main(alias, managed)
         return false, "Selene: Launcher ainda não está pronto"
     end
 
-    -- Toda execução de jogo, inclusive a primeira inicialização, precisa
-    -- ocorrer em um contexto gerenciado. Além de isolar orientação/recursos,
-    -- isso garante que ESC, Voltar ao início e Sair tenham o mesmo tratamento
-    -- após uma reabertura normal do aplicativo.
-    --
-    -- launcher.run("main.lua") continua chamando o dofile nativo. Portanto o
-    -- runtime ainda reconhece main.lua como raiz e preserva a tag
-    -- [selene:not_found] quando o arquivo não existe.
+    -- Toda execução de jogo, inclusive a primeira inicialização, ocorre
+    -- em um contexto gerenciado. O histórico de navegação é inicializado
+    -- separadamente pela biblioteca selene.graphics.scenes.
     local target = type(alias) == "string" and alias ~= "" and alias or "main.lua"
 
-    -- A cena raiz pode estar em um mount SAF (por exemplo,
-    -- "games:/main.lua"). Registre o caminho efetivamente carregado como
-    -- principal antes de empilhá-lo; comparar apenas com "main.lua" faria
-    -- o Launcher tratar a lista de jogos como uma cena filha.
-    launcher.set_main(target)
+    -- Registra a raiz real, inclusive quando o projeto veio de um mount SAF.
+    scenes.set_root(target)
 
     local ok, result, run_err = pcall(launcher.run, target)
     if not ok then return false, result end
