@@ -93,13 +93,13 @@ selene.set_readonly(false)
 O gerenciamento de navegação fica em `selene.graphics.scenes`. A biblioteca mantém um histórico independente dos contextos internos usados pelo Launcher para restaurar recursos, janela, áudio e estado Lua.
 
 ```lua
-local scenes = selene.scenes
--- Também disponível com:
--- local scenes = require("selene.graphics.scenes")
+local scenes = scenes -- global, selene.scenes e sel.scenes apontam para a mesma biblioteca
+-- Também disponível com: local scenes = require("selene.graphics.scenes")
 
 -- Empilha e executa uma cena. A chamada retorna quando ela termina
 -- ou quando o usuário usa Voltar.
-scenes.push("screens/settings.lua")
+scenes.goTo("screens/settings.lua") -- alias de scenes.push()
+-- scenes.push("screens/settings.lua") também é válido
 
 -- Em uma cena filha, volta à cena anterior:
 scenes.back()
@@ -121,7 +121,7 @@ O ESC e o botão Voltar do Android usam automaticamente o histórico dessa bibli
 
 | Função | Descrição |
 |---|---|
-| `scenes.push(path[, opts])` | Executa uma nova cena e a adiciona ao histórico |
+| `scenes.push(path[, opts])` / `scenes.goTo(path[, opts])` | Executa uma nova cena e a adiciona ao histórico |
 | `scenes.back()` / `scenes.pop()` | Encerra a cena atual e retorna à anterior |
 | `scenes.replace(path[, opts])` | Substitui a cena atual sem adicionar um nível ao histórico |
 | `scenes.home()` | Retorna à cena raiz, encerrando as cenas intermediárias |
@@ -131,7 +131,7 @@ O ESC e o botão Voltar do Android usam automaticamente o histórico dessa bibli
 | `scenes.depth()` | Retorna a quantidade de entradas do histórico |
 | `scenes.set_root(path)` | Define a raiz do histórico |
 | `scenes.set_history_enabled(boolean)` | Ativa ou desativa o histórico |
-| `scenes.enable_history()` / `scenes.disable_history()` | Atalhos para ativar/desativar o histórico |
+| `scenes.enable_history()` / `scenes.disable_history()` | Atalhos para ativar/desativar o histórico |\n| `scenes.set_orientation_isolation(boolean)` | Ativa/desativa o isolamento da orientação entre cenas |\n| `scenes.is_orientation_isolation_enabled()` | Consulta se o isolamento está ativo |
 
 `scenes.replace(path)` substitui uma cena aberta por `scenes.push`; a cena raiz não é substituível por essa operação. `scenes.home()` encerra as cenas intermediárias e retorna ao contexto raiz do bootstrap.
 
@@ -139,12 +139,11 @@ A configuração inicial fica em `selene/config.lua`:
 
 ```lua
 return {
-    history = true,
-    exit_popup = true,
+    history = true,\n    exit_popup = true,\n    orientation_isolation = true,\n    default_orientation = "unspecified",
 }
 ```
 
-Com `history = false`, o ESC pode abrir o diálogo imediatamente. Com o histórico ativo, o diálogo só aparece depois que todas as cenas anteriores forem percorridas. `exit_popup = false` desativa o diálogo e solicita a saída quando o usuário chega à raiz e pressiona Voltar.
+Com `history = false`, o ESC pode abrir o diálogo imediatamente. Com o histórico ativo, o diálogo só aparece depois que todas as cenas anteriores forem percorridas. `exit_popup = false` desativa o diálogo e solicita a saída quando o usuário chega à raiz e pressiona Voltar. `orientation_isolation = true` (padrão) faz cada cena usar `default_orientation` ou uma orientação definida pela própria cena com `selene.android.setOrientation()`, restaurando a orientação da cena anterior ao voltar. Use `scenes.set_orientation_isolation(false)` para desativar em runtime. Também é possível sobrescrever por chamada com `scenes.push(path, { orientation_isolation = false })` ou definir `orientation = "portrait"` nas opções da cena.
 
 **Importante:** `launcher.run(path)` continua disponível para executar um script em contexto isolado, mas não registra navegação. Para telas e menus que devem participar do histórico, use `scenes.push(path)`.
 
