@@ -133,6 +133,8 @@ O ESC e o botão Voltar do Android usam automaticamente o histórico dessa bibli
 | `scenes.set_history_enabled(boolean)` | Ativa ou desativa o histórico |
 | `scenes.enable_history()` / `scenes.disable_history()` | Atalhos para ativar/desativar o histórico |
 
+`scenes.replace(path)` substitui uma cena aberta por `scenes.push`; a cena raiz não é substituível por essa operação. `scenes.home()` encerra as cenas intermediárias e retorna ao contexto raiz do bootstrap.
+
 A configuração inicial fica em `selene/config.lua`:
 
 ```lua
