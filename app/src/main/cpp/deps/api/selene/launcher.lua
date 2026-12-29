@@ -13,15 +13,9 @@
 -- InitWindow repetido reutiliza a janela nativa, atualizando dimensões e título.
 -- Os jogos filhos compartilham a janela e o contexto gráfico do processo.
 
--- Navegação (histórico de telas):
---   ESC / botão Voltar          -> abre o diálogo Sair / Voltar ao início / Ficar
---   ESC duplo                   -> fallback quando o jogo consome ESC
---   Shift+ESC (desktop)         -> força o diálogo
---   launcher.back()             -> volta para a tela anterior (para botões na UI)
---   launcher.run(path)          -> empilha uma nova tela
---   launcher.navigate(path)     -> troca a tela atual (sem empilhar)
---   launcher.home()             -> volta direto ao script principal
---   launcher.set_main(path)     -> define qual é o script principal
+-- Navegação e histórico são responsabilidade de selene.graphics.scenes.
+-- O Launcher mantém somente contextos de execução para restaurar Lua,
+-- janela, áudio e recursos entre chamadas de launcher.run().
 --
 -- Funciona com as sintaxes rl.X(), sel.X(), selene.X() e X() global.
 
@@ -62,7 +56,6 @@ end
 
 launcher.config = {
   escape          = true, -- habilita o tratamento de ESC/Voltar na cena
-  history         = configured_boolean("history", true),
   exit_popup      = configured_boolean("exit_popup", true),
   back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
@@ -109,7 +102,7 @@ local function new_ctx()
 end
 
 local state = {
-  stack = {},           -- histórico: { path=, cfg=, mark=, main= } da mais antiga à atual
+  contexts = {},        -- contextos ativos de execução (não é histórico de navegação)
   cur = new_ctx(),      -- contexto da tela em execução (no pai = contexto raiz)
   window = false, audio = false, -- estado REAL da janela e do áudio
   quit = false,         -- o usuário clicou no X da janela
@@ -118,10 +111,6 @@ local state = {
   frame = 0,            -- contador de frames (EndDrawing)
   esc_frame = -1,       -- último frame em que o ESC/Voltar foi consultado
   stats = { t = 0, frames = 0, max = 0, dbl_begin = 0, orphan_end = 0 }, -- medidor de frames
-  main_path = "main.lua",
-  history_enabled = launcher.config.history,
-  unwind = nil,         -- quantas telas devem permanecer na pilha (back/home/navigate)
-  nav = nil,            -- navegação pendente { level=, path=, opts= }
   open = {},            -- blocos Begin* abertos (indexado pelo End*)
   res = {},             -- recursos carregados pelo filho
 }
@@ -137,10 +126,10 @@ local function is_mobile_runtime()
   return ok and available == true
 end
 
-local function depth() return #state.stack end
+local function depth() return #state.contexts end
 
 local function top_cfg()
-  local f = state.stack[#state.stack]
+  local f = state.contexts[#state.contexts]
   return f and f.cfg
 end
 
@@ -403,7 +392,6 @@ function guards.WindowShouldClose()
   if call("WindowShouldClose") then -- botão X da janela: encerra tudo
     if not state.close_event_sent then state.close_event_sent = true; local emit = rawget(_G, "emit_event"); if type(emit) == "function" then pcall(emit, "close") end end
     state.quit, c.want_close = true, true
-    state.unwind = 0
     return true
   end
   -- Capture without consuming: the game must still receive its ESC event.
@@ -480,7 +468,7 @@ function guards.SetMouseCursor(k) state.cur.mouse_cursor = k or 0; call("SetMous
 -- CloseAudioDevice no filho: silencia o que ele tocou (o descarregamento
 -- continua com o filho ou com o launcher, sem liberar nada duas vezes)
 local function silence_child_audio()
-  local f = state.stack[#state.stack]
+  local f = state.contexts[#state.contexts]
   for i = #state.res, (f and f.mark or 0) + 1, -1 do
     local r = state.res[i]
     if r.unload == "UnloadSound" or r.unload == "UnloadSoundAlias" then
@@ -714,37 +702,47 @@ function guards.EndDrawing()
     if not game_used or forced or (state.last_game_escape and t - state.last_game_escape <= 1.2) then
       state.last_game_escape = nil
 
-      -- Com histórico ativo, ESC apenas desenrola uma tela por vez.
-      -- O diálogo só aparece quando não existe mais uma tela anterior
-      -- (normalmente, quando main_path é a única entrada restante).
-      if launcher.is_history_enabled() then
-        local current = state.stack[#state.stack]
-        if depth() > 1 or not (current and current.main) then
+      -- A biblioteca de cenas decide se existe uma tela anterior. O
+      -- Launcher não interpreta caminhos nem mantém histórico de navegação.
+      local scenes = package and package.loaded
+        and package.loaded["selene.graphics.scenes"]
+      local history_enabled = scenes
+        and type(scenes.is_history_enabled) == "function"
+        and scenes.is_history_enabled()
+
+      if history_enabled and type(scenes._handle_back) == "function" then
+        if scenes._handle_back() then
           c.want_close = true
           error(EXIT, 0)
         end
       end
 
+      -- launcher.run() direto continua seguro: um contexto filho não
+      -- registrado pela biblioteca de cenas volta ao chamador. Quando o
+      -- histórico está desativado, o popup pode aparecer imediatamente.
+      if history_enabled and depth() > 1
+        and type(scenes.owns_current) == "function"
+        and not scenes.owns_current() then
+        c.want_close = true
+        error(EXIT, 0)
+      elseif not scenes and depth() > 1 then
+        c.want_close = true
+        error(EXIT, 0)
+      end
+
       if launcher.config.exit_popup then
         local choice = show_exit_dialog()
         if choice == "home" then
-          state.unwind = 0
           c.want_close = true
           error(EXIT, 0)
         elseif choice == "quit" then
           state.quit = true
-          state.unwind = 0
           request_application_exit()
           c.want_close = true
           error(EXIT, 0)
-        else
-          -- "Ficar" não pode deixar um unwind pendente, especialmente
-          -- quando o histórico está desativado.
-          state.unwind = nil
         end
       else
         state.quit = true
-        state.unwind = 0
         request_application_exit()
         c.want_close = true
         error(EXIT, 0)
@@ -899,13 +897,10 @@ function launcher.install()
   end
 
   -- Integra os carregadores Lua ao Launcher sem exigir require("launcher")
-  -- nos projetos. O main.lua raiz é o único dofile executado diretamente
-  -- pelo bootstrap; os demais scripts entram no histórico automaticamente.
+  -- nos projetos. O dofile chamado dentro de um contexto mantém o loader
+  -- nativo; chamadas externas entram em um contexto de execução gerenciado.
   if not loader_wrappers.dofile then
     loader_wrappers.dofile = function(filename, opts)
-      if depth() == 0 and filename == state.main_path then
-        return native_loaders.dofile(filename)
-      end
       if depth() > 0 then
         return native_loaders.dofile(filename)
       end
@@ -1067,39 +1062,6 @@ local function run_module(m)
 end
 
 -- Executa UMA tela. Retorna ok, err.
-local function normalize_scene_path(path)
-  if type(path) ~= "string" then return nil end
-
-  -- Normalize separators and harmless current-directory segments, but do
-  -- not compare by suffix: a game's own "main.lua" is not the launcher main.
-  path = path:gsub("\\", "/")
-  local prefix = path:sub(1, 1) == "/" and "/" or ""
-  local drive = path:match("^([A-Za-z]:)/")
-  if drive then
-    prefix = drive .. "/"
-    path = path:sub(#drive + 2)
-  else
-    path = path:gsub("^/+", "")
-  end
-
-  local parts = {}
-  for part in path:gmatch("[^/]+") do
-    if part == "." or part == "" then
-      -- Ignore redundant path components.
-    else
-      parts[#parts + 1] = part
-    end
-  end
-
-  return prefix .. table.concat(parts, "/")
-end
-
-local function is_main_scene(path)
-  local candidate = normalize_scene_path(path)
-  local main = normalize_scene_path(state.main_path or "main.lua")
-  return candidate ~= nil and main ~= nil and candidate == main
-end
-
 local function reset_exit_state()
   state.escape_requested = false
   state.game_escape_seen = false
@@ -1163,9 +1125,8 @@ local function run_once(path, opts)
   local c = new_ctx()
   c.fps = saved.fps
   state.cur = c
-  state.stack[#state.stack + 1] = {
+  state.contexts[#state.contexts + 1] = {
     path = scene_name, cfg = cfg, mark = mark,
-    main = is_main_scene(path),
   }
 
   local file = path
@@ -1224,7 +1185,7 @@ local function run_once(path, opts)
   if not ok and err == EXIT then ok, err = true, nil end
 
   -- volta para a tela anterior
-  table.remove(state.stack)
+  table.remove(state.contexts)
   state.cur = saved
   if cfg.chdir and old_cwd then call("ChangeDirectory", old_cwd) end
   cleanup_child(mark, open0, saved, snap, cfg)
@@ -1272,118 +1233,34 @@ function launcher.init(w, h, title, flags)
   return state.bootstrap_ready
 end
 
--- Executa uma tela/jogo completo e empilha no histórico. ESC (ou
--- launcher.back()) volta para quem chamou. Retorna true, ou false + erro.
+-- Executa uma tela/jogo em um contexto isolado. O histórico de navegação
+-- pertence exclusivamente a selene.graphics.scenes. Retorna true, ou false + erro.
 -- Chame fora do BeginDrawing/EndDrawing do pai (se estiver dentro, o
 -- launcher fecha o frame do pai e reabre depois).
 function launcher.run(path, opts)
   assert(type(path) == "string" or type(path) == "function" or type(path) == "table",
     "launcher.run: esperado caminho, função/chunk ou tabela de cena")
   launcher.install()
-  local level = #state.stack + 1
-  local ok, err, result
-  while true do
-    ok, err, result = run_once(path, opts)
-    -- Erros de cenas filhas não são resultados normais de navegação:
-    -- propaga-os até StartSelene(), que abre a tela global de erros.
-    if not ok then error(err or "launcher: erro desconhecido ao executar a cena", 0) end
-
-    -- back/home/navigate/X pediram para voltar mais de uma tela:
-    -- fecha também a tela que chamou run() e deixa o próximo run() continuar
-    local keep = state.unwind
-    if keep ~= nil and #state.stack > keep then
-      state.cur.want_close = true
-      error(EXIT, 0)
-    end
-    state.unwind = nil
-
-    -- navigate(): troca a tela no mesmo nível, sem crescer o histórico
-    local nav = state.nav
-    state.nav = nil
-    if nav and nav.level == level then
-      path, opts = nav.path, nav.opts
-    else
-      break
-    end
-  end
+  local ok, err, result = run_once(path, opts)
+  if not ok then error(err or "launcher: erro desconhecido ao executar a cena", 0) end
   return ok, err, result
 end
 
--- Define o script principal (padrão: "main.lua"). launcher.home() volta a ele.
--- Se o script principal for o que está chamando launcher.run (o pai), home()
--- volta para o pai.
-function launcher.set_main(path)
-  assert(type(path) == "string", "launcher.set_main: caminho deve ser string")
-  state.main_path = path
-end
-
-function launcher.get_main() return state.main_path end
-
--- Executa o script principal como uma tela (útil se o pai for só um boot)
-function launcher.run_main(opts) return launcher.run(state.main_path, opts) end
-
--- Volta para a tela anterior (igual ao ESC). Use em botões "Voltar".
-function launcher.back()
+-- Primitivas de execução usadas pela biblioteca de cenas; não mantêm histórico.
+function launcher.close_current()
   if depth() == 0 then return false end
   state.cur.want_close = true
-  -- Sem histórico, ESC/Voltar encerra a navegação inteira e retorna ao host.
-  if not launcher.is_history_enabled() then state.unwind = 0 end
   error(EXIT, 0)
 end
 
--- Ativa/desativa o histórico. A pilha de execução continua existindo para
--- restaurar corretamente o contexto Lua, mas deixa de ser navegável quando
--- history=false.
-function launcher.set_history_enabled(enabled)
-  assert(type(enabled) == "boolean", "set_history_enabled: esperado boolean")
-  local previous = launcher.is_history_enabled()
-  state.history_enabled = enabled
-  launcher.config.history = enabled
-  return previous
+function launcher.current_path()
+  local frame = state.contexts[#state.contexts]
+  return frame and frame.path or nil
 end
 
-function launcher.is_history_enabled()
-  if launcher.config.history ~= state.history_enabled then
-    state.history_enabled = launcher.config.history and true or false
-  end
-  return state.history_enabled
+function launcher.runtime_depth()
+  return depth()
 end
-
-launcher.enable_history = function() return launcher.set_history_enabled(true) end
-launcher.disable_history = function() return launcher.set_history_enabled(false) end
-
--- Volta direto ao script principal, descartando as telas do meio
-function launcher.home()
-  if depth() == 0 then return false end
-  local keep = 0
-  for i, f in ipairs(state.stack) do
-    if f.main then keep = i; break end
-  end
-  if #state.stack <= keep then return false end -- já está na principal
-  state.unwind = keep
-  state.cur.want_close = true
-  error(EXIT, 0)
-end
-
--- Troca a tela atual por outra (sem empilhar). Fora de um filho, é um run().
-function launcher.navigate(path, opts)
-  if depth() == 0 then return launcher.run(path, opts) end
-  state.nav = { level = #state.stack, path = path, opts = opts }
-  state.unwind = #state.stack - 1
-  state.cur.want_close = true
-  error(EXIT, 0)
-end
-
--- Cópia do histórico (da mais antiga para a atual), ex.: { "menu.lua", "games/a.lua" }
-function launcher.history()
-  local h = {}
-  if not launcher.is_history_enabled() then return h end
-  for i, f in ipairs(state.stack) do h[i] = f.path end
-  return h
-end
-
-function launcher.current() local f = state.stack[#state.stack]; return f and f.path end
-function launcher.depth() return depth() end
 
 -- Limpa teclas/gestos residuais antes de iniciar um jogo por outro fluxo
 -- (por exemplo, NoGame > Tentar novamente em vez do seletor SAF).
