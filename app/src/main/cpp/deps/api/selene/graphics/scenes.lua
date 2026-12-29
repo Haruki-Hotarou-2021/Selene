@@ -42,7 +42,7 @@ local function ensure_root()
     if #entries == 0 then
         local path = launcher.current_path()
         if path then
-            entries[1] = { path = path, root = true }
+            entries[1] = { path = path, root = true, runtime_depth = launcher.runtime_depth() }
         end
     end
 end
@@ -50,7 +50,7 @@ end
 function scenes.set_root(path)
     assert(type(path) == "string" and path ~= "",
         "scenes.set_root: caminho da cena raiz inválido")
-    entries = { { path = path, root = true } }
+    entries = { { path = path, root = true, runtime_depth = launcher.runtime_depth() + 1 } }
     return true
 end
 
@@ -65,6 +65,7 @@ function scenes.push(path, opts)
         path = label(path, opts),
         token = next_token,
         root = false,
+      runtime_depth = launcher.runtime_depth() + 1,
     }
 
     if history_enabled then
@@ -118,6 +119,11 @@ end
 function scenes.depth()
     ensure_root()
     return #entries
+end
+
+function scenes.owns_current()
+    local entry = entries[#entries]
+    return entry ~= nil and entry.runtime_depth == launcher.runtime_depth()
 end
 
 function scenes.is_history_enabled()
