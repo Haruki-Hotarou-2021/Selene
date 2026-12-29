@@ -74,6 +74,10 @@ local C = ui.colors
 
 local TAP_SLOP = 14
 
+-- The selected SAF game must survive NoGame screen reconstruction. The
+-- bootstrap and this screen may re-enter independently after launcher.home().
+local selected_game_alias = nil
+
 local state = {
     status = nil,
     detail = nil,
@@ -162,6 +166,7 @@ end
 
 local function finish_picked_folder(load, alias)
     reset_launcher_input()
+    selected_game_alias = alias
     _G.SAF_ALIAS = alias
     state.selected_alias = alias
     state.status = "Procurando main.lua em \"" .. alias .. "\"..."
@@ -191,7 +196,9 @@ local function finish_picked_folder(load, alias)
         if android and type(android.setStartupGameAlias) == "function" then
             pcall(android.setStartupGameAlias, "")
         end
+        selected_game_alias = nil
         state.selected_alias = nil
+        _G.SAF_ALIAS = nil
         state.busy = false
         state.picker_pending = false
         state.status = "main.lua não encontrado em \"" .. tostring(alias) .. "\"."
@@ -220,7 +227,9 @@ local function finish_picked_folder(load, alias)
     if android and type(android.setStartupGameAlias) == "function" then
         pcall(android.setStartupGameAlias, "")
     end
+    selected_game_alias = nil
     state.selected_alias = nil
+    _G.SAF_ALIAS = nil
     pcall(function()
         ffi.C.SeleneVFSClearGameRoot()
         ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
@@ -281,20 +290,44 @@ local function retry(load)
     state.status = "Procurando main.lua..."
     state.detail = nil
 
-    -- After Voltar ao início, keep the chosen project mounted and explicitly
-    -- selected. Re-establish the VFS root before retrying; the previous child
-    -- context may have changed it while executing the game.
+    -- The selected project can outlive this screen instance. Prefer the
+    -- current screen state, then the module-level selection, then the public
+    -- bootstrap alias. Never silently fall back to a different main.lua when
+    -- a selected SAF game is available.
+    local alias = state.selected_alias or selected_game_alias
+        or rawget(_G, "SAF_ALIAS")
+    if type(alias) ~= "string" or alias == "" then alias = nil end
+
     local retry_path = "main.lua"
-    if state.selected_alias then
-        local configured, config_err = pcall(function()
-            ffi.C.SeleneVFSSetDefaultSAFAlias(state.selected_alias)
-            ffi.C.SeleneVFSSetGameRootSAF(state.selected_alias, "")
+    if alias then
+        local configured, exists = pcall(function()
+            ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
+            ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+            return ffi.C.SeleneVFSFileExists(alias .. ":/main.lua") ~= 0
         end)
         if not configured then
             error("Selene VFS: não foi possível restaurar a raiz SAF: " ..
-                tostring(config_err), 0)
+                tostring(exists), 0)
         end
-        retry_path = tostring(state.selected_alias) .. ":/main.lua"
+        if not exists then
+            state.status = "main.lua não foi encontrado na pasta selecionada."
+            state.detail = "Selecione novamente a pasta do jogo."
+            selected_game_alias = nil
+            state.selected_alias = nil
+            _G.SAF_ALIAS = nil
+            if android and type(android.setStartupGameAlias) == "function" then
+                pcall(android.setStartupGameAlias, "")
+            end
+            pcall(function()
+                ffi.C.SeleneVFSClearGameRoot()
+                ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+            end)
+            return false
+        end
+        selected_game_alias = alias
+        state.selected_alias = alias
+        _G.SAF_ALIAS = alias
+        retry_path = alias .. ":/main.lua"
     end
 
     local loaded, err = load(retry_path)
@@ -704,8 +737,12 @@ function M.show(load, selected_alias)
     state.started = false
     state.picker_pending = false
     state.exit_requested = false
-    state.selected_alias = type(selected_alias) == "string" and selected_alias ~= ""
-        and selected_alias or nil
+    local alias = type(selected_alias) == "string" and selected_alias ~= ""
+        and selected_alias or selected_game_alias or rawget(_G, "SAF_ALIAS")
+    state.selected_alias = type(alias) == "string" and alias ~= "" and alias or nil
+    if state.selected_alias then
+        selected_game_alias = state.selected_alias
+    end
     if state.selected_alias then
         _G.SAF_ALIAS = state.selected_alias
     end
