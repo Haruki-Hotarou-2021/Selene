@@ -64,8 +64,8 @@ function scenes.push(path, opts)
     local entry = {
         path = label(path, opts),
         token = next_token,
-        root = false,
-      runtime_depth = launcher.runtime_depth() + 1,
+          root = false,
+        runtime_depth = launcher.runtime_depth() + 1,
     }
 
     if history_enabled then
@@ -150,8 +150,7 @@ function scenes.disable_history()
     return scenes.set_history_enabled(false)
 end
 
--- Descarta entradas intermediárias, preservando a cena raiz e a atual.
--- Útil para limpar trilhas antigas depois de uma navegação controlada.
+-- Define a cena atual como nova raiz do histórico, descartando as anteriores.
 function scenes.clear()
     ensure_root()
     local current = entries[#entries]
