@@ -134,5 +134,65 @@
       "id": "web",
       "role": "core-internal-connector"
     }
+  ],
+  "runtime_modules": [
+    {
+      "id": "network",
+      "kind": "lua_c_preload",
+      "output_header": "network_modules.h",
+      "output_source": "network_modules.c",
+      "lua_modules": [
+        {
+          "name": "socket",
+          "file": "socket.lua"
+        },
+        {
+          "name": "mime",
+          "file": "mime.lua"
+        },
+        {
+          "name": "ltn12",
+          "file": "ltn12.lua"
+        },
+        {
+          "name": "socket.http",
+          "file": "http.lua"
+        },
+        {
+          "name": "socket.url",
+          "file": "url.lua"
+        },
+        {
+          "name": "socket.tp",
+          "file": "tp.lua"
+        },
+        {
+          "name": "socket.ftp",
+          "file": "ftp.lua"
+        },
+        {
+          "name": "socket.headers",
+          "file": "headers.lua"
+        },
+        {
+          "name": "socket.smtp",
+          "file": "smtp.lua"
+        }
+      ],
+      "native_modules": [
+        {
+          "name": "socket.core",
+          "symbol": "luaopen_socket_core"
+        },
+        {
+          "name": "mime.core",
+          "symbol": "luaopen_mime_core"
+        },
+        {
+          "name": "enet",
+          "symbol": "luaopen_enet"
+        }
+      ]
+    }
   ]
 }
