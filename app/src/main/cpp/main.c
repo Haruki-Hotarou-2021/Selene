@@ -24,11 +24,12 @@
 #include <stdint.h>
 #include <limits.h>
 #include <signal.h>
-#include <setjmp.h>
 #include <time.h>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sys/stat.h>
-#include <unistd.h>
 #endif
 
 
@@ -61,11 +62,6 @@
  * Global Native Crash State
  * ============================================================ */
 
-static jmp_buf g_crash_jump;
-static char g_crash_error_buffer[SELENE_ERROR_BUFFER] = {0};
-
-static volatile const char *g_current_step = "Inicialização não iniciada";
-#define CHECKPOINT(step_description) g_current_step = step_description
 
 
 /* ============================================================
@@ -84,39 +80,49 @@ static void SeleneLogError(const char *message)
 
 
 /* ============================================================
- * Signal Handler (Captura SIGSEGV, SIGABRT, etc.)
+ * Fatal signal handler
+ *
+ * A native signal may be raised on any thread and may interrupt the
+ * allocator, Lua, or the C runtime. Recovering with longjmp() would cross
+ * thread boundaries or resume corrupted state; formatting/logging with
+ * stdio is also not async-signal-safe. Emit a fixed message and terminate.
  * ============================================================ */
-
+#if !defined(_WIN32)
 static void SeleneSignalHandler(int sig)
 {
-    const char *sig_name = "DESCONHECIDO";
+    const char *message = "[Selene] Fatal native signal; terminating.\n";
+    size_t length = sizeof("[Selene] Fatal native signal; terminating.\n") - 1;
 
     switch (sig)
     {
-        case SIGSEGV: sig_name = "SIGSEGV (Acesso inválido à memória / Null Pointer)"; break;
-        case SIGABRT: sig_name = "SIGABRT (Abortado pelo sistema)"; break;
-        case SIGFPE:  sig_name = "SIGFPE (Erro de Ponto Flutuante)"; break;
-        case SIGILL:  sig_name = "SIGILL (Instrução Inválida)"; break;
+        case SIGSEGV:
+            message = "[Selene] Fatal native signal: SIGSEGV\n";
+            length = sizeof("[Selene] Fatal native signal: SIGSEGV\n") - 1;
+            break;
+        case SIGABRT:
+            message = "[Selene] Fatal native signal: SIGABRT\n";
+            length = sizeof("[Selene] Fatal native signal: SIGABRT\n") - 1;
+            break;
+        case SIGFPE:
+            message = "[Selene] Fatal native signal: SIGFPE\n";
+            length = sizeof("[Selene] Fatal native signal: SIGFPE\n") - 1;
+            break;
+        case SIGILL:
+            message = "[Selene] Fatal native signal: SIGILL\n";
+            length = sizeof("[Selene] Fatal native signal: SIGILL\n") - 1;
+            break;
 #ifdef SIGBUS
-        case SIGBUS:  sig_name = "SIGBUS (Erro de Barramento)"; break;
+        case SIGBUS:
+            message = "[Selene] Fatal native signal: SIGBUS\n";
+            length = sizeof("[Selene] Fatal native signal: SIGBUS\n") - 1;
+            break;
 #endif
-        default: break;
+        default:
+            break;
     }
 
-    snprintf(
-        g_crash_error_buffer,
-        sizeof(g_crash_error_buffer),
-        "Crash Nativo C/C++ Interceptado!\n\n"
-        "Sinal: %s (%d)\n\n"
-        "Último ponto alcançado com sucesso:\n"
-        "-> %s\n\n"
-        "Causa: A execução falhou na instrução imediatamente posterior a este passo.",
-        sig_name,
-        sig,
-        g_current_step
-    );
-
-    longjmp(g_crash_jump, 1);
+    (void)write(STDERR_FILENO, message, length);
+    _exit(128 + sig);
 }
 
 static void SeleneInstallSignalHandlers(void)
@@ -129,7 +135,12 @@ static void SeleneInstallSignalHandlers(void)
     signal(SIGBUS,  SeleneSignalHandler);
 #endif
 }
-
+#else
+static void SeleneInstallSignalHandlers(void)
+{
+    /* Let Windows retain its native exception/crash reporting behavior. */
+}
+#endif
 
 /* ============================================================
  * Embedded Lua module structure
@@ -5218,28 +5229,9 @@ int main(int argc, char *argv[])
     error_buffer[0] = '\0';
 
     /* Passo 1 */
-    CHECKPOINT("Passo 1: Instalando Signal Handlers");
     SeleneInstallSignalHandlers();
 
-    if (setjmp(g_crash_jump) != 0)
-    {
-        /*
-         * A native crash leaves the Lua state in an unknown state, so
-         * only log here.  The Lua error screen is used for Lua errors.
-         */
-        SeleneLogError("CRASH NATIVO (C/C++)");
-        SeleneLogError(g_crash_error_buffer);
-        if (L != NULL)
-        {
-            SeleneCoreDetachRuntime();
-            lua_close(L);
-        }
-        SeleneCoreShutdown();
-        return 1;
-    }
-
     /* Passo 2 */
-    CHECKPOINT("Passo 2: Executando SeleneCoreInitialize()");
     if (!SeleneCoreInitialize())
     {
         SeleneLogError("VFS initialization failed.");
@@ -5247,7 +5239,6 @@ int main(int argc, char *argv[])
     }
 
     /* Passo 3 */
-    CHECKPOINT("Passo 3: Registrando callbacks de filesystem da Raylib");
     SeleneRegisterRaylibFilesystem();
 
     /* Lua runtime: one state per application execution. */
@@ -5257,7 +5248,6 @@ int main(int argc, char *argv[])
     for (;;)
     {
         /* Passo 4 */
-        CHECKPOINT("Passo 4: Executando luaL_newstate()");
         L = luaL_newstate();
         if (L == NULL)
         {
@@ -5268,22 +5258,17 @@ int main(int argc, char *argv[])
 
         /* Passo 5 */
 #ifndef _WIN32
-        CHECKPOINT("Passo 5: Executando dlopen(NULL)");
         (void)dlopen(NULL, RTLD_NOW | RTLD_GLOBAL);
 #else
-        CHECKPOINT("Passo 5: Preparando símbolos nativos do Windows");
 #endif
 
         /* Passo 6 */
-        CHECKPOINT("Passo 6: Executando luaL_openlibs()");
         luaL_openlibs(L);
 
         /* Passo 7 */
-        CHECKPOINT("Passo 7: Executando jit.off()");
         luaL_dostring(L, "if jit then jit.off() end");
 
         /* Passo 8 */
-        CHECKPOINT("Passo 8: Executando ProtectedRegisterCoreModules()");
         lua_pushcfunction(L, ProtectedRegisterCoreModules);
         if (lua_pcall(L, 0, 0, 0) != LUA_OK)
         {
@@ -5298,11 +5283,9 @@ int main(int argc, char *argv[])
         }
 
         /* Passo 9 */
-        CHECKPOINT("Passo 9: Executando SeleneRegisterLuaVFS()");
         SeleneRegisterLuaVFS(L);
 
         /* Passo 10 */
-        CHECKPOINT("Passo 10: Executando InstallSeleneLuaRuntime()");
         if (!InstallSeleneLuaRuntime(L))
         {
             SeleneLogError("Installing Selene Lua runtime: unable to install custom require()/dofile() handlers.");
@@ -5316,7 +5299,6 @@ int main(int argc, char *argv[])
         lua_settop(L, 0);
 
         /* Passo 11 */
-        CHECKPOINT("Passo 11: Executando StartSelene()");
 
         int failed = 0;
 
@@ -5344,7 +5326,6 @@ int main(int argc, char *argv[])
     }
 
     /* Passo 13 */
-    CHECKPOINT("Passo 13: Encerrando execução");
     SeleneCoreShutdown();
 
     return exit_code;
