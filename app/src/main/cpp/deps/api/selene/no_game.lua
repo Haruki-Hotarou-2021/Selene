@@ -75,7 +75,7 @@ local C = ui.colors
 local TAP_SLOP = 14
 
 -- The selected SAF game must survive NoGame screen reconstruction. The
--- bootstrap and this screen may re-enter independently after launcher.home().
+-- bootstrap and this screen may re-enter independently after the root scene returns.
 local selected_game_alias = nil
 
 local state = {
