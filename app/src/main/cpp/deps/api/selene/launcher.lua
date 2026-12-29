@@ -710,22 +710,21 @@ function guards.EndDrawing()
         and type(scenes.is_history_enabled) == "function"
         and scenes.is_history_enabled()
 
-      if history_enabled and type(scenes._handle_back) == "function" then
-        if scenes._handle_back() then
-          c.want_close = true
-          error(EXIT, 0)
-        end
-      end
-
-      -- launcher.run() direto continua seguro: um contexto filho não
-      -- registrado pela biblioteca de cenas volta ao chamador. Quando o
-      -- histórico está desativado, o popup pode aparecer imediatamente.
+      -- launcher.run() direto pode criar um contexto de execução que não
+      -- representa uma etapa do histórico. Feche-o primeiro, sem consumir
+      -- a entrada da cena gerenciada que o chamou.
       if history_enabled and depth() > 1
         and type(scenes.owns_current) == "function"
         and not scenes.owns_current() then
         c.want_close = true
         error(EXIT, 0)
       elseif not scenes and depth() > 1 then
+        c.want_close = true
+        error(EXIT, 0)
+      end
+
+      if history_enabled and type(scenes._handle_back) == "function"
+        and scenes._handle_back() then
         c.want_close = true
         error(EXIT, 0)
       end
