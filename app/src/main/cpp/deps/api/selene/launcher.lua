@@ -57,6 +57,8 @@ end
 launcher.config = {
   escape          = true, -- habilita o tratamento de ESC/Voltar na cena
   exit_popup      = configured_boolean("exit_popup", true),
+  orientation_isolation = configured_boolean("orientation_isolation", true),
+  default_orientation = file_config.default_orientation,
   back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
   isolate         = true, -- restaura _G e package.loaded depois de cada jogo
@@ -1005,9 +1007,10 @@ local function cleanup_child(mark, open0, saved, snap, cfg)
     -- full_sensor etc.). Inferir apenas pela proporção perde essas opções.
     local api = rawget(_G, "selene")
     local android = type(api) == "table" and rawget(api, "android")
-    if type(android) == "table" and type(android.setOrientation) == "function" then
-      -- nil significa que o contexto pai não definiu orientação própria:
-      -- restaura UNSPECIFIED (padrão do Android), nunca herda a do jogo filho.
+    if cfg.orientation_isolation ~= false
+      and type(android) == "table" and type(android.setOrientation) == "function" then
+      -- Restaura exatamente a orientação solicitada pelo contexto pai.
+      -- nil significa que o pai não definiu orientação própria: UNSPECIFIED.
       pcall(android.setOrientation, saved.orientation or 8)
     end
 
@@ -1152,6 +1155,20 @@ local function run_once(path, opts)
 
   local scene_result
   local ok, err = xpcall(function()
+    -- Cada contexto começa com a orientação padrão do jogo, a menos que a
+    -- chamada tenha especificado uma orientação própria. O script da cena
+    -- ainda pode alterá-la depois usando selene.android.setOrientation().
+    if cfg.orientation_isolation ~= false and android_runtime()
+      and type(android) == "table" and type(android.setOrientation) == "function" then
+      local requested_orientation = cfg.orientation
+      if requested_orientation == nil then
+        requested_orientation = cfg.default_orientation or launcher.config.default_orientation
+      end
+      if requested_orientation ~= nil then
+        android.setOrientation(requested_orientation)
+      end
+    end
+
     local values
     if type(path) == "function" then
       -- chunk retornado por load()/loadfile(), executado dentro do contexto da cena
