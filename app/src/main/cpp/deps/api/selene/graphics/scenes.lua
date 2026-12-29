@@ -79,10 +79,12 @@ function scenes.push(path, opts)
 
     -- A configuração global pode ser sobrescrita para uma chamada específica.
     -- A opção é encaminhada ao Launcher, que aplica/restaura a orientação.
-    local run_opts = opts
-    if type(opts) ~= "table" then run_opts = {} end
+    local run_opts = {}
+    if type(opts) == "table" then
+        for key, value in pairs(opts) do run_opts[key] = value end
+    end
     if run_opts.orientation_isolation == nil then
-        run_opts = setmetatable({ orientation_isolation = orientation_isolation_enabled }, { __index = run_opts })
+        run_opts.orientation_isolation = orientation_isolation_enabled
     end
 
     while true do
@@ -108,10 +110,12 @@ function scenes.push(path, opts)
         -- nova cena no mesmo nível, sem deixar a cena substituída suspensa.
         if pending_replace and pending_replace.token == entry.token then
             path, opts = pending_replace.path, pending_replace.opts
-            run_opts = opts
-            if type(run_opts) ~= "table" then run_opts = {} end
+            run_opts = {}
+            if type(opts) == "table" then
+                for key, value in pairs(opts) do run_opts[key] = value end
+            end
             if run_opts.orientation_isolation == nil then
-                run_opts = setmetatable({ orientation_isolation = orientation_isolation_enabled }, { __index = run_opts })
+                run_opts.orientation_isolation = orientation_isolation_enabled
             end
             pending_replace = nil
             entry.path = label(path, opts)
