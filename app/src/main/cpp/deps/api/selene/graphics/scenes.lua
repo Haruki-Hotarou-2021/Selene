@@ -64,7 +64,7 @@ function scenes.push(path, opts)
     local entry = {
         path = label(path, opts),
         token = next_token,
-          root = false,
+        root = false,
         runtime_depth = launcher.runtime_depth() + 1,
     }
 
