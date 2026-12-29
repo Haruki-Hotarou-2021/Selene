@@ -479,6 +479,12 @@ scenes.push("screens/options.lua")
 -- Dentro de uma tela filha, um botão pode chamar:
 scenes.back()
 
+-- Substitui a tela atual sem adicionar outro nível ao histórico:
+scenes.replace("screens/profile.lua")
+
+-- Retorna diretamente à raiz:
+scenes.home()
+
 -- Consulte a navegação:
 local current = scenes.current()
 local history = scenes.history()
