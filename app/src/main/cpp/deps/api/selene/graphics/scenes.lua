@@ -29,6 +29,8 @@ local scenes = { _selene_scenes = true }
 local entries = {}
 local history_enabled = file_config.history ~= false
 local next_token = 0
+local pending_replace = nil
+local home_requested = false
 
 local function label(path, opts)
     if type(path) == "string" then return path end
@@ -51,6 +53,8 @@ function scenes.set_root(path)
     assert(type(path) == "string" and path ~= "",
         "scenes.set_root: caminho da cena raiz inválido")
     entries = { { path = path, root = true, runtime_depth = launcher.runtime_depth() + 1 } }
+    pending_replace = nil
+    home_requested = false
     return true
 end
 
@@ -72,17 +76,40 @@ function scenes.push(path, opts)
         entries[#entries + 1] = entry
     end
 
-    local ok, run_ok, run_err, result = pcall(launcher.run, path, opts)
+    while true do
+        local ok, run_ok, run_err, result = pcall(launcher.run, path, opts)
 
-    -- Um ESC/back já removeu a entrada antes de encerrar o contexto.
-    -- Se a cena terminou normalmente, remova apenas a entrada deste push.
-    if history_enabled and entries[#entries] == entry then
-        table.remove(entries)
+        if not ok then
+            if history_enabled and entries[#entries] == entry then
+                table.remove(entries)
+            end
+            error(run_ok, 0)
+        end
+
+        -- home() fecha as cenas filhas em cascata. Cada scenes.push()
+        -- encerra também o contexto pai até a raiz ser devolvida ao bootstrap.
+        if home_requested then
+            if launcher.runtime_depth() == 1 then
+                home_requested = false
+            end
+            return launcher.close_current()
+        end
+
+        -- replace() reaproveita a mesma posição do histórico e executa a
+        -- nova cena no mesmo nível, sem deixar a cena substituída suspensa.
+        if pending_replace and pending_replace.token == entry.token then
+            path, opts = pending_replace.path, pending_replace.opts
+            pending_replace = nil
+            entry.path = label(path, opts)
+            entry.runtime_depth = launcher.runtime_depth() + 1
+        else
+            if history_enabled and entries[#entries] == entry then
+                table.remove(entries)
+            end
+            if not run_ok then return false, run_err end
+            return true, result
+        end
     end
-
-    if not ok then error(run_ok, 0) end
-    if not run_ok then return false, run_err end
-    return true, result
 end
 
 function scenes.can_back()
@@ -92,6 +119,35 @@ end
 function scenes.back()
     if not scenes.can_back() then return false end
     table.remove(entries)
+    return launcher.close_current()
+end
+
+function scenes.pop()
+    return scenes.back()
+end
+
+function scenes.replace(path, opts)
+    assert(type(path) == "string" or type(path) == "function"
+        or type(path) == "table",
+        "scenes.replace: esperado caminho, função/chunk ou tabela de cena")
+    local current = entries[#entries]
+    if not history_enabled or not current or current.root or not current.token then
+        return false
+    end
+    pending_replace = {
+        token = current.token,
+        path = path,
+        opts = opts,
+    }
+    return launcher.close_current()
+end
+
+function scenes.home()
+    if not history_enabled or #entries <= 1 then return false end
+    local root = entries[1]
+    entries = root and { root } or {}
+    pending_replace = nil
+    home_requested = true
     return launcher.close_current()
 end
 
@@ -138,6 +194,8 @@ function scenes.set_history_enabled(enabled)
     if not enabled and #entries > 1 then
         local root = entries[1]
         entries = root and { root } or {}
+        pending_replace = nil
+        home_requested = false
     end
     return previous
 end
