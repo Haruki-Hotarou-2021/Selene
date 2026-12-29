@@ -717,9 +717,12 @@ function guards.EndDrawing()
       -- Com histórico ativo, ESC apenas desenrola uma tela por vez.
       -- O diálogo só aparece quando não existe mais uma tela anterior
       -- (normalmente, quando main_path é a única entrada restante).
-      if launcher.is_history_enabled() and depth() > 1 then
-        c.want_close = true
-        error(EXIT, 0)
+      if launcher.is_history_enabled() then
+        local current = state.stack[#state.stack]
+        if depth() > 1 or not (current and current.main) then
+          c.want_close = true
+          error(EXIT, 0)
+        end
       end
 
       if launcher.config.exit_popup then
@@ -1064,6 +1067,16 @@ local function run_module(m)
 end
 
 -- Executa UMA tela. Retorna ok, err.
+local function is_main_scene(path)
+  if type(path) ~= "string" then return false end
+  local main = tostring(state.main_path or "main.lua"):gsub("\\\\", "/")
+  local candidate = path:gsub("\\\\", "/")
+  if candidate == main then return true end
+  if candidate:sub(-#main) ~= main then return false end
+  local boundary = candidate:sub(-#main - 1, -#main - 1)
+  return boundary == "/" or boundary == ":"
+end
+
 local function reset_exit_state()
   state.escape_requested = false
   state.game_escape_seen = false
@@ -1129,7 +1142,7 @@ local function run_once(path, opts)
   state.cur = c
   state.stack[#state.stack + 1] = {
     path = scene_name, cfg = cfg, mark = mark,
-    main = (type(path) == "string" and path == state.main_path),
+    main = is_main_scene(path),
   }
 
   local file = path
