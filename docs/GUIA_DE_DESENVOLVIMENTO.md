@@ -471,10 +471,11 @@ end
 Uma cena pode ser representada por uma tabela com funções `load`, `update`, `draw` e `unload`. Para organizar telas, menus e submenus, use a biblioteca `selene.graphics.scenes`. Ela mantém o histórico de navegação separado dos contextos internos do Launcher.
 
 ```lua
-local scenes = selene.scenes
+local scenes = selene.scenes -- também disponível como global scenes e sel.scenes
 
 -- Abre uma tela e aguarda até ela terminar ou o usuário voltar.
-scenes.push("screens/options.lua")
+scenes.goTo("screens/options.lua") -- alias de scenes.push()
+-- scenes.push("screens/options.lua") continua disponível
 
 -- Dentro de uma tela filha, um botão pode chamar:
 scenes.back()
@@ -491,7 +492,7 @@ local history = scenes.history()
 local can_return = scenes.can_back()
 ```
 
-O ESC e o botão Voltar percorrem automaticamente esse histórico, uma tela por vez. O popup de saída só aparece quando a cena raiz é alcançada. Use `scenes.set_history_enabled(false)` para desativar o histórico; nesse modo, o popup pode aparecer diretamente. A configuração inicial fica em `selene/config.lua` (`history` e `exit_popup`).
+O ESC e o botão Voltar percorrem automaticamente esse histórico, uma tela por vez. O popup de saída só aparece quando a cena raiz é alcançada. Use `scenes.set_history_enabled(false)` para desativar o histórico; nesse modo, o popup pode aparecer diretamente. A configuração inicial fica em `selene/config.lua` (`history`, `exit_popup`, `orientation_isolation` e `default_orientation`). Com `orientation_isolation = true` (padrão), cada cena começa na orientação padrão configurada ou pode definir a própria orientação com `selene.android.setOrientation("portrait")` / `landscape()`. Ao voltar, a orientação da cena anterior é restaurada. É possível desativar globalmente com `scenes.set_orientation_isolation(false)` ou por chamada com `scenes.push(path, { orientation_isolation = false })`. Para definir uma orientação específica ao abrir uma cena, use `scenes.push(path, { orientation = "portrait" })`.
 
 Use `launcher.run(path)` apenas quando precisar executar um script isolado sem registrá-lo como uma etapa de navegação. Para cenas de interface, prefira `scenes.push(path)`.
 
