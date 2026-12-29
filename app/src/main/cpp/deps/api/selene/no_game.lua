@@ -36,8 +36,11 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
+local ffi = try_require("ffi") or require("ffi")
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
+local launcher = try_require("selene.launcher") or try_require("launcher")
+local android = try_require("selene.android")
 
 --- Log tolerante a falhas.
 local function log(message)
@@ -71,6 +74,10 @@ local C = ui.colors
 
 local TAP_SLOP = 14
 
+-- The selected SAF game must survive NoGame screen reconstruction. The
+-- bootstrap and this screen may re-enter independently after launcher.home().
+local selected_game_alias = nil
+
 local state = {
     status = nil,
     detail = nil,
@@ -83,6 +90,7 @@ local state = {
     hover_x = 0,
     hover_y = 0,
     started = false,
+    selected_alias = nil,
 }
 
 -----------------------------------------------------------------------
@@ -113,8 +121,20 @@ end
 -----------------------------------------------------------------------
 
 local function quit()
-    -- Let the normal raylib loop observe WindowShouldClose(). Calling
-    -- os.exit() from Lua terminates the Android native activity abruptly.
+    state.exit_requested = true
+    -- Android must finish its Activity, not destroy Raylib's native window
+    -- underneath NativeActivity's render thread (that can leave a black,
+    -- unresponsive surface). NoGame also clears only the startup selection;
+    -- SAF grants and mounts remain intact.
+    if rawget(_G, "__selene_platform") == "android" then
+        if android and type(android.exitApplication) == "function" then
+            local ok, result = pcall(android.exitApplication, true)
+            if ok and result then return end
+        end
+        log("não foi possível solicitar o encerramento da Activity Android")
+        return
+    end
+
     pcall(rl.CloseWindow)
 end
 
@@ -138,18 +158,82 @@ local function pick_folder(_load)
     return false
 end
 
+local function reset_launcher_input()
+    if launcher and type(launcher.reset_exit_state) == "function" then
+        pcall(launcher.reset_exit_state)
+    end
+end
+
 local function finish_picked_folder(load, alias)
+    reset_launcher_input()
+    selected_game_alias = alias
     _G.SAF_ALIAS = alias
+    state.selected_alias = alias
     state.status = "Procurando main.lua em \"" .. alias .. "\"..."
 
-    local loaded, err = load(alias)
-    if loaded then
-        state.started = true
+    -- A selected folder is the root of the game, not a filename. Configure
+    -- the VFS alias first and load the canonical main.lua so native dofile()
+    -- recognizes it as the root script and establishes the game-root context.
+    -- Register the selected SAF folder as the actual game root, not only
+    -- as the default IO alias. This keeps main.lua and every relative asset
+    -- anchored to the folder returned by the picker.
+    local configured, config_err = pcall(function()
+        ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
+        ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+    end)
+    if not configured then
         state.busy = false
         state.picker_pending = false
-        return true
+        error("Selene VFS: não foi possível configurar a raiz SAF '" ..
+            tostring(alias) .. "': " .. tostring(config_err), 0)
     end
 
+    local main_path = tostring(alias) .. ":/main.lua"
+    local exists_ok, exists = pcall(function()
+        return ffi.C.SeleneVFSFileExists(main_path) ~= 0
+    end)
+    if not exists_ok or not exists then
+        if android and type(android.setStartupGameAlias) == "function" then
+            pcall(android.setStartupGameAlias, "")
+        end
+        selected_game_alias = nil
+        state.selected_alias = nil
+        _G.SAF_ALIAS = nil
+        state.busy = false
+        state.picker_pending = false
+        state.status = "main.lua não encontrado em \"" .. tostring(alias) .. "\"."
+        state.detail = exists_ok and nil or tostring(exists)
+        return false
+    end
+
+    -- Persist before entering the blocking game loop: the in-game Sair
+    -- action may finish the Activity before this function resumes.
+    if android and type(android.setStartupGameAlias) == "function" then
+        pcall(android.setStartupGameAlias, alias)
+    end
+
+    local loaded, err = load(main_path)
+    if loaded then
+        state.started = false
+        state.busy = false
+        state.picker_pending = false
+        state.status = "Jogo encerrado. Selecione outra pasta ou abra novamente."
+        state.detail = nil
+        return false
+    end
+
+    -- A failed selection must not become the next startup target or remain
+    -- as the implicit VFS root for a later Retry.
+    if android and type(android.setStartupGameAlias) == "function" then
+        pcall(android.setStartupGameAlias, "")
+    end
+    selected_game_alias = nil
+    state.selected_alias = nil
+    _G.SAF_ALIAS = nil
+    pcall(function()
+        ffi.C.SeleneVFSClearGameRoot()
+        ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+    end)
     state.busy = false
     state.picker_pending = false
     if is_missing_main(err) then
@@ -202,14 +286,57 @@ local function process_picker(load)
 end
 
 local function retry(load)
+    reset_launcher_input()
     state.status = "Procurando main.lua..."
     state.detail = nil
 
-    local loaded, err = load(nil)
+    -- The selected project can outlive this screen instance. Prefer the
+    -- current screen state, then the module-level selection, then the public
+    -- bootstrap alias. Never silently fall back to a different main.lua when
+    -- a selected SAF game is available.
+    local alias = state.selected_alias or selected_game_alias
+        or rawget(_G, "SAF_ALIAS")
+    if type(alias) ~= "string" or alias == "" then alias = nil end
+
+    local retry_path = "main.lua"
+    if alias then
+        local configured, exists = pcall(function()
+            ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
+            ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+            return ffi.C.SeleneVFSFileExists(alias .. ":/main.lua") ~= 0
+        end)
+        if not configured then
+            error("Selene VFS: não foi possível restaurar a raiz SAF: " ..
+                tostring(exists), 0)
+        end
+        if not exists then
+            state.status = "main.lua não foi encontrado na pasta selecionada."
+            state.detail = "Selecione novamente a pasta do jogo."
+            selected_game_alias = nil
+            state.selected_alias = nil
+            _G.SAF_ALIAS = nil
+            if android and type(android.setStartupGameAlias) == "function" then
+                pcall(android.setStartupGameAlias, "")
+            end
+            pcall(function()
+                ffi.C.SeleneVFSClearGameRoot()
+                ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+            end)
+            return false
+        end
+        selected_game_alias = alias
+        state.selected_alias = alias
+        _G.SAF_ALIAS = alias
+        retry_path = alias .. ":/main.lua"
+    end
+
+    local loaded, err = load(retry_path)
 
     if loaded then
-        state.started = true
-        return true
+        state.started = false
+        state.status = "Jogo encerrado. Selecione uma pasta para continuar."
+        state.detail = nil
+        return false
     end
 
     if is_missing_main(err) then
@@ -326,6 +453,27 @@ local function handle_input()
     state.hover_x = x
     state.hover_y = y
 
+    -- Raylib exposes a dedicated release edge for desktop mouse input.
+    -- Use it directly instead of reconstructing a click from separate
+    -- pressed/down states; this also avoids losing clicks when the window
+    -- receives a short press between rendered frames.
+    local mouse_released = false
+    if type(rl.IsMouseButtonReleased) == "function" then
+        local ok, released = pcall(rl.IsMouseButtonReleased, rl.MOUSE_BUTTON_LEFT or 0)
+        mouse_released = ok and released == true
+    end
+
+    if mouse_released then
+        local b = button_at(x, y)
+        if b ~= nil and b.enabled then
+            state.press_active = false
+            state.press_moved = false
+            return b.action
+        end
+    end
+
+    -- Touch input is tracked as a press/release gesture. Mouse state remains
+    -- as a fallback for Raylib backends without IsMouseButtonReleased().
     local pressed = ui.pressed()
     local down = ui.down()
 
@@ -442,7 +590,75 @@ local function open_window()
 end
 
 local function default_load()
+    -- Even the standalone NoGame entry point must create a managed child.
+    -- Calling dofile("main.lua") at depth zero bypasses the launcher's
+    -- context, ESC handling and per-game orientation restoration.
+    if launcher and type(launcher.run) == "function" then
+        local ok, result, run_err = pcall(launcher.run, "main.lua")
+        if not ok then return false, result end
+        return result == true, run_err
+    end
     return pcall(dofile, "main.lua")
+end
+
+
+-----------------------------------------------------------------------
+-- Desktop drag-and-drop
+-----------------------------------------------------------------------
+
+local function process_dropped_files(load)
+    local platform = rawget(_G, "__selene_platform") or ""
+    local set_game_path = rawget(_G, "__selene_set_desktop_game_path")
+    if platform ~= "linux" or type(set_game_path) ~= "function"
+        or type(rl.IsFileDropped) ~= "function"
+        or not rl.IsFileDropped() then
+        return false
+    end
+
+    local dropped = rl.LoadDroppedFiles()
+    local selected = nil
+    local count = tonumber(dropped.count) or 0
+
+    for i = 0, count - 1 do
+        local raw_path = dropped.paths[i]
+        local path = raw_path ~= nil and ffi.string(raw_path) or nil
+        if path and path ~= "" then
+            -- The native VFS validates whether this is a game directory
+            -- or a direct path to main.lua.
+            selected = path
+            break
+        end
+    end
+
+    rl.UnloadDroppedFiles(dropped)
+
+    if not selected then
+        state.status = "Arquivo inválido"
+        state.detail = "Arraste uma pasta com main.lua ou o próprio main.lua."
+        return false
+    end
+
+    local ok, mounted = pcall(set_game_path, selected)
+    if not ok or not mounted then
+        state.status = "Não foi possível abrir o jogo"
+        state.detail = "Verifique se a pasta contém um main.lua válido."
+        return false
+    end
+
+    state.busy = true
+    reset_launcher_input()
+    local loaded, err = load()
+    state.busy = false
+    if loaded then
+        state.started = false
+        state.status = "Jogo encerrado. Selecione uma pasta para continuar."
+        state.detail = nil
+        return false
+    end
+
+    state.status = "Falha ao carregar o jogo"
+    state.detail = tostring(err or "Erro desconhecido")
+    return false
 end
 
 local function run_loop(load)
@@ -463,6 +679,11 @@ local function run_loop(load)
             local ok, err = pcall(core_pump)
             if not ok then error("[Selene core pump] " .. tostring(err), 0) end
         end
+        if process_dropped_files(load) then return true end
+        if launcher and type(launcher.should_quit) == "function" then
+            local ok, quitting = pcall(launcher.should_quit)
+            if ok and quitting then break end
+        end
         if rl.WindowShouldClose() then break end
 
         local w = rl.GetScreenWidth()
@@ -478,6 +699,7 @@ local function run_loop(load)
                 return true
             end
         end
+        if state.exit_requested then break end
 
         -- SAF folder selection is asynchronous. Keep the raylib frame loop
         -- alive while Android displays the system document picker.
@@ -501,7 +723,7 @@ end
 
 --- Mostra a tela No Game. Retorna true se um jogo foi iniciado.
 -- @param load Função opcional: load(alias) -> ok, err
-function M.show(load)
+function M.show(load, selected_alias)
     if type(load) ~= "function" then
         load = default_load
     end
@@ -514,6 +736,16 @@ function M.show(load)
     state.press_moved = false
     state.started = false
     state.picker_pending = false
+    state.exit_requested = false
+    local alias = type(selected_alias) == "string" and selected_alias ~= ""
+        and selected_alias or selected_game_alias or rawget(_G, "SAF_ALIAS")
+    state.selected_alias = type(alias) == "string" and alias ~= "" and alias or nil
+    if state.selected_alias then
+        selected_game_alias = state.selected_alias
+    end
+    if state.selected_alias then
+        _G.SAF_ALIAS = state.selected_alias
+    end
 
     -- Do not swallow Lua failures here.  Let the bootstrap propagate
     -- them to StartSelene(), where the native error-screen handler can

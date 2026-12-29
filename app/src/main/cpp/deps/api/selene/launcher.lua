@@ -14,8 +14,10 @@
 -- Os jogos filhos compartilham a janela e o contexto gráfico do processo.
 
 -- Navegação (histórico de telas):
---   ESC / botão Voltar          -> volta para a tela anterior
---   launcher.back()             -> o mesmo que ESC (para botões na UI)
+--   ESC / botão Voltar          -> abre o diálogo Sair / Voltar ao início / Ficar
+--   ESC duplo                   -> fallback quando o jogo consome ESC
+--   Shift+ESC (desktop)         -> força o diálogo
+--   launcher.back()             -> volta para a tela anterior (para botões na UI)
 --   launcher.run(path)          -> empilha uma nova tela
 --   launcher.navigate(path)     -> troca a tela atual (sem empilhar)
 --   launcher.home()             -> volta direto ao script principal
@@ -45,7 +47,7 @@ local pack = function(...) return { n = select("#", ...), ... } end
 local unpack_values = unpack or table.unpack
 
 launcher.config = {
-  escape          = true, -- ESC volta para a cena anterior
+  escape          = true, -- ESC abre o diálogo de saída durante uma cena filha
   history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha
   back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
@@ -395,9 +397,12 @@ function guards.WindowShouldClose()
     state.unwind = 0
     return true
   end
-  if exit_pressed(c) then
-    c.want_close = true
-    return true
+  -- Capture without consuming: the game must still receive its ESC event.
+  if not state.escape_requested then
+    local cfg = top_cfg()
+    local escape = cfg and cfg.escape and c.exit_key ~= KEY_NULL and call("IsKeyPressed", c.exit_key)
+    local back = cfg and cfg.escape and cfg.back_key and call("IsKeyPressed", KEY_BACK)
+    if escape or back then state.escape_requested = true end
   end
   return false
 end
@@ -433,10 +438,21 @@ end
 ---------------------------------------------------------------------
 -- Teclas: a tecla que acabou de fechar o filho não vaza para a tela anterior
 ---------------------------------------------------------------------
+guards.GetKeyPressed = function(...)
+  local key = call("GetKeyPressed", ...)
+  if depth() > 0 and key == KEY_ESCAPE then state.game_escape_seen = true end
+  return key
+end
+
 for _, name in ipairs({ "IsKeyPressed", "IsKeyPressedRepeat", "IsKeyReleased", "IsKeyDown" }) do
   guards[name] = function(key, ...)
     if state.consumed ~= nil and key == state.consumed then return false end
-    return call(name, key, ...)
+    local result = call(name, key, ...)
+    if depth() > 0 and result and (key == KEY_ESCAPE or key == KEY_BACK)
+      and (name == "IsKeyPressed" or name == "IsKeyPressedRepeat" or name == "IsKeyDown") then
+      state.game_escape_seen = true
+    end
+    return result
   end
 end
 
@@ -555,8 +571,108 @@ function guards.BeginDrawing()
   call("BeginDrawing")
 end
 
+-- Finish the Android Activity through its Java lifecycle bridge. Closing
+-- Raylib's native window directly while NativeActivity owns the render thread
+-- can strand the process on a black surface. Desktop keeps normal window exit.
+local function request_application_exit()
+  local api = rawget(_G, "selene")
+  local android = type(api) == "table" and rawget(api, "android")
+  if rawget(_G, "__selene_platform") == "android" then
+    if type(android) == "table" and type(android.exitApplication) == "function" then
+      local ok, result = pcall(android.exitApplication, false)
+      if ok and result then return true end
+    end
+    -- Never destroy NativeActivity's Raylib window as a fallback.
+    return false
+  end
+  pcall(call, "SetWindowShouldClose", true)
+  return true
+end
+
 -- Filho com loop próprio que nunca chama WindowShouldClose também
 -- precisa obedecer ao ESC: encerra desenrolando a pilha dele.
+local function show_exit_dialog()
+  local white = {r=245,g=248,b=255,a=255}
+  local last_touch_x, last_touch_y = -1, -1
+  local background_texture = nil
+  local image_ok, image = pcall(call, "LoadImageFromScreen")
+  if image_ok and image then
+    local texture_ok, texture = pcall(call, "LoadTextureFromImage", image)
+    pcall(call, "UnloadImage", image)
+    if texture_ok then background_texture = texture end
+  end
+  local function finish(action)
+    if background_texture then pcall(call, "UnloadTexture", background_texture) end
+    return action
+  end
+  local function inside(x, y, r)
+    return x >= r.x and y >= r.y and x <= r.x + r.w and y <= r.y + r.h
+  end
+  local function draw_button(r, label, color)
+    call("DrawRectangle", r.x, r.y, r.w, r.h, color)
+    local tw = call("MeasureText", label, 22) or (#label * 12)
+    call("DrawText", label, math.floor(r.x + (r.w - tw) / 2),
+      math.floor(r.y + (r.h - 22) / 2), 22, white)
+  end
+
+  local touch_was_down = false
+  while true do
+    local pump = rawget(_G, "__selene_core_pump")
+    if type(pump) == "function" then pcall(pump) end
+    local w, h = call("GetScreenWidth") or 800, call("GetScreenHeight") or 600
+    local scale = math.max(0.75, math.min(1.25, math.min(w / 420, h / 720)))
+    local bw = math.min(w - 40, 420 * scale)
+    local bh, gap = math.max(48, 54 * scale), math.max(10, 14 * scale)
+    local total = bh * 3 + gap * 2
+    local x, y = (w - bw) / 2, (h - total) / 2 + 28 * scale
+    local buttons = {
+      { x=x, y=y, w=bw, h=bh, action="quit", label="Sair", color={r=180,g=62,b=68,a=255} },
+      { x=x, y=y+bh+gap, w=bw, h=bh, action="home", label="Voltar ao início", color={r=58,g=104,b=166,a=255} },
+      { x=x, y=y+(bh+gap)*2, w=bw, h=bh, action="stay", label="Ficar", color={r=65,g=76,b=96,a=255} },
+    }
+    call("BeginDrawing")
+    local black = {r=0,g=0,b=0,a=255}
+    if background_texture then
+      call("DrawTexture", background_texture, 0, 0, white)
+    else
+      call("ClearBackground", black)
+    end
+    call("DrawRectangle", 0, 0, w, h, {r=0,g=0,b=0,a=190})
+    local card_w, card_h = bw + 28 * scale, total + 112 * scale
+    local cx, cy = (w-card_w)/2, (h-card_h)/2
+    call("DrawRectangle", cx, cy, card_w, card_h, {r=26,g=34,b=54,a=255})
+    local title = "Deseja sair do jogo?"
+    local tw = call("MeasureText", title, 24) or 240
+    call("DrawText", title, math.floor((w-tw)/2), math.floor(cy+24*scale), 24, white)
+    for i=1,#buttons do draw_button(buttons[i], buttons[i].label, buttons[i].color) end
+    call("EndDrawing")
+
+    local mx, my = call("GetMouseX") or -1, call("GetMouseY") or -1
+    local click = call("IsMouseButtonReleased", 0) == true
+    local touch_count = call("GetTouchPointCount") or 0
+    local touch_down = touch_count > 0
+    if touch_down then
+      local p, py_value = call("GetTouchPosition", 0)
+      local px, py = vec2(p, py_value)
+      if px and py then
+        mx, my = px, py
+        last_touch_x, last_touch_y = px, py
+      end
+    elseif touch_was_down then
+      mx, my = last_touch_x, last_touch_y
+    end
+    if touch_was_down and not touch_down then click = true end
+    touch_was_down = touch_down
+    if click then
+      for i=1,#buttons do
+        if inside(mx, my, buttons[i]) then return finish(buttons[i].action) end
+      end
+    end
+    if call("IsKeyPressed", KEY_ESCAPE) or call("IsKeyPressed", KEY_BACK) then return finish("stay") end
+    if call("WindowShouldClose") then return finish("quit") end
+  end
+end
+
 function guards.EndDrawing()
   if launcher.config.raw_frame then
     state.drawing = false
@@ -569,13 +685,40 @@ function guards.EndDrawing()
       print("[launcher] aviso: EndDrawing chamado sem BeginDrawing (desenho fora do frame)")
     end
   end
-  end_frame()
-  if depth() == 0 then return end
+  if depth() == 0 then end_frame(); return end
   local c = state.cur
-  if c.want_close or c.uses_wsc then return end
-  if exit_pressed(c) then
-    c.want_close = true
-    error(EXIT, 0)
+  if c.want_close then end_frame(); return end
+
+  local cfg = top_cfg()
+  local requested = state.escape_requested
+  if not requested and not c.uses_wsc then requested = exit_pressed(c) end
+  local game_used = state.game_escape_seen == true
+  local shift = call("IsKeyDown", 340) or call("IsKeyDown", 344)
+  local forced = shift and call("IsKeyPressed", KEY_ESCAPE) or false
+
+  end_frame()
+  state.escape_requested = false
+  state.game_escape_seen = false
+
+  if requested and cfg and cfg.escape then
+    local t = now()
+    if not game_used or forced or (state.last_game_escape and t - state.last_game_escape <= 1.2) then
+      state.last_game_escape = nil
+      local choice = show_exit_dialog()
+      if choice == "home" then
+        state.unwind = 0
+        c.want_close = true
+        error(EXIT, 0)
+      elseif choice == "quit" then
+        state.quit = true
+        state.unwind = 0
+        request_application_exit()
+        c.want_close = true
+        error(EXIT, 0)
+      end
+    else
+      state.last_game_escape = t
+    end
   end
 end
 
@@ -696,6 +839,17 @@ function launcher.install()
   local api = rawget(_G, "selene")
   local android = type(api) == "table" and rawget(api, "android")
   if type(android) == "table" then
+    -- Capture the Activity orientation inherited from AndroidManifest before
+    -- any child scene can override it. The physical display rotation is not
+    -- interchangeable with SCREEN_ORIENTATION.
+    if depth() == 0 and state.cur.orientation == nil
+      and type(android.getRequestedOrientation) == "function" then
+      local ok, value = pcall(android.getRequestedOrientation)
+      if ok and type(value) == "number" and value >= 0 and value <= 15 then
+        state.cur.orientation = value
+      end
+    end
+
     android._onOrientationChanged = function(value)
       state.cur.orientation = value
       if not state.setting_initwindow_orientation then
@@ -880,6 +1034,14 @@ local function run_module(m)
 end
 
 -- Executa UMA tela. Retorna ok, err.
+local function reset_exit_state()
+  state.escape_requested = false
+  state.game_escape_seen = false
+  state.last_game_escape = nil
+  state.consumed = nil
+  state.esc_frame = -1
+end
+
 local function run_once(path, opts)
   local cfg = setmetatable(shallow_copy(opts or {}), { __index = launcher.config })
   local scene_name = type(path) == "string" and path or
@@ -913,7 +1075,7 @@ local function run_once(path, opts)
     end
   end
   state.prev_end, state.t0 = nil, nil -- a troca de tela não conta como frame lento
-  state.esc_frame = -1
+  reset_exit_state()
 
   -- foto do estado real
   local g_snap = cfg.isolate and shallow_copy(_G)
@@ -1156,6 +1318,13 @@ end
 
 function launcher.current() local f = state.stack[#state.stack]; return f and f.path end
 function launcher.depth() return depth() end
+
+-- Limpa teclas/gestos residuais antes de iniciar um jogo por outro fluxo
+-- (por exemplo, NoGame > Tentar novamente em vez do seletor SAF).
+function launcher.reset_exit_state()
+  reset_exit_state()
+  return true
+end
 
 -- true se o usuário fechou a janela de verdade (botão X) durante um filho
 function launcher.should_quit() return state.quit end

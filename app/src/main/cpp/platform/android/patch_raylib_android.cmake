@@ -74,6 +74,147 @@ if(RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_SET_WINDOW_SIZE")
         "${RAYLIB_ANDROID_CONTENT}")
 
     SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
+
+    # Migrate earlier teardown patches. GPU resources must be released before
+    # ANativeActivity_finish(), while EGL is still current; only EGL itself is
+    # destroyed after NativeActivity's destroy loop.
+    set(OLD_FINAL_GRAPHICS_TEARDOWN [=[    // SELENE_ANDROID_FINAL_GRAPHICS_TEARDOWN
+    // Release Raylib GPU resources while the EGL context is still current.
+    // CloseWindow() may already have done this for the active game; the
+    // CORE.Window.ready guard prevents a second unload in that case.
+    if (CORE.Window.ready)
+    {
+#if defined(SUPPORT_MODULE_RTEXT) && defined(SUPPORT_DEFAULT_FONT)
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    // EGL and the Android platform are the final layer to be destroyed.
+    ClosePlatform();]=])
+    set(NEW_FINAL_PLATFORM_TEARDOWN [=[    // SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN
+    // The native loop has observed destroyRequested; now EGL can be destroyed.
+    ClosePlatform();]=])
+    string(REPLACE "${OLD_FINAL_GRAPHICS_TEARDOWN}" "${NEW_FINAL_PLATFORM_TEARDOWN}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
+    # Also migrate the clean-build variant from the previous patch revision,
+    # whose explanatory comments differed but whose lifecycle placement was
+    # the same (after the destroy loop).
+    set(OLD_FINAL_GRAPHICS_TEARDOWN_CLEAN [=[    // SELENE_ANDROID_FINAL_GRAPHICS_TEARDOWN
+    // Activity destruction is the platform boundary, not a game's
+    // CloseWindow(). Release Raylib GPU resources while EGL is still current.
+    // If the game already called CloseWindow(), CORE.Window.ready is false
+    // and Raylib's font/rlgl resources have already been released.
+    if (CORE.Window.ready)
+    {
+#if defined(SUPPORT_MODULE_RTEXT) && defined(SUPPORT_DEFAULT_FONT)
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    // Finally destroy EGL and reset Raylib's static CORE/platform state.
+    ClosePlatform();]=])
+    string(REPLACE "${OLD_FINAL_GRAPHICS_TEARDOWN_CLEAN}" "${NEW_FINAL_PLATFORM_TEARDOWN}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
+    # Migrate already-patched sources whose default-font cleanup was
+    # accidentally compiled out by the nonexistent SUPPORT_DEFAULT_FONT flag.
+    # Match both comment variants emitted by the previous patch revisions.
+    set(OLD_PRE_FINISH_GRAPHICS_TEARDOWN [=[    // SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN
+    // Free Raylib GPU resources before Android detaches the EGL context.
+    // A game's CloseWindow() is virtualized by Selene and does not reach here.
+    if (CORE.Window.ready)
+    {
+#if defined(SUPPORT_MODULE_RTEXT) && defined(SUPPORT_DEFAULT_FONT)
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    ANativeActivity_finish(app->activity);]=])
+    set(NEW_PRE_FINISH_GRAPHICS_TEARDOWN [=[    // SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN
+    // Free Raylib GPU resources before Android detaches the EGL context.
+    // A game's CloseWindow() is virtualized by Selene and does not reach here.
+    if (CORE.Window.ready)
+    {
+#if SUPPORT_MODULE_RTEXT
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    ANativeActivity_finish(app->activity);]=])
+    string(REPLACE "${OLD_PRE_FINISH_GRAPHICS_TEARDOWN}" "${NEW_PRE_FINISH_GRAPHICS_TEARDOWN}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
+    set(OLD_PRE_FINISH_GRAPHICS_TEARDOWN_CLEAN [=[    // SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN
+    // Release Raylib GPU resources while the EGL context is still current.
+    // The Launcher virtualizes a game's CloseWindow(), so the root window
+    // remains ready here unless the application itself closed it.
+    if (CORE.Window.ready)
+    {
+#if defined(SUPPORT_MODULE_RTEXT) && defined(SUPPORT_DEFAULT_FONT)
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    ANativeActivity_finish(app->activity);]=])
+    set(NEW_PRE_FINISH_GRAPHICS_TEARDOWN_CLEAN [=[    // SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN
+    // Release Raylib GPU resources while the EGL context is still current.
+    // The Launcher virtualizes a game's CloseWindow(), so the root window
+    // remains ready here unless the application itself closed it.
+    if (CORE.Window.ready)
+    {
+#if SUPPORT_MODULE_RTEXT
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    ANativeActivity_finish(app->activity);]=])
+    string(REPLACE "${OLD_PRE_FINISH_GRAPHICS_TEARDOWN_CLEAN}" "${NEW_PRE_FINISH_GRAPHICS_TEARDOWN_CLEAN}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+
+    if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN")
+        set(OLD_ANDROID_FINISH [=[    ANativeActivity_finish(app->activity);]=])
+        set(NEW_ANDROID_FINISH [=[    // SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN
+    // Free Raylib GPU resources before Android detaches the EGL context.
+    // A game's CloseWindow() is virtualized by Selene and does not reach here.
+    if (CORE.Window.ready)
+    {
+#if SUPPORT_MODULE_RTEXT
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    ANativeActivity_finish(app->activity);]=])
+        string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_FINISH}" OLD_ANDROID_FINISH_INDEX)
+        if(OLD_ANDROID_FINISH_INDEX EQUAL -1)
+            message(FATAL_ERROR "Raylib Android ANativeActivity_finish insertion point not found")
+        endif()
+        string(REPLACE "${OLD_ANDROID_FINISH}" "${NEW_ANDROID_FINISH}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+    endif()
+
+    if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN")
+        set(OLD_ANDROID_MAIN_END [=[    }
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+        set(NEW_ANDROID_MAIN_END [=[    }
+
+    // SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN
+    // The native loop has observed destroyRequested; now EGL can be destroyed.
+    ClosePlatform();
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+        string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_MAIN_END}" OLD_ANDROID_MAIN_END_INDEX)
+        if(OLD_ANDROID_MAIN_END_INDEX EQUAL -1)
+            message(FATAL_ERROR "Raylib Android android_main teardown insertion point not found")
+        endif()
+        string(REPLACE "${OLD_ANDROID_MAIN_END}" "${NEW_ANDROID_MAIN_END}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+    endif()
+
     file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
     message(STATUS "Raylib Android SetWindowSize patch already applied; legacy parallel resize hooks removed")
     return()
@@ -248,6 +389,56 @@ endif()
 string(REPLACE "${OLD_INITIAL_VIEWPORT}" "${NEW_INITIAL_VIEWPORT}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
 
 SELENE_PATCH_ANDROID_MONITOR_SURFACE_SIZE()
+
+# The native thread returns from Selene's main() while its EGL context is
+# still current. Release GPU resources before ANativeActivity_finish() can
+# trigger APP_CMD_TERM_WINDOW and detach that context.
+if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN")
+    set(OLD_ANDROID_FINISH [=[    ANativeActivity_finish(app->activity);]=])
+    set(NEW_ANDROID_FINISH [=[    // SELENE_ANDROID_PRE_FINISH_GRAPHICS_TEARDOWN
+    // Release Raylib GPU resources while the EGL context is still current.
+    // The Launcher virtualizes a game's CloseWindow(), so the root window
+    // remains ready here unless the application itself closed it.
+    if (CORE.Window.ready)
+    {
+#if SUPPORT_MODULE_RTEXT
+        UnloadFontDefault();
+#endif
+        rlglClose();
+    }
+
+    ANativeActivity_finish(app->activity);]=])
+
+    string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_FINISH}" OLD_ANDROID_FINISH_INDEX)
+    if(OLD_ANDROID_FINISH_INDEX EQUAL -1)
+        message(FATAL_ERROR "Raylib Android ANativeActivity_finish insertion point not found")
+    endif()
+
+    string(REPLACE "${OLD_ANDROID_FINISH}" "${NEW_ANDROID_FINISH}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+endif()
+
+# EGL is destroyed only after NativeActivity has completed its destroy loop.
+if(NOT RAYLIB_ANDROID_CONTENT MATCHES "SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN")
+    set(OLD_ANDROID_MAIN_END [=[    }
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+    set(NEW_ANDROID_MAIN_END [=[    }
+
+    // SELENE_ANDROID_FINAL_PLATFORM_TEARDOWN
+    // The native loop has observed destroyRequested; now EGL can be destroyed.
+    ClosePlatform();
+}
+
+// NOTE: Add this to header (if apps really need it)]=])
+
+    string(FIND "${RAYLIB_ANDROID_CONTENT}" "${OLD_ANDROID_MAIN_END}" OLD_ANDROID_MAIN_END_INDEX)
+    if(OLD_ANDROID_MAIN_END_INDEX EQUAL -1)
+        message(FATAL_ERROR "Raylib Android android_main teardown insertion point not found")
+    endif()
+
+    string(REPLACE "${OLD_ANDROID_MAIN_END}" "${NEW_ANDROID_MAIN_END}" RAYLIB_ANDROID_CONTENT "${RAYLIB_ANDROID_CONTENT}")
+endif()
 
 file(WRITE "${RAYLIB_ANDROID_SOURCE}" "${RAYLIB_ANDROID_CONTENT}")
 message(STATUS "Applied Selene Android SetWindowSize, orientation-resize and physical-surface-size patches to Raylib")

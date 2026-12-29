@@ -11,6 +11,7 @@
 #include "platform/platform.h"
 #include "core.h"
 #include "core_internal.h"
+#include "platform/network/network_modules.h"
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -617,6 +618,39 @@ static void SeleneSetSafReadPath(
     );
 }
 
+/*
+ * SAF providers may report a directory as an existing document. A Lua
+ * module candidate such as "effects.lua" must be a readable file, not a
+ * directory; otherwise require() receives a terminal open error and never
+ * reaches the "<module>/init.lua" candidate.
+ */
+static int SeleneSafPathIsDirectory(
+    const char *alias,
+    const char *relative
+)
+{
+    if (alias == NULL || alias[0] == '\0' || relative == NULL)
+    {
+        return 0;
+    }
+
+    char path[SELENE_VFS_PATH_MAX];
+    int written = snprintf(
+        path,
+        sizeof(path),
+        "%s:/%s",
+        alias,
+        relative
+    );
+
+    if (written < 0 || (size_t)written >= sizeof(path))
+    {
+        return 0;
+    }
+
+    return SeleneVFSIsDirectory(path);
+}
+
 
 /* ============================================================
  * Resolve read path
@@ -689,16 +723,31 @@ static int SeleneResolveReadPath(
                 sizeof(alias),
                 &relative))
         {
-            if (!allow_api &&
-                SelenePathIsProtectedApi(relative != NULL ? relative : ""))
+            const char *saf_relative = relative != NULL ? relative : "";
+
+            if (!allow_api && SelenePathIsProtectedApi(saf_relative))
             {
                 return -1;
+            }
+
+            /*
+             * An explicit SAF alias identifies a mount, not proof that the
+             * requested file exists. require() relies on NOTFOUND to continue
+             * from "<module>.lua" to "<module>/init.lua". Returning a SAF
+             * result unconditionally made an absent first candidate become
+             * a terminal open error and prevented the package searcher from
+             * trying the directory entry point.
+             */
+            if (!SeleneVFSSafFileExists(alias, saf_relative) ||
+                SeleneSafPathIsDirectory(alias, saf_relative))
+            {
+                return 0;
             }
 
             SeleneSetSafReadPath(
                 out,
                 alias,
-                relative != NULL ? relative : ""
+                saf_relative
             );
 
             return 2;
@@ -751,7 +800,8 @@ static int SeleneResolveReadPath(
                     filename,
                     relative,
                     sizeof(relative)) &&
-                SeleneVFSSafFileExists(alias, relative))
+                SeleneVFSSafFileExists(alias, relative) &&
+                !SeleneSafPathIsDirectory(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
                 {
@@ -762,7 +812,8 @@ static int SeleneResolveReadPath(
                 return 2;
             }
 
-            if (SeleneVFSSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename) &&
+                !SeleneSafPathIsDirectory(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
                 {
@@ -800,69 +851,37 @@ static int SeleneResolveReadPath(
     }
 
     /*
-     * 5) SAF mounts: default alias first, then every other mount.
+     * 5) Only the explicitly selected startup SAF alias is eligible for
+     * unqualified bootstrap reads. Other persisted mounts are permissions,
+     * not launch targets. Explicit Alias:path access remains supported above.
      */
     {
         SeleneCorePump();
 
-        const char *defaultAlias = SeleneVFSGetDefaultSAFAlias();
+        const char *alias = SeleneVFSGetDefaultSAFAlias();
         const char *rootDir = SeleneVFSGetGameRootDir();
-        int mountCount = SeleneVFSGetSafMountCount();
 
-        for (int i = -1; i < mountCount; ++i)
+        if (alias != NULL && alias[0] != '\0')
         {
-            const char *alias = NULL;
-
-            if (i < 0)
-            {
-                alias = defaultAlias;
-
-                if (alias == NULL || alias[0] == '\0')
-                {
-                    continue;
-                }
-            }
-            else
-            {
-                alias = SeleneVFSGetSafMountAlias(i);
-
-                if (alias == NULL || alias[0] == '\0')
-                {
-                    continue;
-                }
-
-                if (defaultAlias != NULL &&
-                    strcmp(alias, defaultAlias) == 0)
-                {
-                    continue;
-                }
-            }
-
             char relative[SELENE_VFS_PATH_MAX];
 
             if (rootDir != NULL && rootDir[0] != '\0' &&
-                SeleneJoinRelativePath(
-                    rootDir,
-                    filename,
-                    relative,
-                    sizeof(relative)) &&
-                SeleneVFSSafFileExists(alias, relative))
+                SeleneJoinRelativePath(rootDir, filename, relative, sizeof(relative)) &&
+                SeleneVFSSafFileExists(alias, relative) &&
+                !SeleneSafPathIsDirectory(alias, relative))
             {
                 if (!allow_api && SelenePathIsProtectedApi(relative))
-                {
                     return -1;
-                }
 
                 SeleneSetSafReadPath(out, alias, relative);
                 return 2;
             }
 
-            if (SeleneVFSSafFileExists(alias, filename))
+            if (SeleneVFSSafFileExists(alias, filename) &&
+                !SeleneSafPathIsDirectory(alias, filename))
             {
                 if (!allow_api && SelenePathIsProtectedApi(filename))
-                {
                     return -1;
-                }
 
                 SeleneSetSafReadPath(out, alias, filename);
                 return 2;
@@ -2372,6 +2391,11 @@ static int ProtectedRegisterCoreModules(lua_State *L)
     if (!RegisterSeleneVFSLuaModule(L))
     {
         return luaL_error(L, "unable to register selene.vfs module");
+    }
+
+    if (!SeleneRegisterNetworkModules(L))
+    {
+        return luaL_error(L, "unable to register LuaSocket/ENet modules");
     }
 
     return 0;
@@ -4939,6 +4963,15 @@ static void SeleneRegisterRaylibFilesystem(void)
 
 /* Called by the Lua frame poller; Core then drains platform events on this
  * same thread, which is the only thread allowed to access the Lua state. */
+#if defined(__linux__) && !defined(__ANDROID__)
+static int SeleneLuaSetDesktopGamePath(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    lua_pushboolean(L, SelenePlatformVFSSetDesktopGamePath(path));
+    return 1;
+}
+#endif
+
 static int SeleneLuaCorePump(lua_State *L)
 {
     (void)L;
@@ -4956,6 +4989,10 @@ static int StartSelene(lua_State *L)
 
     lua_pushcfunction(L, SeleneLuaCorePump);
     lua_setglobal(L, "__selene_core_pump");
+#if defined(__linux__) && !defined(__ANDROID__)
+    lua_pushcfunction(L, SeleneLuaSetDesktopGamePath);
+    lua_setglobal(L, "__selene_set_desktop_game_path");
+#endif
 
     lua_getglobal(L, "require");
 
@@ -5110,24 +5147,60 @@ static int SeleneShowLuaErrorScreen(
 #if defined(__linux__) && !defined(__ANDROID__)
 static void SeleneLinuxConfigureLaunchArgument(int argc, char **argv)
 {
-    if (argc < 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\0') return;
-    char resolved[PATH_MAX];
-    struct stat info;
-    if (realpath(argv[1], resolved) == NULL || stat(resolved, &info) != 0) {
-        fprintf(stderr, "[Selene] Ignoring invalid game path: %s\n", argv[1]);
+    if (argc < 2 || argv == NULL) return;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        const char *argument = argv[i];
+        if (argument == NULL || argument[0] == '\0') continue;
+
+        if (strncmp(argument, "--game=", 7) == 0)
+            argument += 7;
+        else if (argument[0] == '-')
+        {
+            if (strcmp(argument, "--game") == 0 && i + 1 < argc)
+                argument = argv[++i];
+            else
+                continue;
+        }
+
+        char resolved[PATH_MAX];
+        struct stat info;
+        if (realpath(argument, resolved) == NULL || stat(resolved, &info) != 0)
+            continue;
+
+        char *root = resolved;
+        if (S_ISREG(info.st_mode))
+        {
+            /* A file argument is supported when it is the game's main.lua. */
+            if (strcmp(strrchr(resolved, '/') ? strrchr(resolved, '/') + 1 : resolved,
+                       "main.lua") != 0)
+                continue;
+
+            char *slash = strrchr(resolved, '/');
+            if (slash == NULL) continue;
+            *slash = '\0';
+            root = resolved;
+        }
+        else if (!S_ISDIR(info.st_mode))
+        {
+            continue;
+        }
+
+        char main_file[PATH_MAX];
+        if (snprintf(main_file, sizeof(main_file), "%s/main.lua", root) >= (int)sizeof(main_file) ||
+            stat(main_file, &info) != 0 || !S_ISREG(info.st_mode))
+        {
+            fprintf(stderr, "[Selene] Ignoring game path without main.lua: %s\n", argument);
+            continue;
+        }
+
+        if (setenv("SELENE_GAME_ROOT", root, 1) != 0)
+            fprintf(stderr, "[Selene] Unable to configure game path: %s\n", root);
+        else
+            fprintf(stderr, "[Selene] Opening game: %s\n", root);
         return;
     }
-    char *root = resolved;
-    if (S_ISREG(info.st_mode)) {
-        char *slash = strrchr(resolved, '/');
-        if (!slash) return;
-        *slash = '\0';
-        root = resolved;
-    } else if (!S_ISDIR(info.st_mode)) {
-        return;
-    }
-    if (setenv("SELENE_GAME_ROOT", root, 1) != 0)
-        fprintf(stderr, "[Selene] Unable to configure game path.\n");
 }
 #endif
 

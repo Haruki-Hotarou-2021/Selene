@@ -55,6 +55,12 @@ jobs:
           update: true
           install: ${{ matrix.packages }}
 
+      - name: Run Python unit tests
+        shell: msys2 {0}
+        env:
+          PYTHONPATH: app/src/main/cpp/tools
+        run: python -m unittest discover -s app/src/main/cpp/tools/tests -v
+
       - name: Regenerate and audit Lua bindings
         shell: msys2 {0}
         run: python app/src/main/cpp/tools/generate_lua_bindings.py

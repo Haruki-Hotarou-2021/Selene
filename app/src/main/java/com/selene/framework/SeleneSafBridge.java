@@ -5,13 +5,14 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.util.Base64;
+import android.view.View;
 import java.io.*;
 import java.util.*;
 
 /** Selene-owned SAF implementation; independent of legacy platform glue's SafFolder. */
 public final class SeleneSafBridge {
   private static final int REQUEST_TREE=0x53454C54, REQUEST_FILE=0x53454C46, REQUEST_SAVE=0x53454C47;
-  private static final String PREFS="selene_saf_v1", KEY="mounts";
+  private static final String PREFS="selene_saf_v1", KEY="mounts", KEY_STARTUP_GAME="startup_game";
   private final Activity activity;
   private final LinkedHashMap<String,String> mounts=new LinkedHashMap<>();
   private String pendingUri,pendingFileUri;
@@ -71,6 +72,37 @@ public final class SeleneSafBridge {
     if(uri==null||uri.isEmpty())return null;String base=sanitize(displayName(uri)),alias=base;int n=2;
     while(mounts.containsKey(alias)&&!uri.equals(mounts.get(alias)))alias=base+(n++);
     mounts.put(alias,uri);persist();return alias;
+  }
+  /** Persists only the explicitly selected game, independently of SAF grants. */
+  public synchronized void setStartupGameAlias(String alias){
+    String value=alias==null?"":alias.trim();
+    if(!value.isEmpty()&&!mounts.containsKey(value))return;
+    activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
+      .putString(KEY_STARTUP_GAME,value).commit();
+  }
+  public synchronized String getStartupGameAlias(){
+    return activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+      .getString(KEY_STARTUP_GAME,"");
+  }
+  /**
+   * Request a normal Activity finish after the native Lua frame has unwound.
+   * Do not use finishAndRemoveTask(): NativeActivity owns a native render
+   * thread and removing its task while Lua is still unwinding can race
+   * onDestroy() against the native loop, leaving a black, stuck task.
+   */
+  public void exitApplication(boolean clearStartupGame){
+    if(clearStartupGame)setStartupGameAlias("");
+    final Activity target=activity;
+    target.runOnUiThread(()->{
+      Runnable finish=()->{
+        if(target.isFinishing()||target.isDestroyed())return;
+        try{target.finish();}
+        catch(Exception e){android.util.Log.e("SeleneLifecycle","Unable to finish Activity",e);}
+      };
+      View decor=target.getWindow()!=null?target.getWindow().getDecorView():null;
+      if(decor!=null)decor.postDelayed(finish,250);
+      else new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(finish,250);
+    });
   }
   public synchronized boolean mount(String alias,String uri){
     if(alias==null||uri==null||alias.isEmpty()||uri.isEmpty())return false;
@@ -188,6 +220,34 @@ public final class SeleneSafBridge {
   public int getScreenOrientation(){
     try{return activity.getWindowManager().getDefaultDisplay().getRotation();}
     catch(Exception e){return -1;}
+  }
+
+  /** Returns the Activity's requested orientation in Selene's stable 0..15 enum. */
+  public int getRequestedScreenOrientation(){
+    try{
+      switch(activity.getRequestedOrientation()){
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT: return 0;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT: return 1;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE: return 2;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE: return 3;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR: return 4;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR: return 5;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER: return 6;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED: return 7;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED: return 8;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_BEHIND: return 9;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR: return 10;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE: return 11;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT: return 12;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE: return 13;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT: return 14;
+        case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER: return 15;
+        default: return 8;
+      }
+    }catch(Exception e){
+      android.util.Log.w("SeleneDisplay","Unable to read requested orientation",e);
+      return 8;
+    }
   }
 
   /** Applies Android's SCREEN_ORIENTATION constants through the Activity. */

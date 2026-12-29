@@ -49,3 +49,51 @@ void SelenePlatformPump(void)
 {
     /* Reserved for platform work that must run on the Core thread. */
 }
+
+
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+/* Switch the active desktop game without restarting the runtime. */
+int SelenePlatformVFSSetDesktopGamePath(const char *path)
+{
+    char resolved[PATH_MAX];
+    struct stat info;
+    char *root;
+
+    if (path == NULL || path[0] == '\0' ||
+        realpath(path, resolved) == NULL ||
+        stat(resolved, &info) != 0)
+        return 0;
+
+    root = resolved;
+    if (S_ISREG(info.st_mode)) {
+        char *slash = strrchr(resolved, '/');
+        if (slash == NULL) return 0;
+        *slash = '\0';
+        root = resolved;
+    } else if (!S_ISDIR(info.st_mode)) {
+        return 0;
+    }
+
+    char main_file[PATH_MAX];
+    if (snprintf(main_file, sizeof(main_file), "%s/main.lua", root) >= (int)sizeof(main_file) ||
+        stat(main_file, &info) != 0 || !S_ISREG(info.st_mode))
+        return 0;
+
+    if (!PHYSFS_mount(root, "external", 0) &&
+        strcmp(s_storage_paths[1], root) != 0)
+        return 0;
+
+    snprintf(s_storage_paths[1], sizeof(s_storage_paths[1]), "%s", root);
+    s_game_root_storage = 1;
+    s_game_root_valid = 1;
+    s_game_root_dir[0] = '\0';
+    svfs_linux_save_last_game(root);
+    return 1;
+}
+#endif

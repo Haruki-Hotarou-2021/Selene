@@ -53,6 +53,13 @@ local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
 
+-- Networking modules are registered natively in package.preload before
+-- this bootstrap runs. Keep their canonical module tables available through
+-- require(), globals, and the public Selene aliases.
+local socket = try_require("socket") or {}
+local enet = try_require("enet") or {}
+local mime = try_require("mime") or {}
+
 ------------------------------------------------------------------------
 -- Raylib filesystem bridge: expose VFS directory entries as Lua strings.
 --
@@ -164,7 +171,7 @@ end
 -- 2) Tabela unificada `selene`
 ------------------------------------------------------------------------
 
-local modules = { raylib, box2d, box3d }
+local modules = { raylib, box2d, box3d, socket, enet, mime }
 if raymath then modules[#modules + 1] = raymath end
 if rlgl then modules[#modules + 1] = rlgl end
 if rcamera then modules[#modules + 1] = rcamera end
@@ -181,6 +188,9 @@ local selene = {
     box3d = box3d,
     android = android,
     vfs = vfs,
+    socket = socket,
+    enet = enet,
+    mime = mime,
 }
 
 -- Ordem de precedência: o primeiro nome encontrado vence.
@@ -616,47 +626,83 @@ local function is_missing_main(err)
     return name == "main.lua"
 end
 
-local function load_main(alias)
+local function load_main(alias, managed)
     -- Nunca execute/reexecute um projeto enquanto o bootstrap gráfico não
     -- estiver pronto. Isso também protege a seleção de projetos via SAF.
     if not launcher.is_ready() then
         return false, "Selene: Launcher ainda não está pronto"
     end
 
-    -- The native dofile resolver accepts a mounted SAF alias as a
-    -- folder-selection token and maps it to that mount's main.lua.
-    -- Do not append ":main.lua": aliases are not URI schemes, and that
-    -- form is parsed as a malformed virtual path (for example
-    -- "Launcher:main.lua").
-    if type(alias) == "string" and alias ~= "" then
-        return pcall(dofile, alias)
-    end
-    return pcall(dofile, "main.lua")
+    -- Toda execução de jogo, inclusive a primeira inicialização, precisa
+    -- ocorrer em um contexto gerenciado. Além de isolar orientação/recursos,
+    -- isso garante que ESC, Voltar ao início e Sair tenham o mesmo tratamento
+    -- após uma reabertura normal do aplicativo.
+    --
+    -- launcher.run("main.lua") continua chamando o dofile nativo. Portanto o
+    -- runtime ainda reconhece main.lua como raiz e preserva a tag
+    -- [selene:not_found] quando o arquivo não existe.
+    local target = type(alias) == "string" and alias ~= "" and alias or "main.lua"
+    local ok, result, run_err = pcall(launcher.run, target)
+    if not ok then return false, result end
+    if result ~= true then return false, run_err or "Launcher não iniciou o jogo" end
+    return true
 end
 
-local ok, err = load_main()
+-- Android restores the last explicitly selected SAF game before
+-- falling back to the generic main.lua search / NoGame screen. The Java
+-- bridge persists the alias separately from the persisted document grant.
+local startup_alias = nil
+if selene_platform == "android" and type(android.getStartupGameAlias) == "function" then
+    local alias_ok, alias = pcall(android.getStartupGameAlias)
+    if alias_ok and type(alias) == "string" and alias ~= "" then
+        local ffi = require("ffi")
+        local configured, valid = pcall(function()
+            ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
+            ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+            return ffi.C.SeleneVFSFileExists(alias .. ":/main.lua") ~= 0
+        end)
 
-if not ok then
-    if not is_missing_main(err) then
-        -- Erro real do jogo/API: propaga sem abrir o seletor.
-        error(err, 0)
+        if configured and valid then
+            startup_alias = alias
+            _G.SAF_ALIAS = alias
+        else
+            -- A revoked SAF grant or removed main.lua invalidates only the
+            -- startup selection. Keep other SAF mounts and their grants.
+            pcall(function()
+                ffi.C.SeleneVFSClearGameRoot()
+                ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+            end)
+            pcall(android.setStartupGameAlias, "")
+        end
     end
-
-    ------------------------------------------------------------------
-    -- 6) main.lua realmente não existe → tela "No Game"
-    ------------------------------------------------------------------
-
-    -- This module is embedded in the application and is required for
-    -- the no-project state.  Do not silently replace a failed screen
-    -- initialization with a one-shot folder picker: that hid Lua errors
-    -- and made startup failures look like an unexplained app exit.
-    no_game.show(load_main)
-
-    -- The No Game screen owns the no-project state. If the user closes
-    -- it without selecting a game, finish the bootstrap normally instead
-    -- of raising a second error that opens the generic crash/error screen.
-    -- A successful selection has already executed main.lua.
-    return selene
 end
 
+local ok, err
+if startup_alias then
+    ok, err = load_main(startup_alias .. ":/main.lua", true)
+else
+    ok, err = load_main()
+end
+
+if not ok and not is_missing_main(err) then
+    -- Erro real do jogo/API: propaga sem abrir o seletor.
+    error(err, 0)
+end
+
+-- NoGame é também a tela-pai do fluxo de navegação, não apenas o fallback
+-- quando falta main.lua. Se o primeiro jogo terminar ou escolher
+-- "Voltar ao início", o bootstrap continua aqui e apresenta NoGame.
+-- Se o usuário escolheu Sair no popup, o Launcher marca should_quit e a
+-- Activity está sendo encerrada: nesse caso não reabrimos a interface.
+local should_quit = type(launcher.should_quit) == "function"
+    and launcher.should_quit()
+
+if is_missing_main(err) or (ok and not should_quit) then
+    no_game.show(function(alias)
+        return load_main(alias, true)
+    end, startup_alias)
+end
+
+-- O encerramento solicitado pelo usuário ou a saída normal do NoGame
+-- terminam o bootstrap sem gerar um segundo erro.
 return selene

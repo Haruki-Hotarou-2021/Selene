@@ -125,6 +125,10 @@ int SelenePlatformVFSResolvePathEx(const char *p,char *o,size_t n,int *s) {
  char alias[256],relative[4096];const char *rel=NULL;
  if(saf_path(p,alias,sizeof(alias),&rel)){
    if(!rel||strstr(rel,"../")||!strcmp(rel,"..")||rel[0]=='/')return 0;
+   /* A resolved read path must identify an existing regular document.
+    * Returning success for a missing SAF path makes require() stop at
+    * module.lua instead of trying module/init.lua. */
+   if(!SeleneSafFileExists(alias,rel)||SeleneSafIsDirectory(alias,rel))return 0;
    int k=snprintf(o,n,"%s:/%s",alias,rel);if(k<0||(size_t)k>=n)return 0;if(s)*s=2;return 1;
  }
  if(saf_resolve_document_path(p,alias,sizeof(alias),relative,sizeof(relative))){
@@ -140,6 +144,10 @@ int SelenePlatformVFSResolveStoragePath(int s,const char *r,char *o,size_t n) {
    if(s_saf_game_root_dir[0])k=snprintf(rooted,sizeof(rooted),"%s/%s",s_saf_game_root_dir,r);
    else k=snprintf(rooted,sizeof(rooted),"%s",r);
    if(k<0||(size_t)k>=sizeof(rooted))return 0;
+   /* The default SAF mount participates in normal storage priority only
+    * when the requested document actually exists. */
+   if(!SeleneSafFileExists(s_default_saf_alias,rooted)||
+      SeleneSafIsDirectory(s_default_saf_alias,rooted))return 0;
    k=snprintf(o,n,"%s:/%s",s_default_saf_alias,rooted);return k>=0&&(size_t)k<n;
  }
  char p[4096];const char *name=SeleneAndroidGetVFSStorageName((SeleneAndroidVFSStorage)s);if(!name)return 0;

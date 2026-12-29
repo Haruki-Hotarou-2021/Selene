@@ -5,6 +5,9 @@ local ffi = require("ffi")
 ffi.cdef[[
     int SeleneAndroidSetScreenOrientation(int);
     int SeleneSafMountCount(void);
+    int SeleneSafSetStartupGameAlias(const char*);
+    int SeleneSafGetStartupGameAlias(char*, size_t);
+    int SeleneAndroidExitApplication(int);
     void SeleneAndroidSensorsInitialize(void);
     void SeleneAndroidSensorEnable(int sensor);
     void SeleneAndroidSensorDisable(int sensor);
@@ -13,6 +16,7 @@ ffi.cdef[[
     Vector3 SeleneAndroidGetGyroscopeAxis(void);
 
     int SeleneAndroidGetScreenOrientation(void);
+    int SeleneAndroidGetRequestedScreenOrientation(void);
     int SeleneAndroidShowSoftKeyboard(void);
     int SeleneAndroidHideSoftKeyboard(void);
     int SeleneAndroidGetLastSoftKeyCode(void);
@@ -59,6 +63,35 @@ function M.getSafMountCount()
     local ok, count = pcall(function() return ffi.C.SeleneSafMountCount() end)
     return ok and tonumber(count) or 0
 end
+
+-- Defines the game to be opened on the next application launch.
+-- This is independent from persisted SAF permissions/mounts.
+function M.setStartupGameAlias(alias)
+    assert(alias == nil or type(alias) == "string", "startup game alias must be a string or nil")
+    return ffi.C.SeleneSafSetStartupGameAlias(alias or "") ~= 0
+end
+M.set_startup_game_alias = M.setStartupGameAlias
+
+-- Returns the SAF alias selected for automatic startup, or nil when none is
+-- stored. A nil result is distinct from an empty selection and lets bootstrap
+-- avoid clearing preferences when the Java bridge is temporarily unavailable.
+function M.getStartupGameAlias()
+    local buffer = ffi.new("char[256]")
+    local ok, result = pcall(function()
+        return ffi.C.SeleneSafGetStartupGameAlias(buffer, 256)
+    end)
+    if not ok or result == 0 then return nil end
+    local alias = ffi.string(buffer)
+    return alias ~= "" and alias or nil
+end
+M.get_startup_game_alias = M.getStartupGameAlias
+
+-- Finish the Android Activity cleanly. clearStartupGame is used only by
+-- the NoGame screen; the in-game exit dialog preserves the selected game.
+function M.exitApplication(clearStartupGame)
+    return ffi.C.SeleneAndroidExitApplication(clearStartupGame == true and 1 or 0) ~= 0
+end
+M.exit_application = M.exitApplication
 
 function M.initializeSensors() ffi.C.SeleneAndroidSensorsInitialize() end
 function M.enableSensor(sensor) ffi.C.SeleneAndroidSensorEnable(sensor) end
@@ -137,6 +170,16 @@ M.get_default_orientation = M.getDefaultOrientation
 
 function M.getOrientation() return tonumber(ffi.C.SeleneAndroidGetScreenOrientation()) end
 M.get_orientation = M.getOrientation
+
+-- Retorna o modo solicitado à Activity (enum Selene 0..15), distinto da
+-- rotação física do display retornada por getOrientation().
+function M.getRequestedOrientation()
+    local ok, value = pcall(function()
+        return tonumber(ffi.C.SeleneAndroidGetRequestedScreenOrientation())
+    end)
+    return ok and value or nil
+end
+M.get_requested_orientation = M.getRequestedOrientation
 function M.unlockOrientation() return M.setOrientation(M.ORIENTATION_FULL_SENSOR) end
 M.unlock_orientation = M.unlockOrientation
 function M.portrait() M.setOrientation("portrait") end
@@ -161,9 +204,30 @@ function M.getLastSoftKeyChar()
     if code == 67 then return "\b" end
     if not code or code == 0 then return "" end
     local unicode = M.getLastSoftKeyUnicode()
-    if not unicode or unicode <= 0 then return "" end
-    if unicode > 0xFF then return "?" end
-    return string.char(unicode)
+    if not unicode or unicode <= 0 or unicode > 0x10FFFF
+        or (unicode >= 0xD800 and unicode <= 0xDFFF) then return "" end
+    -- Android soft-key events provide Unicode code points, not necessarily
+    -- single-byte characters. Return valid UTF-8 for names and chat messages.
+    if unicode <= 0x7F then
+        return string.char(unicode)
+    elseif unicode <= 0x7FF then
+        return string.char(
+            0xC0 + math.floor(unicode / 0x40),
+            0x80 + (unicode % 0x40)
+        )
+    elseif unicode <= 0xFFFF then
+        return string.char(
+            0xE0 + math.floor(unicode / 0x1000),
+            0x80 + (math.floor(unicode / 0x40) % 0x40),
+            0x80 + (unicode % 0x40)
+        )
+    end
+    return string.char(
+        0xF0 + math.floor(unicode / 0x40000),
+        0x80 + (math.floor(unicode / 0x1000) % 0x40),
+        0x80 + (math.floor(unicode / 0x40) % 0x40),
+        0x80 + (unicode % 0x40)
+    )
 end
 function M.clearLastSoftKey() ffi.C.SeleneAndroidClearLastSoftKey() end
 

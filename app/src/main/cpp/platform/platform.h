@@ -21,6 +21,9 @@ void SelenePlatformShutdown(void);
 void SelenePlatformPump(void);
 void SelenePlatformLogInfo(const char *format, ...);
 void SelenePlatformLogError(const char *message);
+#if defined(__linux__) && !defined(__ANDROID__)
+int SelenePlatformVFSSetDesktopGamePath(const char *path);
+#endif
 
 
 #ifdef __cplusplus
