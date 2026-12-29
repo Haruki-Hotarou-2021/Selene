@@ -1067,14 +1067,37 @@ local function run_module(m)
 end
 
 -- Executa UMA tela. Retorna ok, err.
+local function normalize_scene_path(path)
+  if type(path) ~= "string" then return nil end
+
+  -- Normalize separators and harmless current-directory segments, but do
+  -- not compare by suffix: a game's own "main.lua" is not the launcher main.
+  path = path:gsub("\\", "/")
+  local prefix = path:sub(1, 1) == "/" and "/" or ""
+  local drive = path:match("^([A-Za-z]:)/")
+  if drive then
+    prefix = drive .. "/"
+    path = path:sub(#drive + 2)
+  else
+    path = path:gsub("^/+", "")
+  end
+
+  local parts = {}
+  for part in path:gmatch("[^/]+") do
+    if part == "." or part == "" then
+      -- Ignore redundant path components.
+    else
+      parts[#parts + 1] = part
+    end
+  end
+
+  return prefix .. table.concat(parts, "/")
+end
+
 local function is_main_scene(path)
-  if type(path) ~= "string" then return false end
-  local main = tostring(state.main_path or "main.lua"):gsub("\\", "/")
-  local candidate = path:gsub("\\", "/")
-  if candidate == main then return true end
-  if candidate:sub(-#main) ~= main then return false end
-  local boundary = candidate:sub(-#main - 1, -#main - 1)
-  return boundary == "/" or boundary == ":"
+  local candidate = normalize_scene_path(path)
+  local main = normalize_scene_path(state.main_path or "main.lua")
+  return candidate ~= nil and main ~= nil and candidate == main
 end
 
 local function reset_exit_state()
