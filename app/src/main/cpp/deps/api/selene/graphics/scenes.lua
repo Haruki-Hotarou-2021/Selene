@@ -150,18 +150,6 @@ function scenes.disable_history()
     return scenes.set_history_enabled(false)
 end
 
--- Define a cena atual como nova raiz do histórico, descartando as anteriores.
-function scenes.clear()
-    ensure_root()
-    local current = entries[#entries]
-    entries = {}
-    if current then
-        current.root = true
-        entries[1] = current
-    end
-    return true
-end
-
 if package and package.loaded then
     package.loaded["selene.graphics.scenes"] = scenes
     package.loaded["graphics.scenes"] = scenes
