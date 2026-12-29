@@ -1,9 +1,38 @@
 import unittest
+import tempfile
+from pathlib import Path
 
 import generate_lua_bindings as generator
 
 
 class BindingGeneratorTests(unittest.TestCase):
+    def test_manifest_runtime_modules_generate_native_and_lua_preload_entries(self):
+        runtime = {
+            "id": "network",
+            "lua_modules": [{"name": "socket.http", "file": "http.lua"}],
+            "native_modules": [{"name": "socket.core", "symbol": "luaopen_socket_core"}],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "http.lua").write_text("return { request = function() end }", encoding="utf-8")
+            header, source = generator.render_runtime_module_sources(runtime, root)
+        self.assertIn("SeleneRegisterNetworkModules", header)
+        self.assertIn("luaopen_socket_core", source)
+        self.assertIn("socket.core", source)
+        self.assertIn("socket.http", source)
+        self.assertIn("luaL_loadbuffer", source)
+        self.assertIn("selene_preload_socket_http", source)
+
+    def test_runtime_module_generation_fails_for_missing_source(self):
+        runtime = {
+            "id": "network",
+            "lua_modules": [{"name": "socket", "file": "socket.lua"}],
+            "native_modules": [],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(RuntimeError):
+                generator.render_runtime_module_sources(runtime, Path(temporary))
+
     def test_numeric_macro_inventory_ignores_function_macros(self):
         source = """
 #define B2_LIMIT 16
