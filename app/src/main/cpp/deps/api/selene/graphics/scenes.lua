@@ -28,6 +28,7 @@ end
 local scenes = { _selene_scenes = true }
 local entries = {}
 local history_enabled = file_config.history ~= false
+local orientation_isolation_enabled = file_config.orientation_isolation ~= false
 local next_token = 0
 local pending_replace = nil
 local home_requested = false
@@ -76,8 +77,16 @@ function scenes.push(path, opts)
         entries[#entries + 1] = entry
     end
 
+    -- A configuração global pode ser sobrescrita para uma chamada específica.
+    -- A opção é encaminhada ao Launcher, que aplica/restaura a orientação.
+    local run_opts = opts
+    if type(opts) ~= "table" then run_opts = {} end
+    if run_opts.orientation_isolation == nil then
+        run_opts = setmetatable({ orientation_isolation = orientation_isolation_enabled }, { __index = run_opts })
+    end
+
     while true do
-        local ok, run_ok, run_err, result = pcall(launcher.run, path, opts)
+        local ok, run_ok, run_err, result = pcall(launcher.run, path, run_opts)
 
         if not ok then
             if history_enabled and entries[#entries] == entry then
@@ -99,6 +108,11 @@ function scenes.push(path, opts)
         -- nova cena no mesmo nível, sem deixar a cena substituída suspensa.
         if pending_replace and pending_replace.token == entry.token then
             path, opts = pending_replace.path, pending_replace.opts
+            run_opts = opts
+            if type(run_opts) ~= "table" then run_opts = {} end
+            if run_opts.orientation_isolation == nil then
+                run_opts = setmetatable({ orientation_isolation = orientation_isolation_enabled }, { __index = run_opts })
+            end
             pending_replace = nil
             entry.path = label(path, opts)
             entry.runtime_depth = launcher.runtime_depth() + 1
@@ -209,6 +223,23 @@ end
 function scenes.disable_history()
     return scenes.set_history_enabled(false)
 end
+
+-- Isola a orientação Android de cada contexto de cena. Quando desativado,
+-- a orientação solicitada por uma cena permanece ativa ao retornar.
+function scenes.is_orientation_isolation_enabled()
+    return orientation_isolation_enabled
+end
+
+function scenes.set_orientation_isolation(enabled)
+    assert(type(enabled) == "boolean",
+        "scenes.set_orientation_isolation: esperado boolean")
+    local previous = orientation_isolation_enabled
+    orientation_isolation_enabled = enabled
+    return previous
+end
+
+-- Alias de navegação para manter uma nomenclatura mais natural em projetos.
+scenes.goTo = scenes.push
 
 if package and package.loaded then
     package.loaded["selene.graphics.scenes"] = scenes
