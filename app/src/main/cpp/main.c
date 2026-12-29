@@ -11,7 +11,7 @@
 #include "platform/platform.h"
 #include "core.h"
 #include "core_internal.h"
-#include "platform/network/network_modules.h"
+#include "network_modules.h"
 
 #ifndef _WIN32
 #include <dlfcn.h>
