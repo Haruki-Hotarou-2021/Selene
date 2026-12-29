@@ -563,6 +563,10 @@ end
 -- controlar a única chamada nativa a InitWindow desde o bootstrap.
 local launcher = require("selene.launcher")
 local scenes = require("selene.graphics.scenes")
+local graphics = rawget(selene, "graphics")
+if type(graphics) ~= "table" then graphics = {} end
+rawset(graphics, "scenes", scenes)
+rawset(selene, "graphics", graphics)
 rawset(selene, "scenes", scenes)
 _G.scenes = scenes
 
