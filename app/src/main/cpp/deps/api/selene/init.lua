@@ -568,7 +568,6 @@ if type(graphics) ~= "table" then graphics = {} end
 rawset(graphics, "scenes", scenes)
 rawset(selene, "graphics", graphics)
 rawset(selene, "scenes", scenes)
-_G.scenes = scenes
 
 if type(launcher.init) ~= "function" then
     error("selene.launcher não oferece launcher.init()", 0)
