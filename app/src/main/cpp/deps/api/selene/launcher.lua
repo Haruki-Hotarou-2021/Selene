@@ -1160,12 +1160,17 @@ local function run_once(path, opts)
     -- ainda pode alterá-la depois usando selene.android.setOrientation().
     if cfg.orientation_isolation ~= false and android_runtime()
       and type(android) == "table" and type(android.setOrientation) == "function" then
-      local requested_orientation = cfg.orientation
-      if requested_orientation == nil then
-        requested_orientation = cfg.default_orientation or launcher.config.default_orientation
-      end
-      if requested_orientation ~= nil then
-        android.setOrientation(requested_orientation)
+      if cfg.orientation ~= nil then
+        android.setOrientation(cfg.orientation)
+      else
+        local default_orientation = cfg.default_orientation or launcher.config.default_orientation
+        if default_orientation ~= nil then
+          if type(android.setDefaultOrientation) == "function" then
+            android.setDefaultOrientation(default_orientation)
+          else
+            android.setOrientation(default_orientation)
+          end
+        end
       end
     end
 
