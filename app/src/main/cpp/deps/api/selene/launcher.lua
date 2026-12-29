@@ -1069,8 +1069,8 @@ end
 -- Executa UMA tela. Retorna ok, err.
 local function is_main_scene(path)
   if type(path) ~= "string" then return false end
-  local main = tostring(state.main_path or "main.lua"):gsub("\\\\", "/")
-  local candidate = path:gsub("\\\\", "/")
+  local main = tostring(state.main_path or "main.lua"):gsub("\\", "/")
+  local candidate = path:gsub("\\", "/")
   if candidate == main then return true end
   if candidate:sub(-#main) ~= main then return false end
   local boundary = candidate:sub(-#main - 1, -#main - 1)
