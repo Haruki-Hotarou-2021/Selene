@@ -642,6 +642,13 @@ local function load_main(alias, managed)
     -- runtime ainda reconhece main.lua como raiz e preserva a tag
     -- [selene:not_found] quando o arquivo não existe.
     local target = type(alias) == "string" and alias ~= "" and alias or "main.lua"
+
+    -- A cena raiz pode estar em um mount SAF (por exemplo,
+    -- "games:/main.lua"). Registre o caminho efetivamente carregado como
+    -- principal antes de empilhá-lo; comparar apenas com "main.lua" faria
+    -- o Launcher tratar a lista de jogos como uma cena filha.
+    launcher.set_main(target)
+
     local ok, result, run_err = pcall(launcher.run, target)
     if not ok then return false, result end
     if result ~= true then return false, run_err or "Launcher não iniciou o jogo" end
