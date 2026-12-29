@@ -93,7 +93,7 @@ selene.set_readonly(false)
 O gerenciamento de navegação fica em `selene.graphics.scenes`. A biblioteca mantém um histórico independente dos contextos internos usados pelo Launcher para restaurar recursos, janela, áudio e estado Lua.
 
 ```lua
-local scenes = scenes -- global, selene.scenes e sel.scenes apontam para a mesma biblioteca
+local scenes = selene.scenes -- também disponível como global scenes e sel.scenes
 -- Também disponível com: local scenes = require("selene.graphics.scenes")
 
 -- Empilha e executa uma cena. A chamada retorna quando ela termina
