@@ -122,7 +122,9 @@ O ESC e o botão Voltar do Android usam automaticamente o histórico dessa bibli
 | Função | Descrição |
 |---|---|
 | `scenes.push(path[, opts])` | Executa uma nova cena e a adiciona ao histórico |
-| `scenes.back()` | Encerra a cena atual e retorna à anterior |
+| `scenes.back()` / `scenes.pop()` | Encerra a cena atual e retorna à anterior |
+| `scenes.replace(path[, opts])` | Substitui a cena atual sem adicionar um nível ao histórico |
+| `scenes.home()` | Retorna à cena raiz, encerrando as cenas intermediárias |
 | `scenes.can_back()` | Informa se há uma cena anterior |
 | `scenes.current()` | Retorna o caminho/nome da cena atual |
 | `scenes.history()` | Retorna uma cópia do histórico, da raiz à cena atual |
