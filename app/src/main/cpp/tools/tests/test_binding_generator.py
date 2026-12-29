@@ -33,6 +33,20 @@ class BindingGeneratorTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 generator.render_runtime_module_sources(runtime, Path(temporary))
 
+    def test_rlparser_json_decodes_legacy_windows_1252_comments(self):
+        raw = b'{"description":"caf\\xe6"}'
+        data = generator.decode_rlparser_json(raw, Path("rlgl.json"))
+        self.assertEqual(data["description"], "café")
+
+    def test_rlparser_json_preserves_valid_utf8(self):
+        raw = '{"description":"café"}'.encode("utf-8")
+        data = generator.decode_rlparser_json(raw, Path("raylib.json"))
+        self.assertEqual(data["description"], "café")
+
+    def test_rlparser_json_still_rejects_invalid_json(self):
+        with self.assertRaises(RuntimeError):
+            generator.decode_rlparser_json(b'{invalid}', Path("rlgl.json"))
+
     def test_numeric_macro_inventory_ignores_function_macros(self):
         source = """
 #define B2_LIMIT 16
