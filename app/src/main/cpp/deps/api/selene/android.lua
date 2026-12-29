@@ -4,7 +4,6 @@ local ffi = require("ffi")
 
 ffi.cdef[[
     int SeleneAndroidSetScreenOrientation(int);
-    void SeleneAndroidLifecyclePump(void);
     int SeleneSafMountCount(void);
     int SeleneSafSetStartupGameAlias(const char*);
     int SeleneSafGetStartupGameAlias(char*, size_t);
@@ -133,9 +132,6 @@ function M.setOrientation(value)
     assert(type(value) == "number" and value == math.floor(value)
         and value >= 0 and value <= 15, "invalid Android orientation: " .. tostring(value))
     ffi.C.SeleneAndroidSetScreenOrientation(value)
-    -- A solicitação nativa aguarda o layout Android; drene agora o resize
-    -- correspondente para sincronizar Raylib antes de inicializar a cena.
-    ffi.C.SeleneAndroidLifecyclePump()
     -- O Launcher usa este hook para manter a orientação isolada por cena.
     -- O valor é registrado somente depois que a solicitação nativa foi feita.
     local on_changed = rawget(M, "_onOrientationChanged")
