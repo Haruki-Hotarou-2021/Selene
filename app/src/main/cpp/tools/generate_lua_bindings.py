@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from dataclasses import asdict
+import argparse
 import ast as py_ast
 import hashlib
 import json
@@ -21,7 +22,7 @@ from selene_c_parser import parse_exported_functions, parse_header
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "3.0.0"
+GENERATOR_VERSION = "3.1.0"
 
 
 # ============================================================
@@ -6247,6 +6248,45 @@ def load_binding_manifest() -> dict:
         if not isinstance(library.get("preprocessor_undefines", []), list):
             fail(f"Manifest library {library['id']} has invalid preprocessor_undefines.")
 
+    runtime_modules = manifest.get("runtime_modules", [])
+    if not isinstance(runtime_modules, list):
+        fail("Binding manifest 'runtime_modules' must be a list.")
+    runtime_ids = set()
+    for runtime in runtime_modules:
+        if not isinstance(runtime, dict) or not runtime.get("id"):
+            fail("Every runtime module group must be an object with an id.")
+        if runtime["id"] in runtime_ids:
+            fail(f"Duplicate runtime module group id: {runtime['id']}")
+        runtime_ids.add(runtime["id"])
+        if runtime.get("kind") != "lua_c_preload":
+            fail(f"Unsupported runtime module kind: {runtime.get('kind')!r}")
+        for key in ("output_header", "output_source"):
+            value = runtime.get(key)
+            if not isinstance(value, str) or not value or Path(value).is_absolute() or ".." in Path(value).parts:
+                fail(f"Runtime module group {runtime['id']} needs a safe {key}.")
+        for key in ("lua_modules", "native_modules"):
+            entries = runtime.get(key)
+            if not isinstance(entries, list):
+                fail(f"Runtime module group {runtime['id']} needs a {key} list.")
+            names = set()
+            for entry in entries:
+                if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"]:
+                    fail(f"Runtime module group {runtime['id']} has an invalid {key} entry.")
+                if entry["name"] in names:
+                    fail(f"Duplicate preload module {entry['name']!r} in {runtime['id']}.")
+                names.add(entry["name"])
+                if key == "lua_modules":
+                    filename = entry.get("file")
+                    if not isinstance(filename, str) or not filename or Path(filename).is_absolute() or len(Path(filename).parts) != 1:
+                        fail(f"Lua preload module {entry['name']!r} needs a filename.")
+                else:
+                    symbol = entry.get("symbol")
+                    if not isinstance(symbol, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", symbol):
+                        fail(f"Native preload module {entry['name']!r} needs a C loader symbol.")
+        overlap = {item["name"] for item in runtime["lua_modules"]} & {item["name"] for item in runtime["native_modules"]}
+        if overlap:
+            fail(f"Runtime preload names are duplicated across loader types: {sorted(overlap)}")
+
     parser = manifest.get("parser", {})
     if parser.get("implementation") != "selene-c-parser":
         fail("The manifest must select the generic Selene C parser.")
@@ -7930,6 +7970,144 @@ def generate_selene_header(
 
 
 # ============================================================
+# Manifest-driven Lua/C runtime module generation
+# ============================================================
+
+def c_string_literal(data: bytes) -> str:
+    """Encode arbitrary source bytes as a portable C string literal."""
+    chunks = []
+    for byte in data:
+        if byte == 0x5C:
+            chunks.append(r"\\")
+        elif byte == 0x22:
+            chunks.append(r'\"')
+        elif byte == 0x0A:
+            chunks.append(r"\n")
+        elif byte == 0x0D:
+            chunks.append(r"\r")
+        elif byte == 0x09:
+            chunks.append(r"\t")
+        elif 0x20 <= byte <= 0x7E:
+            chunks.append(chr(byte))
+        else:
+            chunks.append(f"\\{byte:03o}")
+    return '"' + "".join(chunks) + '"'
+
+
+def render_runtime_module_sources(runtime: dict, source_root: Path) -> tuple[str, str]:
+    """Render package.preload C registration from manifest-described Lua/C modules."""
+    source_root = source_root.resolve()
+    modules = []
+    c_lines = [
+        "/* AUTO-GENERATED FILE. Do not edit manually. */",
+        '#include "network_modules.h"',
+        '#include "lauxlib.h"',
+        "",
+    ]
+
+    for entry in runtime.get("native_modules", []):
+        symbol = entry["symbol"]
+        c_lines.append(f"extern int {symbol}(lua_State *L);")
+        modules.append((entry["name"], symbol))
+
+    if runtime.get("native_modules"):
+        c_lines.append("")
+
+    for entry in runtime.get("lua_modules", []):
+        path = (source_root / entry["file"]).resolve()
+        try:
+            path.relative_to(source_root)
+        except ValueError:
+            fail(f"Lua module path escapes source root: {entry['file']}")
+        if not path.is_file():
+            fail(f"Lua runtime module source not found: {path}")
+        data = path.read_bytes()
+        safe_name = re.sub(r"[^A-Za-z0-9_]", "_", entry["name"])
+        symbol = f"selene_preload_{safe_name}"
+        source_symbol = f"{symbol}_source"
+        c_lines.append(f"static const char {source_symbol}[] =")
+        for offset in range(0, len(data), 72):
+            c_lines.append("    " + c_string_literal(data[offset:offset + 72]))
+        c_lines.extend([
+            ";",
+            f"static int {symbol}(lua_State *L)",
+            "{",
+            f'    if (luaL_loadbuffer(L, {source_symbol}, sizeof({source_symbol}) - 1, {c_string_literal(entry["name"].encode("utf-8"))}) != 0)',
+            "        return lua_error(L);",
+            "    lua_call(L, 0, 1);",
+            "    return 1;",
+            "}",
+            "",
+        ])
+        modules.append((entry["name"], symbol))
+
+    c_lines.extend([
+        "typedef struct SeleneRuntimePreload {",
+        "    const char *name;",
+        "    lua_CFunction loader;",
+        "} SeleneRuntimePreload;",
+        "",
+        "static const SeleneRuntimePreload selene_runtime_preloads[] = {",
+    ])
+    for name, symbol in modules:
+        c_lines.extend([
+            "    {",
+            f"        {c_string_literal(name.encode('utf-8'))},",
+            f"        {symbol},",
+            "    },",
+        ])
+    c_lines.extend([
+        "};",
+        "",
+        "static void selene_set_preload(lua_State *L, const char *name, lua_CFunction loader)",
+        "{",
+        '    lua_getglobal(L, "package");',
+        '    if (!lua_istable(L, -1)) { lua_pop(L, 1); return; }',
+        '    lua_getfield(L, -1, "preload");',
+        "    if (lua_istable(L, -1)) {",
+        "        lua_pushcfunction(L, loader);",
+        "        lua_setfield(L, -2, name);",
+        "    }",
+        "    lua_pop(L, 2);",
+        "}",
+        "",
+        "int SeleneRegisterNetworkModules(lua_State *L)",
+        "{",
+        "    if (L == NULL) return 0;",
+        "    for (size_t i = 0; i < sizeof(selene_runtime_preloads) / sizeof(selene_runtime_preloads[0]); ++i)",
+        "        selene_set_preload(L, selene_runtime_preloads[i].name, selene_runtime_preloads[i].loader);",
+        "    return 1;",
+        "}",
+        "",
+    ])
+
+    header = "\n".join([
+        "/* AUTO-GENERATED FILE. Do not edit manually. */",
+        "#ifndef SELENE_NETWORK_MODULES_H",
+        "#define SELENE_NETWORK_MODULES_H",
+        '#include "lua.h"',
+        "int SeleneRegisterNetworkModules(lua_State *L);",
+        "#endif",
+        "",
+    ])
+    return header, "\n".join(c_lines)
+
+
+def generate_runtime_modules(output_dir: Path, source_roots: dict[str, Path]) -> None:
+    manifest = load_binding_manifest()
+    for runtime in manifest.get("runtime_modules", []):
+        runtime_id = runtime["id"]
+        if runtime_id not in source_roots:
+            fail(f"No source directory supplied for runtime module group '{runtime_id}'.")
+        header, source = render_runtime_module_sources(runtime, source_roots[runtime_id])
+        write_text(output_dir / runtime["output_header"], header)
+        write_text(output_dir / runtime["output_source"], source)
+        print(f"  {runtime_id}: {len(runtime['lua_modules'])} Lua modules, "
+              f"{len(runtime['native_modules'])} native modules -> "
+              f"{output_dir / runtime['output_source']}")
+
+
+# ============================================================
 # Main
 # ============================================================
 
@@ -8158,8 +8336,26 @@ def main() -> None:
 if __name__ == "__main__":
 
     try:
+        cli = argparse.ArgumentParser(description="Generate Selene Lua bindings and runtime module registries.")
+        cli.add_argument("--network-only", action="store_true",
+                         help="Generate manifest-declared network preload sources only.")
+        cli.add_argument("--network-luasocket-src", type=Path,
+                         help="LuaSocket src directory containing pure-Lua modules.")
+        cli.add_argument("--network-output-dir", type=Path,
+                         help="Output directory for generated network_modules.h/.c.")
+        args = cli.parse_args()
 
-        main()
+        if args.network_only:
+            if args.network_luasocket_src is None or args.network_output_dir is None:
+                cli.error("--network-only requires --network-luasocket-src and --network-output-dir")
+            generate_runtime_modules(args.network_output_dir, {"network": args.network_luasocket_src})
+        elif args.network_luasocket_src is not None or args.network_output_dir is not None:
+            if args.network_luasocket_src is None or args.network_output_dir is None:
+                cli.error("--network-luasocket-src and --network-output-dir must be provided together")
+            main()
+            generate_runtime_modules(args.network_output_dir, {"network": args.network_luasocket_src})
+        else:
+            main()
 
     except KeyboardInterrupt:
 
