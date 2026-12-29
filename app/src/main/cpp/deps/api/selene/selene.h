@@ -352,6 +352,18 @@ static const char selene_android_source[] =
 
 static const size_t selene_android_source_size = sizeof(selene_android_source) - 1;
 
+/* Module: selene.config */
+static const char selene_config_source[] =
+"-- Configuração padrão do Launcher Selene.\n"
+"-- Altere estes valores para personalizar a navegação e o diálogo de saída.\n"
+"return {\n"
+"  history = true,     -- true: ESC/Voltar percorre as telas anteriores\n"
+"  exit_popup = true,  -- true: exibe o diálogo Sair/Voltar ao início/Ficar\n"
+"}\n"
+;
+
+static const size_t selene_config_source_size = sizeof(selene_config_source) - 1;
+
 /* Module: selene.core */
 static const char selene_core_source[] =
 "-- AUTO-GENERATED FILE. Do not edit manually.\n"
@@ -2735,9 +2747,24 @@ static const char selene_launcher_source[] =
 "local pack = function(...) return { n = select(\"#\", ...), ... } end\n"
 "local unpack_values = unpack or table.unpack\n"
 "\n"
+"-- Configurações editáveis ficam em selene/config.lua. Os demais valores\n"
+"-- continuam com defaults internos e podem ser sobrescritos em runtime.\n"
+"local file_config = {}\n"
+"do\n"
+"  local ok, value = pcall(native_loaders.require, \"selene.config\")\n"
+"  if ok and type(value) == \"table\" then file_config = value end\n"
+"end\n"
+"\n"
+"local function configured_boolean(name, default)\n"
+"  local value = file_config[name]\n"
+"  if type(value) == \"boolean\" then return value end\n"
+"  return default\n"
+"end\n"
+"\n"
 "launcher.config = {\n"
-"  escape          = true, -- ESC abre o diálogo de saída durante uma cena filha\n"
-"  history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha\n"
+"  escape          = true, -- habilita o tratamento de ESC/Voltar na cena\n"
+"  history         = configured_boolean(\"history\", true),\n"
+"  exit_popup      = configured_boolean(\"exit_popup\", true),\n"
 "  back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta\n"
 "  fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS\n"
 "  isolate         = true, -- restaura _G e package.loaded depois de cada jogo\n"
@@ -3054,13 +3081,7 @@ static const char selene_launcher_source[] =
 "  -- o estado das teclas só muda no EndDrawing: uma consulta por frame basta\n"
 "  if state.esc_frame == state.frame then return false end\n"
 "  local pressed = key_hit(c.exit_key) or (cfg.back_key and key_hit(KEY_BACK))\n"
-"  if pressed then\n"
-"    if launcher.config.history == false or not state.history_enabled then\n"
-"      state.history_enabled = false\n"
-"      state.unwind = 0\n"
-"    end\n"
-"    return true\n"
-"  end\n"
+"  if pressed then return true end\n"
 "  state.esc_frame = state.frame\n"
 "  return false\n"
 "end\n"
@@ -3393,12 +3414,36 @@ static const char selene_launcher_source[] =
 "    local t = now()\n"
 "    if not game_used or forced or (state.last_game_escape and t - state.last_game_escape <= 1.2) then\n"
 "      state.last_game_escape = nil\n"
-"      local choice = show_exit_dialog()\n"
-"      if choice == \"home\" then\n"
-"        state.unwind = 0\n"
-"        c.want_close = true\n"
-"        error(EXIT, 0)\n"
-"      elseif choice == \"quit\" then\n"
+"\n"
+"      -- Com histórico ativo, ESC apenas desenrola uma tela por vez.\n"
+"      -- O diálogo só aparece quando não existe mais uma tela anterior\n"
+"      -- (normalmente, quando main_path é a única entrada restante).\n"
+"      if launcher.is_history_enabled() then\n"
+"        local current = state.stack[#state.stack]\n"
+"        if depth() > 1 or not (current and current.main) then\n"
+"          c.want_close = true\n"
+"          error(EXIT, 0)\n"
+"        end\n"
+"      end\n"
+"\n"
+"      if launcher.config.exit_popup then\n"
+"        local choice = show_exit_dialog()\n"
+"        if choice == \"home\" then\n"
+"          state.unwind = 0\n"
+"          c.want_close = true\n"
+"          error(EXIT, 0)\n"
+"        elseif choice == \"quit\" then\n"
+"          state.quit = true\n"
+"          state.unwind = 0\n"
+"          request_application_exit()\n"
+"          c.want_close = true\n"
+"          error(EXIT, 0)\n"
+"        else\n"
+"          -- \"Ficar\" não pode deixar um unwind pendente, especialmente\n"
+"          -- quando o histórico está desativado.\n"
+"          state.unwind = nil\n"
+"        end\n"
+"      else\n"
 "        state.quit = true\n"
 "        state.unwind = 0\n"
 "        request_application_exit()\n"
@@ -3723,6 +3768,16 @@ static const char selene_launcher_source[] =
 "end\n"
 "\n"
 "-- Executa UMA tela. Retorna ok, err.\n"
+"local function is_main_scene(path)\n"
+"  if type(path) ~= \"string\" then return false end\n"
+"  local main = tostring(state.main_path or \"main.lua\"):gsub(\"\\\\\", \"/\")\n"
+"  local candidate = path:gsub(\"\\\\\", \"/\")\n"
+"  if candidate == main then return true end\n"
+"  if candidate:sub(-#main) ~= main then return false end\n"
+"  local boundary = candidate:sub(-#main - 1, -#main - 1)\n"
+"  return boundary == \"/\" or boundary == \":\"\n"
+"end\n"
+"\n"
 "local function reset_exit_state()\n"
 "  state.escape_requested = false\n"
 "  state.game_escape_seen = false\n"
@@ -3788,7 +3843,7 @@ static const char selene_launcher_source[] =
 "  state.cur = c\n"
 "  state.stack[#state.stack + 1] = {\n"
 "    path = scene_name, cfg = cfg, mark = mark,\n"
-"    main = (type(path) == \"string\" and path == state.main_path),\n"
+"    main = is_main_scene(path),\n"
 "  }\n"
 "\n"
 "  local file = path\n"
@@ -5294,6 +5349,11 @@ static const SeleneEmbeddedModule selene_modules[] = {
         "selene.android",
         selene_android_source,
         selene_android_source_size
+    },
+    {
+        "selene.config",
+        selene_config_source,
+        selene_config_source_size
     },
     {
         "selene.core",
