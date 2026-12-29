@@ -154,7 +154,9 @@ end
 -- Chamado pelo tratamento global de ESC/Voltar no Launcher.
 -- Não envolve a pilha de execução: apenas decide se há uma cena anterior.
 function scenes._handle_back()
-    return scenes.back()
+    if not scenes.can_back() then return false end
+    table.remove(entries)
+    return true
 end
 
 function scenes.current()
