@@ -250,9 +250,21 @@ public final class SeleneSafBridge {
     }
   }
 
-  /** Applies Android's SCREEN_ORIENTATION constants through the Activity. */
+  /**
+   * Applies an orientation request and, for fixed portrait/landscape modes,
+   * waits until Android has completed the decor layout in that orientation.
+   *
+   * Lua calls this from the native runtime thread. The UI thread remains free
+   * to process configuration and layout callbacks while the caller waits.
+   * A bounded wait prevents a broken/vendor-specific orientation transition
+   * from permanently blocking the game runtime.
+   */
   public void setScreenOrientation(int orientation){
     final int requested;
+    final int target = orientation == 0 || orientation == 1 ||
+        orientation == 12 || orientation == 14 ? 0 :
+        orientation == 2 || orientation == 3 ||
+        orientation == 11 || orientation == 13 ? 1 : -1;
     switch(orientation){
       case 0: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;break;
       case 1: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;break;
@@ -272,10 +284,55 @@ public final class SeleneSafBridge {
       case 15: requested=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER;break;
       default: throw new IllegalArgumentException("Unknown orientation: "+orientation);
     }
+
+    final android.view.View decor = activity.getWindow() != null
+        ? activity.getWindow().getDecorView() : null;
+    if (decor == null || target < 0 ||
+        android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+      activity.runOnUiThread(()->{
+        try{activity.setRequestedOrientation(requested);}
+        catch(Exception e){android.util.Log.e("SeleneDisplay","setOrientation failed",e);}
+      });
+      return;
+    }
+
+    final java.util.concurrent.CountDownLatch laidOut =
+        new java.util.concurrent.CountDownLatch(1);
+    final android.view.View.OnLayoutChangeListener listener =
+        (view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
+          int width=right-left, height=bottom-top;
+          if(width>0 && height>0 &&
+              ((target==1 && width>=height) || (target==0 && height>width))) {
+            laidOut.countDown();
+          }
+        };
+
     activity.runOnUiThread(()->{
-      try{activity.setRequestedOrientation(requested);}
-      catch(Exception e){android.util.Log.e("SeleneDisplay","setOrientation failed",e);}
+      try {
+        decor.addOnLayoutChangeListener(listener);
+        activity.setRequestedOrientation(requested);
+        int width=decor.getWidth(), height=decor.getHeight();
+        if(width>0 && height>0 &&
+            ((target==1 && width>=height) || (target==0 && height>width))) {
+          laidOut.countDown();
+        }
+      } catch(Exception e) {
+        android.util.Log.e("SeleneDisplay","setOrientation failed",e);
+        laidOut.countDown();
+      }
     });
+
+    try {
+      if(!laidOut.await(5,java.util.concurrent.TimeUnit.SECONDS)) {
+        android.util.Log.w("SeleneDisplay",
+            "Timed out waiting for orientation layout; continuing with current surface");
+      }
+    } catch(InterruptedException e) {
+      Thread.currentThread().interrupt();
+      android.util.Log.w("SeleneDisplay","Interrupted while waiting for orientation layout",e);
+    } finally {
+      activity.runOnUiThread(()->decor.removeOnLayoutChangeListener(listener));
+    }
   }
 
   private volatile android.view.KeyEvent lastSoftKeyEvent;
