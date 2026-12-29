@@ -46,9 +46,24 @@ local loader_wrappers = {}
 local pack = function(...) return { n = select("#", ...), ... } end
 local unpack_values = unpack or table.unpack
 
+-- Configurações editáveis ficam em selene/config.lua. Os demais valores
+-- continuam com defaults internos e podem ser sobrescritos em runtime.
+local file_config = {}
+do
+  local ok, value = pcall(native_loaders.require, "selene.config")
+  if ok and type(value) == "table" then file_config = value end
+end
+
+local function configured_boolean(name, default)
+  local value = file_config[name]
+  if type(value) == "boolean" then return value end
+  return default
+end
+
 launcher.config = {
-  escape          = true, -- ESC abre o diálogo de saída durante uma cena filha
-  history         = true, -- mantém histórico de navegação; false faz ESC sair de toda a pilha
+  escape          = true, -- habilita o tratamento de ESC/Voltar na cena
+  history         = configured_boolean("history", true),
+  exit_popup      = configured_boolean("exit_popup", true),
   back_key        = true, -- botão Voltar do Android (KEY_BACK) também volta
   fps             = 60,   -- FPS restaurado se o pai nunca chamou SetTargetFPS
   isolate         = true, -- restaura _G e package.loaded depois de cada jogo
@@ -365,13 +380,7 @@ local function exit_pressed(c)
   -- o estado das teclas só muda no EndDrawing: uma consulta por frame basta
   if state.esc_frame == state.frame then return false end
   local pressed = key_hit(c.exit_key) or (cfg.back_key and key_hit(KEY_BACK))
-  if pressed then
-    if launcher.config.history == false or not state.history_enabled then
-      state.history_enabled = false
-      state.unwind = 0
-    end
-    return true
-  end
+  if pressed then return true end
   state.esc_frame = state.frame
   return false
 end
@@ -704,12 +713,33 @@ function guards.EndDrawing()
     local t = now()
     if not game_used or forced or (state.last_game_escape and t - state.last_game_escape <= 1.2) then
       state.last_game_escape = nil
-      local choice = show_exit_dialog()
-      if choice == "home" then
-        state.unwind = 0
+
+      -- Com histórico ativo, ESC apenas desenrola uma tela por vez.
+      -- O diálogo só aparece quando não existe mais uma tela anterior
+      -- (normalmente, quando main_path é a única entrada restante).
+      if launcher.is_history_enabled() and depth() > 1 then
         c.want_close = true
         error(EXIT, 0)
-      elseif choice == "quit" then
+      end
+
+      if launcher.config.exit_popup then
+        local choice = show_exit_dialog()
+        if choice == "home" then
+          state.unwind = 0
+          c.want_close = true
+          error(EXIT, 0)
+        elseif choice == "quit" then
+          state.quit = true
+          state.unwind = 0
+          request_application_exit()
+          c.want_close = true
+          error(EXIT, 0)
+        else
+          -- "Ficar" não pode deixar um unwind pendente, especialmente
+          -- quando o histórico está desativado.
+          state.unwind = nil
+        end
+      else
         state.quit = true
         state.unwind = 0
         request_application_exit()
