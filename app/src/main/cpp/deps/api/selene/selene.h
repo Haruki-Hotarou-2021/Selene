@@ -11,7 +11,7 @@
  * Source directory: /home/runner/work/Selene/Selene/app/src/main/cpp/deps/api/selene
  * Embedded Selene Lua modules.
  * Raylib version: 6.5-dev
- * Binding generator: 3.0.0
+ * Binding generator: 3.1.0
  * DO NOT EDIT MANUALLY.
  */
 

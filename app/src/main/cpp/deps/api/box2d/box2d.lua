@@ -1,6 +1,6 @@
 -- AUTO-GENERATED FILE. Do not edit manually.
 -- Library: box2d
--- Binding generator: 3.0.0
+-- Binding generator: 3.1.0
 local ffi = require("ffi")
 require("ffi_types")
 
