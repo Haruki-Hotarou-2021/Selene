@@ -128,7 +128,7 @@ O ESC e o botão Voltar do Android usam automaticamente o histórico dessa bibli
 | `scenes.history()` | Retorna uma cópia do histórico, da raiz à cena atual |
 | `scenes.depth()` | Retorna a quantidade de entradas do histórico |
 | `scenes.set_root(path)` | Define a raiz do histórico |
-| `scenes.clear()` | Define a cena atual como nova raiz |
+| `scenes.set_root(path)` | Define a nova raiz do histórico |
 | `scenes.set_history_enabled(boolean)` | Ativa ou desativa o histórico |
 | `scenes.enable_history()` / `scenes.disable_history()` | Atalhos para ativar/desativar o histórico |
 
