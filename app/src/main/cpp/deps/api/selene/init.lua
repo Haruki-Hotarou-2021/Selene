@@ -53,6 +53,7 @@ local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
 local platform = try_require("selene.platform_native") or {}
+local vfs_native = try_require("selene.vfs_native") or {}
 
 -- Networking modules are registered natively in package.preload before
 -- this bootstrap runs. Keep their canonical module tables available through
@@ -180,6 +181,7 @@ modules[#modules + 1] = android
 modules[#modules + 1] = vfs
 modules[#modules + 1] = core
 modules[#modules + 1] = platform
+modules[#modules + 1] = vfs_native
 
 local selene = {
     raylib = raylib,
@@ -190,6 +192,7 @@ local selene = {
     box3d = box3d,
     android = android,
     vfs = vfs,
+    vfs_native = vfs_native,
     platform = platform,
     socket = socket,
     enet = enet,
@@ -666,11 +669,10 @@ local startup_alias = nil
 if selene_platform == "android" and type(android.getStartupGameAlias) == "function" then
     local alias_ok, alias = pcall(android.getStartupGameAlias)
     if alias_ok and type(alias) == "string" and alias ~= "" then
-        local ffi = require("ffi")
         local configured, valid = pcall(function()
-            ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
-            ffi.C.SeleneVFSSetGameRootSAF(alias, "")
-            return ffi.C.SeleneVFSFileExists(alias .. ":/main.lua") ~= 0
+            vfs_native.setDefaultSAFAlias(alias)
+            vfs_native.setGameRootSAF(alias, "")
+            return vfs_native.fileExists(alias .. ":/main.lua")
         end)
 
         if configured and valid then
@@ -680,8 +682,8 @@ if selene_platform == "android" and type(android.getStartupGameAlias) == "functi
             -- A revoked SAF grant or removed main.lua invalidates only the
             -- startup selection. Keep other SAF mounts and their grants.
             pcall(function()
-                ffi.C.SeleneVFSClearGameRoot()
-                ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+                vfs_native.clearGameRoot()
+                vfs_native.setDefaultSAFAlias(nil)
             end)
             pcall(android.setStartupGameAlias, "")
         end

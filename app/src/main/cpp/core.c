@@ -43,6 +43,63 @@ void SeleneCoreDetachRuntime(void)
  * symbols through ffi.C.
  * ------------------------------------------------------------------------- */
 
+
+/* Native VFS operations used by Lua bootstrap code. These wrappers keep
+ * platform/VFS symbols behind the Core binding boundary. */
+static int SeleneLuaVFSSetDefaultSAFAlias(lua_State *L)
+{
+    const char *alias = lua_isnoneornil(L, 1) ? NULL : luaL_checkstring(L, 1);
+    SeleneVFSSetDefaultSAFAlias(alias);
+    return 0;
+}
+
+static int SeleneLuaVFSSetGameRootSAF(lua_State *L)
+{
+    const char *alias = luaL_checkstring(L, 1);
+    const char *relative = luaL_optstring(L, 2, "");
+    SeleneVFSSetGameRootSAF(alias, relative);
+    return 0;
+}
+
+static int SeleneLuaVFSClearGameRoot(lua_State *L)
+{
+    (void)L;
+    SeleneVFSClearGameRoot();
+    return 0;
+}
+
+static int SeleneLuaVFSFileExists(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    lua_pushboolean(L, SeleneVFSFileExists(path) != 0);
+    return 1;
+}
+
+static int SeleneLuaOpenVFSNative(lua_State *L)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, SeleneLuaVFSSetDefaultSAFAlias);
+    lua_setfield(L, -2, "setDefaultSAFAlias");
+    lua_pushcfunction(L, SeleneLuaVFSSetGameRootSAF);
+    lua_setfield(L, -2, "setGameRootSAF");
+    lua_pushcfunction(L, SeleneLuaVFSClearGameRoot);
+    lua_setfield(L, -2, "clearGameRoot");
+    lua_pushcfunction(L, SeleneLuaVFSFileExists);
+    lua_setfield(L, -2, "fileExists");
+    return 1;
+}
+
+static void SeleneCoreRegisterVFSNativeLuaModule(lua_State *L)
+{
+    lua_getglobal(L, "package");
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return; }
+    lua_getfield(L, -1, "preload");
+    if (!lua_istable(L, -1)) { lua_pop(L, 2); return; }
+    lua_pushcfunction(L, SeleneLuaOpenVFSNative);
+    lua_setfield(L, -2, "selene.vfs_native");
+    lua_pop(L, 2);
+}
+
 static int SeleneLuaPlatformGetOS(lua_State *L)
 {
     lua_pushstring(L, SelenePlatformGetName());
@@ -137,6 +194,7 @@ int SeleneCoreAttachRuntime(struct lua_State *L)
     if (s_runtime_attached) SelenePlatformShutdown();
     SelenePlatformInitialize((lua_State *)L);
     SeleneCoreRegisterPlatformLuaModule((lua_State *)L);
+    SeleneCoreRegisterVFSNativeLuaModule((lua_State *)L);
     s_runtime = L;
     s_runtime_attached = 1;
     return 1;
