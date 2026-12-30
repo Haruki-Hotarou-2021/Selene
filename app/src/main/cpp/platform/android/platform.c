@@ -6,6 +6,7 @@
 #include <android/log.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <string.h>
 
 /* Lifecycle hooks are implemented by the Selene Android adapter. */
 extern void SeleneAndroidLifecycleSetHandlers(void (*resize_fn)(int, int), void (*focus_fn)(int));
