@@ -52,6 +52,7 @@ local box3d = require("box3d")
 local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
+local platform = try_require("selene.platform_native") or {}
 
 -- Networking modules are registered natively in package.preload before
 -- this bootstrap runs. Keep their canonical module tables available through
@@ -178,6 +179,7 @@ if rcamera then modules[#modules + 1] = rcamera end
 modules[#modules + 1] = android
 modules[#modules + 1] = vfs
 modules[#modules + 1] = core
+modules[#modules + 1] = platform
 
 local selene = {
     raylib = raylib,
@@ -188,6 +190,7 @@ local selene = {
     box3d = box3d,
     android = android,
     vfs = vfs,
+    platform = platform,
     socket = socket,
     enet = enet,
     mime = mime,

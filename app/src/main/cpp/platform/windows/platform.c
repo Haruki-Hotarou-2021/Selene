@@ -5,6 +5,24 @@
 #include <stdio.h>
 #include <stdarg.h>
 
+
+const char *SelenePlatformGetName(void)
+{
+    return "windows";
+}
+
+int SelenePlatformHasCapability(const char *capability)
+{
+    (void)capability;
+    return 0;
+}
+
+const char *const *SelenePlatformGetCapabilities(size_t *count)
+{
+    if (count != NULL) *count = 0;
+    return NULL;
+}
+
 static void SelenePlatformSetLuaIdentity(lua_State *L)
 {
     if (L == NULL) return;

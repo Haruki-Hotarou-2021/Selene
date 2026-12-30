@@ -19,6 +19,11 @@ extern "C" {
 void SelenePlatformInitialize(lua_State *L);
 void SelenePlatformShutdown(void);
 void SelenePlatformPump(void);
+
+/* Platform identity and capability metadata, implemented by each adapter. */
+const char *SelenePlatformGetName(void);
+int SelenePlatformHasCapability(const char *capability);
+const char *const *SelenePlatformGetCapabilities(size_t *count);
 void SelenePlatformLogInfo(const char *format, ...);
 void SelenePlatformLogError(const char *message);
 #if defined(__linux__) && !defined(__ANDROID__)

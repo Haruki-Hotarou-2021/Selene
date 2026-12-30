@@ -13,6 +13,44 @@ extern void SeleneAndroidInstallLifecycleHooks(void);
 extern void SeleneAndroidUninstallLifecycleHooks(void);
 extern void SeleneAndroidLifecyclePump(void);
 
+
+/* -------------------------------------------------------------------------
+ * Platform identity and native capability registry
+ * ------------------------------------------------------------------------- */
+
+static const char *const s_platform_capabilities[] = {
+    "android.orientation",
+    "android.sensors",
+    "android.soft_keyboard",
+    "android.vibration",
+    "android.notifications",
+    "android.toast",
+    "android.saf",
+    "android.app.exit"
+};
+
+const char *SelenePlatformGetName(void)
+{
+    return "android";
+}
+
+int SelenePlatformHasCapability(const char *capability)
+{
+    if (capability == NULL) return 0;
+    for (size_t i = 0; i < sizeof(s_platform_capabilities) / sizeof(s_platform_capabilities[0]); ++i)
+    {
+        if (strcmp(capability, s_platform_capabilities[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+const char *const *SelenePlatformGetCapabilities(size_t *count)
+{
+    if (count != NULL)
+        *count = sizeof(s_platform_capabilities) / sizeof(s_platform_capabilities[0]);
+    return s_platform_capabilities;
+}
+
 /* -------------------------------------------------------------------------
  * Platform logging
  * ------------------------------------------------------------------------- */
