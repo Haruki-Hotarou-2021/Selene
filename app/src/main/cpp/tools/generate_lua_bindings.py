@@ -22,7 +22,7 @@ from selene_c_parser import parse_exported_functions, parse_header
 # Generator version
 # ============================================================
 
-GENERATOR_VERSION = "3.1.0"
+GENERATOR_VERSION = "3.2.0"
 
 
 # ============================================================
@@ -5353,9 +5353,7 @@ def generate_core_lua_binding(parser: Path) -> None:
         )
         + "setmetatable(M, {\n"
         "    __index = function(_, name)\n"
-        "        local ok, value = pcall(function() return C[name] end)\n"
-        "        if ok then return value end\n"
-        "        return nil\n"
+        "        error('Unknown Selene Core binding: ' .. tostring(name), 2)\n"
         "    end,\n"
         "    __newindex = function() error('Selene Core API is read-only', 2) end,\n"
         "})\n"
@@ -6295,6 +6293,19 @@ def load_binding_manifest() -> dict:
         overlap = {item["name"] for item in runtime["lua_modules"]} & {item["name"] for item in runtime["native_modules"]}
         if overlap:
             fail(f"Runtime preload names are duplicated across loader types: {sorted(overlap)}")
+
+    policy = manifest.get("policy", {})
+    required_policy = {
+        "lua_native_access": "generated_ffi_bindings_only",
+        "platform_dispatch": "core_public_api",
+        "platform_adapters": "core_private_not_generated_as_lua_modules",
+    }
+    for key, expected in required_policy.items():
+        if policy.get(key) != expected:
+            fail(
+                f"Binding manifest policy '{key}' must be {expected!r}; "
+                "platform implementation details must remain behind the Core API."
+            )
 
     parser = manifest.get("parser", {})
     if parser.get("implementation") != "selene-c-parser":

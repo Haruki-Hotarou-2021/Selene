@@ -109,7 +109,10 @@
       "selene_core"
     ],
     "platform_api_exposure": "core_internal_connectors_only",
-    "platform_connectors_are_not_lua_bindings": true
+    "platform_connectors_are_not_lua_bindings": true,
+    "lua_native_access": "generated_ffi_bindings_only",
+    "platform_dispatch": "core_public_api",
+    "platform_adapters": "core_private_not_generated_as_lua_modules"
   },
   "compatibility_parser": {
     "implementation": "raylib-rlparser",
