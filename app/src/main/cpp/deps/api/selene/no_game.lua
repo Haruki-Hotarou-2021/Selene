@@ -37,6 +37,7 @@ end
 
 local rl = try_require("raylib")
 local ffi = try_require("ffi") or require("ffi")
+local vfs_native = try_require("selene.vfs_native") or {}
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 local launcher = try_require("selene.launcher") or try_require("launcher")
@@ -178,8 +179,8 @@ local function finish_picked_folder(load, alias)
     -- as the default IO alias. This keeps main.lua and every relative asset
     -- anchored to the folder returned by the picker.
     local configured, config_err = pcall(function()
-        ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
-        ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+        vfs_native.setDefaultSAFAlias(alias)
+        vfs_native.setGameRootSAF(alias, "")
     end)
     if not configured then
         state.busy = false
@@ -190,7 +191,7 @@ local function finish_picked_folder(load, alias)
 
     local main_path = tostring(alias) .. ":/main.lua"
     local exists_ok, exists = pcall(function()
-        return ffi.C.SeleneVFSFileExists(main_path) ~= 0
+        return vfs_native.fileExists(main_path)
     end)
     if not exists_ok or not exists then
         if android and type(android.setStartupGameAlias) == "function" then
@@ -231,8 +232,8 @@ local function finish_picked_folder(load, alias)
     state.selected_alias = nil
     _G.SAF_ALIAS = nil
     pcall(function()
-        ffi.C.SeleneVFSClearGameRoot()
-        ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+        vfs_native.clearGameRoot()
+        vfs_native.setDefaultSAFAlias(nil)
     end)
     state.busy = false
     state.picker_pending = false
@@ -303,7 +304,7 @@ local function retry(load)
         local configured, exists = pcall(function()
             ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
             ffi.C.SeleneVFSSetGameRootSAF(alias, "")
-            return ffi.C.SeleneVFSFileExists(alias .. ":/main.lua") ~= 0
+            return vfs_native.fileExists(alias .. ":/main.lua")
         end)
         if not configured then
             error("Selene VFS: não foi possível restaurar a raiz SAF: " ..
