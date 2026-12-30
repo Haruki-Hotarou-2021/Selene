@@ -302,8 +302,8 @@ local function retry(load)
     local retry_path = "main.lua"
     if alias then
         local configured, exists = pcall(function()
-            ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
-            ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+            vfs_native.setDefaultSAFAlias(alias)
+            vfs_native.setGameRootSAF(alias, "")
             return vfs_native.fileExists(alias .. ":/main.lua")
         end)
         if not configured then
@@ -320,8 +320,8 @@ local function retry(load)
                 pcall(android.setStartupGameAlias, "")
             end
             pcall(function()
-                ffi.C.SeleneVFSClearGameRoot()
-                ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+                vfs_native.clearGameRoot()
+                vfs_native.setDefaultSAFAlias(nil)
             end)
             return false
         end
