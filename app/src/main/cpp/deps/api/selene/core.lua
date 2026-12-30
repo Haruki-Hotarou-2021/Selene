@@ -198,9 +198,7 @@ do local ok, value = pcall(function() return C["SeleneVFSWaitOpenFolder"] end); 
 do local ok, value = pcall(function() return C["SeleneVFSWasOpenFolderCancelled"] end); if ok then rawset(M, "SeleneVFSWasOpenFolderCancelled", value) end end
 setmetatable(M, {
     __index = function(_, name)
-        local ok, value = pcall(function() return C[name] end)
-        if ok then return value end
-        return nil
+        error('Unknown Selene Core binding: ' .. tostring(name), 2)
     end,
     __newindex = function() error('Selene Core API is read-only', 2) end,
 })

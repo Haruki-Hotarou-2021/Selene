@@ -11,7 +11,7 @@
  * Source directory: /home/runner/work/Selene/Selene/app/src/main/cpp/deps/api
  * Embedded public library Lua modules.
  * Raylib version: 6.5-dev
- * Binding generator: 3.1.0
+ * Binding generator: 3.2.0
  * DO NOT EDIT MANUALLY.
  */
 
@@ -43,7 +43,7 @@ static const char raylib_mod_raylib_source[] =
 "-- AUTO-GENERATED FILE.\n"
 "-- Module: raylib\n"
 "-- Raylib version: 6.5-dev\n"
-"-- Binding generator: 3.1.0\n"
+"-- Binding generator: 3.2.0\n"
 "-- DO NOT EDIT MANUALLY.\n"
 "\n"
 "local ffi = require(\"ffi\")\n"
@@ -7941,7 +7941,7 @@ static const char raylib_mod_raymath_source[] =
 "-- AUTO-GENERATED FILE.\n"
 "-- Module: raymath\n"
 "-- Raylib version: 6.5-dev\n"
-"-- Binding generator: 3.1.0\n"
+"-- Binding generator: 3.2.0\n"
 "-- DO NOT EDIT MANUALLY.\n"
 "\n"
 "local ffi = require(\"ffi\")\n"
@@ -9523,7 +9523,7 @@ static const char raylib_mod_rcamera_source[] =
 "-- AUTO-GENERATED FILE.\n"
 "-- Module: rcamera\n"
 "-- Raylib version: 6.5-dev\n"
-"-- Binding generator: 3.1.0\n"
+"-- Binding generator: 3.2.0\n"
 "-- DO NOT EDIT MANUALLY.\n"
 "\n"
 "local ffi = require(\"ffi\")\n"
@@ -10039,7 +10039,7 @@ static const char raylib_mod_rlgl_source[] =
 "-- AUTO-GENERATED FILE.\n"
 "-- Module: rlgl\n"
 "-- Raylib version: 6.5-dev\n"
-"-- Binding generator: 3.1.0\n"
+"-- Binding generator: 3.2.0\n"
 "-- DO NOT EDIT MANUALLY.\n"
 "\n"
 "local ffi = require(\"ffi\")\n"
@@ -12028,7 +12028,7 @@ static const size_t raylib_mod_rlgl_source_size = sizeof(raylib_mod_rlgl_source)
 static const char raylib_mod_box2d_source[] =
 "-- AUTO-GENERATED FILE. Do not edit manually.\n"
 "-- Library: box2d\n"
-"-- Binding generator: 3.1.0\n"
+"-- Binding generator: 3.2.0\n"
 "local ffi = require(\"ffi\")\n"
 "require(\"ffi_types\")\n"
 "\n"
@@ -13429,7 +13429,7 @@ static const size_t raylib_mod_box2d_source_size = sizeof(raylib_mod_box2d_sourc
 static const char raylib_mod_box3d_source[] =
 "-- AUTO-GENERATED FILE. Do not edit manually.\n"
 "-- Library: box3d\n"
-"-- Binding generator: 3.1.0\n"
+"-- Binding generator: 3.2.0\n"
 "local ffi = require(\"ffi\")\n"
 "require(\"ffi_types\")\n"
 "\n"
