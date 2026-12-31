@@ -67,6 +67,17 @@ EM_JS(int, SeleneWebShowNotificationJson, (const char *json), {
     try { data = JSON.parse(UTF8ToString(json)); } catch (error) { return 0; }
     const id = String(data.id === undefined ? 1 : data.id);
     const title = typeof data.title === "string" && data.title.length ? data.title : "Selene";
+    if (!globalThis.__seleneNotifications) globalThis.__seleneNotifications = {};
+    if (!globalThis.__seleneNotificationRegistrations) globalThis.__seleneNotificationRegistrations = {};
+    if (!globalThis.__seleneNotificationActions) globalThis.__seleneNotificationActions = [];
+    if ("serviceWorker" in navigator && !globalThis.__seleneNotificationSWMessageHandler) {
+        navigator.serviceWorker.addEventListener("message", event => {
+            const message = event.data;
+            if (message && message.source === "selene-notification-action")
+                globalThis.__seleneNotificationActions.push(String(message.action || "open"));
+        });
+        globalThis.__seleneNotificationSWMessageHandler = true;
+    }
     const options = { body: typeof data.text === "string" ? data.text : "", tag: id };
     if (data.icon) options.icon = data.icon;
     if (data.image) options.image = data.image;
@@ -78,38 +89,82 @@ EM_JS(int, SeleneWebShowNotificationJson, (const char *json), {
     if (data.require_interaction !== undefined) options.requireInteraction = !!data.require_interaction;
     if (Array.isArray(data.vibrate)) options.vibrate = data.vibrate;
     if (data.timestamp !== undefined) options.timestamp = Number(data.timestamp);
-    if (data.data !== undefined) options.data = data.data;
-    try {
-        const notification = new Notification(title, options);
-        if (!globalThis.__seleneNotifications) globalThis.__seleneNotifications = {};
-        if (!globalThis.__seleneNotificationActions) globalThis.__seleneNotificationActions = [];
-        globalThis.__seleneNotifications[id] = notification;
-        notification.onclick = event => {
-            event.preventDefault();
-            globalThis.__seleneNotificationActions.push(String(data.content_action || "open"));
-            if (data.open_app !== false && typeof window !== "undefined") window.focus();
-        };
-        notification.onclose = () => { if (globalThis.__seleneNotifications) delete globalThis.__seleneNotifications[id]; };
-        notification.onerror = () => { if (globalThis.__seleneNotifications) delete globalThis.__seleneNotifications[id]; };
-        return 1;
-    } catch (error) { return 0; }
+    const payload = data.data && typeof data.data === "object" ? Object.assign({}, data.data) : {};
+    payload.seleneContentAction = String(data.content_action || "open");
+    payload.seleneOpenApp = data.open_app !== false;
+    if (data.url) payload.seleneUrl = String(data.url);
+    options.data = payload;
+    const actions = Array.isArray(data.buttons) ? data.buttons : (Array.isArray(data.actions) ? data.actions : []);
+    if (actions.length) {
+        options.actions = actions.slice(0, 8).map((item, index) => {
+            const action = item && typeof item === "object" ? item : {};
+            const actionTitle = String(action.title || action.text || ("Action " + (index + 1)));
+            const key = String(action.action || action.id || actionTitle);
+            const result = { action: key, title: actionTitle };
+            if (action.icon) result.icon = String(action.icon);
+            return result;
+        });
+    }
+    const fallback = () => {
+        try {
+            const notification = new Notification(title, options);
+            globalThis.__seleneNotifications[id] = notification;
+            notification.onclick = event => {
+                event.preventDefault();
+                globalThis.__seleneNotificationActions.push(String(data.content_action || "open"));
+                if (data.open_app !== false && typeof window !== "undefined") window.focus();
+            };
+            notification.onclose = () => { delete globalThis.__seleneNotifications[id]; };
+            notification.onerror = () => { delete globalThis.__seleneNotifications[id]; };
+            return 1;
+        } catch (error) { return 0; }
+    };
+    if ("serviceWorker" in navigator) {
+        const workerUrl = typeof data.service_worker_url === "string" && data.service_worker_url
+            ? data.service_worker_url : "selene-notifications-sw.js";
+        try {
+            navigator.serviceWorker.register(workerUrl).then(registration => {
+                globalThis.__seleneNotificationRegistrations[id] = registration;
+                return registration.showNotification(title, options);
+            }).catch(() => { fallback(); });
+            return 1;
+        } catch (error) { return fallback(); }
+    }
+    return fallback();
 });
 EM_JS(int, SeleneWebCancelNotification, (int id), {
-    const notifications = globalThis.__seleneNotifications;
-    if (!notifications) return 0;
     const key = String(id);
-    const notification = notifications[key];
-    if (!notification) return 0;
-    notification.close();
-    delete notifications[key];
-    return 1;
+    let found = false;
+    const notifications = globalThis.__seleneNotifications;
+    if (notifications && notifications[key]) {
+        notifications[key].close();
+        delete notifications[key];
+        found = true;
+    }
+    const registrations = globalThis.__seleneNotificationRegistrations;
+    const registration = registrations && registrations[key];
+    if (registration) {
+        registration.getNotifications({ tag: key }).then(items => items.forEach(item => item.close())).catch(() => {});
+        delete registrations[key];
+        found = true;
+    }
+    return found ? 1 : 0;
 });
 
 EM_JS(int, SeleneWebCancelAllNotifications, (), {
     const notifications = globalThis.__seleneNotifications;
-    if (!notifications) return 1;
-    for (const key of Object.keys(notifications)) notifications[key].close();
-    globalThis.__seleneNotifications = {};
+    if (notifications) {
+        for (const key of Object.keys(notifications)) notifications[key].close();
+        globalThis.__seleneNotifications = {};
+    }
+    const registrations = globalThis.__seleneNotificationRegistrations;
+    if (registrations) {
+        for (const key of Object.keys(registrations)) {
+            const registration = registrations[key];
+            if (registration) registration.getNotifications().then(items => items.forEach(item => item.close())).catch(() => {});
+        }
+        globalThis.__seleneNotificationRegistrations = {};
+    }
     return 1;
 });
 
