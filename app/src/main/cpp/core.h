@@ -25,6 +25,15 @@ void SeleneCoreShutdown(void);
 /* Advances Core and platform subsystems that require main-thread pumping. */
 void SeleneCorePump(void);
 
+/* Platform-neutral public API; platform adapter details remain private. */
+const char *SeleneCoreGetPlatformName(void);
+int SeleneCoreIsAndroid(void);
+int SeleneCoreIsLinux(void);
+int SeleneCoreIsWindows(void);
+int SeleneCoreHasPlatformCapability(const char *capability);
+size_t SeleneCoreGetPlatformCapabilityCount(void);
+const char *SeleneCoreGetPlatformCapability(size_t index);
+
 #ifdef __cplusplus
 }
 #endif

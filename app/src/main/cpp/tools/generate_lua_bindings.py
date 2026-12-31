@@ -5305,6 +5305,13 @@ def generate_core_lua_binding(parser: Path) -> None:
         "SeleneEventsEmit",
         "SeleneVFSInitialize",
         "SeleneVFSOpenFile",
+        "SeleneCoreGetPlatformName",
+        "SeleneCoreIsAndroid",
+        "SeleneCoreIsLinux",
+        "SeleneCoreIsWindows",
+        "SeleneCoreHasPlatformCapability",
+        "SeleneCoreGetPlatformCapabilityCount",
+        "SeleneCoreGetPlatformCapability",
     }
     missing_functions = sorted(required_functions - parsed_functions)
     if missing_functions:

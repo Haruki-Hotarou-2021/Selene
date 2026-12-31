@@ -52,7 +52,24 @@ local box3d = require("box3d")
 local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
-local platform = rawget(_G, "__selene_platform_native") or {}
+local platform = {
+    getOS = function() return core.SeleneCoreGetPlatformName() end,
+    isAndroid = function() return core.SeleneCoreIsAndroid() ~= 0 end,
+    isLinux = function() return core.SeleneCoreIsLinux() ~= 0 end,
+    isWindows = function() return core.SeleneCoreIsWindows() ~= 0 end,
+    has = function(capability)
+        return core.SeleneCoreHasPlatformCapability(tostring(capability)) ~= 0
+    end,
+    capabilities = function()
+        local result = {}
+        local count = tonumber(core.SeleneCoreGetPlatformCapabilityCount())
+        for i = 0, count - 1 do
+            local value = core.SeleneCoreGetPlatformCapability(i)
+            if value ~= nil then result[#result + 1] = ffi.string(value) end
+        end
+        return result
+    end,
+}
 local vfs_native = core
 
 -- Networking modules are registered natively in package.preload before

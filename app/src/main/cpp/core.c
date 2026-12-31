@@ -9,6 +9,28 @@ static int s_runtime_attached = 0;
 static struct lua_State *s_runtime = NULL;
 static int s_core_pumping = 0;
 
+/* Stable public platform API. Adapters remain private behind Core. */
+const char *SeleneCoreGetPlatformName(void) { return SelenePlatformGetName(); }
+int SeleneCoreIsAndroid(void) { return strcmp(SelenePlatformGetName(), "android") == 0; }
+int SeleneCoreIsLinux(void) { return strcmp(SelenePlatformGetName(), "linux") == 0; }
+int SeleneCoreIsWindows(void) { return strcmp(SelenePlatformGetName(), "windows") == 0; }
+int SeleneCoreHasPlatformCapability(const char *capability)
+{
+    return capability != NULL && SelenePlatformHasCapability(capability);
+}
+size_t SeleneCoreGetPlatformCapabilityCount(void)
+{
+    size_t count = 0;
+    (void)SelenePlatformGetCapabilities(&count);
+    return count;
+}
+const char *SeleneCoreGetPlatformCapability(size_t index)
+{
+    size_t count = 0;
+    const char *const *capabilities = SelenePlatformGetCapabilities(&count);
+    return index < count ? capabilities[index] : NULL;
+}
+
 int SeleneCoreInitialize(void)
 {
     if (s_core_initialized) return 1;
@@ -44,80 +66,6 @@ void SeleneCoreDetachRuntime(void)
  * ------------------------------------------------------------------------- */
 
 
-static int SeleneLuaPlatformGetOS(lua_State *L)
-{
-    lua_pushstring(L, SelenePlatformGetName());
-    return 1;
-}
-
-static int SeleneLuaPlatformIsAndroid(lua_State *L)
-{
-    lua_pushboolean(L, strcmp(SelenePlatformGetName(), "android") == 0);
-    return 1;
-}
-
-static int SeleneLuaPlatformIsLinux(lua_State *L)
-{
-    lua_pushboolean(L, strcmp(SelenePlatformGetName(), "linux") == 0);
-    return 1;
-}
-
-static int SeleneLuaPlatformIsWindows(lua_State *L)
-{
-    lua_pushboolean(L, strcmp(SelenePlatformGetName(), "windows") == 0);
-    return 1;
-}
-
-static int SeleneLuaPlatformHas(lua_State *L)
-{
-    const char *capability = luaL_checkstring(L, 1);
-    lua_pushboolean(L, SelenePlatformHasCapability(capability));
-    return 1;
-}
-
-static int SeleneLuaPlatformCapabilities(lua_State *L)
-{
-    size_t count = 0;
-    const char *const *capabilities = SelenePlatformGetCapabilities(&count);
-
-    lua_createtable(L, (int)count, 0);
-    for (size_t i = 0; i < count; ++i)
-    {
-        lua_pushstring(L, capabilities[i]);
-        lua_rawseti(L, -2, (int)i + 1);
-    }
-    return 1;
-}
-
-static int SeleneLuaOpenPlatformNative(lua_State *L)
-{
-    lua_newtable(L);
-
-    lua_pushcfunction(L, SeleneLuaPlatformGetOS);
-    lua_setfield(L, -2, "getOS");
-    lua_pushcfunction(L, SeleneLuaPlatformIsAndroid);
-    lua_setfield(L, -2, "isAndroid");
-    lua_pushcfunction(L, SeleneLuaPlatformIsLinux);
-    lua_setfield(L, -2, "isLinux");
-    lua_pushcfunction(L, SeleneLuaPlatformIsWindows);
-    lua_setfield(L, -2, "isWindows");
-    lua_pushcfunction(L, SeleneLuaPlatformHas);
-    lua_setfield(L, -2, "has");
-    lua_pushcfunction(L, SeleneLuaPlatformCapabilities);
-    lua_setfield(L, -2, "capabilities");
-
-    return 1;
-}
-
-static void SeleneCoreRegisterPlatformLuaModule(lua_State *L)
-{
-    /* Register as a global bridge for the embedded Selene bootstrap.
-     * Its private require() intentionally bypasses package.preload. */
-    lua_pushcfunction(L, SeleneLuaOpenPlatformNative);
-    lua_call(L, 0, 1);
-    lua_setglobal(L, "__selene_platform_native");
-}
-
 int SeleneCoreAttachRuntime(struct lua_State *L)
 {
     if (!s_core_initialized || L == NULL) return 0;
@@ -125,7 +73,6 @@ int SeleneCoreAttachRuntime(struct lua_State *L)
 
     if (s_runtime_attached) SelenePlatformShutdown();
     SelenePlatformInitialize((lua_State *)L);
-    SeleneCoreRegisterPlatformLuaModule((lua_State *)L);
     s_runtime = L;
     s_runtime_attached = 1;
     return 1;
