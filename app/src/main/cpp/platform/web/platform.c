@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include <emscripten.h>
 
 
 /* Android-only services are safe no-ops on this platform. */
@@ -28,12 +29,74 @@ int SelenePlatformAndroidGetLastSoftKeyCode(void) { return 0; }
 int SelenePlatformAndroidGetLastSoftKeyLabel(void) { return 0; }
 int SelenePlatformAndroidGetLastSoftKeyUnicode(void) { return 0; }
 int SelenePlatformAndroidClearLastSoftKey(void) { return 0; }
-int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground) { (void)text; (void)duration; (void)gravity; (void)background; (void)foreground; return 0; }
-int SelenePlatformAndroidShowNotificationJson(const char *json) { (void)json; return 0; }
-int SelenePlatformAndroidCancelNotification(int id) { (void)id; return 0; }
-int SelenePlatformAndroidCancelAllNotifications(void) { return 0; }
-int SelenePlatformAndroidRequestNotificationPermission(void) { return 0; }
-int SelenePlatformAndroidHasNotificationPermission(void) { return 0; }
+int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground)
+{
+    (void)text; (void)duration; (void)gravity; (void)background; (void)foreground;
+    return 0;
+}
+
+EM_JS(int, SeleneWebShowNotificationJson, (const char *json), {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return 0;
+    let data;
+    try { data = JSON.parse(UTF8ToString(json)); } catch (error) { return 0; }
+    const id = String(data.id === undefined ? 1 : data.id);
+    const title = typeof data.title === "string" && data.title.length ? data.title : "Selene";
+    const body = typeof data.text === "string" ? data.text : "";
+    try {
+        const notification = new Notification(title, { body: body, tag: id });
+        if (!globalThis.__seleneNotifications) globalThis.__seleneNotifications = {};
+        globalThis.__seleneNotifications[id] = notification;
+        notification.onclose = () => {
+            if (globalThis.__seleneNotifications) delete globalThis.__seleneNotifications[id];
+        };
+        return 1;
+    } catch (error) { return 0; }
+});
+
+EM_JS(int, SeleneWebCancelNotification, (int id), {
+    const notifications = globalThis.__seleneNotifications;
+    if (!notifications) return 0;
+    const key = String(id);
+    const notification = notifications[key];
+    if (!notification) return 0;
+    notification.close();
+    delete notifications[key];
+    return 1;
+});
+
+EM_JS(int, SeleneWebCancelAllNotifications, (), {
+    const notifications = globalThis.__seleneNotifications;
+    if (!notifications) return 1;
+    for (const key of Object.keys(notifications)) notifications[key].close();
+    globalThis.__seleneNotifications = {};
+    return 1;
+});
+
+EM_JS(int, SeleneWebRequestNotificationPermission, (), {
+    if (typeof Notification === "undefined" || !Notification.requestPermission) return 0;
+    if (Notification.permission === "granted") return 1;
+    if (Notification.permission === "denied") return 0;
+    try {
+        Notification.requestPermission().then(permission => {
+            globalThis.__seleneNotificationPermission = permission;
+        }).catch(() => {});
+        return 1;
+    } catch (error) { return 0; }
+});
+
+EM_JS(int, SeleneWebHasNotificationPermission, (), {
+    return typeof Notification !== "undefined" && Notification.permission === "granted" ? 1 : 0;
+});
+
+int SelenePlatformAndroidShowNotificationJson(const char *json)
+{
+    if (json == NULL) return 0;
+    return SeleneWebShowNotificationJson(json);
+}
+int SelenePlatformAndroidCancelNotification(int id) { return SeleneWebCancelNotification(id); }
+int SelenePlatformAndroidCancelAllNotifications(void) { return SeleneWebCancelAllNotifications(); }
+int SelenePlatformAndroidRequestNotificationPermission(void) { return SeleneWebRequestNotificationPermission(); }
+int SelenePlatformAndroidHasNotificationPermission(void) { return SeleneWebHasNotificationPermission(); }
 int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
@@ -49,16 +112,20 @@ const char *SelenePlatformGetName(void)
     return "web";
 }
 
+static const char *const s_platform_capabilities[] = {
+    "android.notifications"
+};
+
 int SelenePlatformHasCapability(const char *capability)
 {
-    (void)capability;
-    return 0;
+    if (capability == NULL) return 0;
+    return strcmp(capability, s_platform_capabilities[0]) == 0;
 }
 
 const char *const *SelenePlatformGetCapabilities(size_t *count)
 {
-    if (count != NULL) *count = 0;
-    return NULL;
+    if (count != NULL) *count = sizeof(s_platform_capabilities) / sizeof(s_platform_capabilities[0]);
+    return s_platform_capabilities;
 }
 
 static void SelenePlatformSetLuaIdentity(lua_State *L)
