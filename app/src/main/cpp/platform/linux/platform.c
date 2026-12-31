@@ -6,6 +6,11 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <errno.h>
+#include <unistd.h>
 
 
 /* Android-only services are safe no-ops on this platform. */
@@ -29,12 +34,94 @@ int SelenePlatformAndroidGetLastSoftKeyCode(void) { return 0; }
 int SelenePlatformAndroidGetLastSoftKeyLabel(void) { return 0; }
 int SelenePlatformAndroidGetLastSoftKeyUnicode(void) { return 0; }
 int SelenePlatformAndroidClearLastSoftKey(void) { return 0; }
-int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground) { (void)text; (void)duration; (void)gravity; (void)background; (void)foreground; return 0; }
-int SelenePlatformAndroidShowNotificationJson(const char *json) { (void)json; return 0; }
+static int SeleneLinuxJsonString(const char *json, const char *key, char *out, size_t capacity)
+{
+    char pattern[96];
+    const char *p;
+    size_t used = 0;
+    if (out == NULL || capacity == 0) return 0;
+    out[0] = '\0';
+    if (json == NULL || key == NULL ||
+        snprintf(pattern, sizeof(pattern), "\"%s\"", key) >= (int)sizeof(pattern)) return 0;
+    p = strstr(json, pattern);
+    if (p == NULL) return 0;
+    p += strlen(pattern);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    if (*p++ != ':') return 0;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    if (*p++ != '"') return 0;
+    while (*p && *p != '"')
+    {
+        unsigned char ch = (unsigned char)*p++;
+        if (ch == '\\')
+        {
+            ch = (unsigned char)*p++;
+            if (ch == '\0') return 0;
+            if (ch == 'n') ch = '\n';
+            else if (ch == 'r') ch = '\r';
+            else if (ch == 't') ch = '\t';
+            else if (ch == 'b' || ch == 'f') ch = ' ';
+            else if (ch == 'u')
+            {
+                /* Keep JSON Unicode escapes literal rather than corrupting UTF-8. */
+                if (*p) ++p;
+                if (*p) ++p;
+                if (*p) ++p;
+                if (*p) ++p;
+                ch = '?';
+            }
+        }
+        if (used + 1 >= capacity) return 0;
+        out[used++] = (char)ch;
+    }
+    if (*p != '"') return 0;
+    out[used] = '\0';
+    return 1;
+}
+
+static int SeleneLinuxSendNotification(const char *title, const char *body)
+{
+    pid_t child;
+    int status;
+    if (title == NULL || title[0] == '\0') title = "Selene";
+    if (body == NULL) body = "";
+    child = fork();
+    if (child < 0) return 0;
+    if (child == 0)
+    {
+        execlp("notify-send", "notify-send", "--app-name=Selene", title, body, (char *)NULL);
+        _exit(127);
+    }
+    while (waitpid(child, &status, 0) < 0)
+    {
+        if (errno != EINTR) return 0;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground)
+{
+    (void)duration; (void)gravity; (void)background; (void)foreground;
+    if (text == NULL || text[0] == '\0') return 0;
+    return SeleneLinuxSendNotification("Selene", text);
+}
+int SelenePlatformAndroidShowNotificationJson(const char *json)
+{
+    char title[512] = "Selene";
+    char body[2048] = "";
+    if (json == NULL) return 0;
+    (void)SeleneLinuxJsonString(json, "title", title, sizeof(title));
+    (void)SeleneLinuxJsonString(json, "text", body, sizeof(body));
+    return SeleneLinuxSendNotification(title, body);
+}
 int SelenePlatformAndroidCancelNotification(int id) { (void)id; return 0; }
 int SelenePlatformAndroidCancelAllNotifications(void) { return 0; }
 int SelenePlatformAndroidRequestNotificationPermission(void) { return 0; }
-int SelenePlatformAndroidHasNotificationPermission(void) { return 0; }
+int SelenePlatformAndroidHasNotificationPermission(void)
+{
+    const char *session = getenv("DBUS_SESSION_BUS_ADDRESS");
+    return session != NULL && session[0] != '\0';
+}
 int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
@@ -72,16 +159,24 @@ const char *SelenePlatformGetName(void)
     return "linux";
 }
 
+static const char *const s_platform_capabilities[] = {
+    "android.notifications",
+    "android.toast"
+};
+
 int SelenePlatformHasCapability(const char *capability)
 {
-    (void)capability;
+    size_t i;
+    if (capability == NULL) return 0;
+    for (i = 0; i < sizeof(s_platform_capabilities) / sizeof(s_platform_capabilities[0]); ++i)
+        if (strcmp(capability, s_platform_capabilities[i]) == 0) return 1;
     return 0;
 }
 
 const char *const *SelenePlatformGetCapabilities(size_t *count)
 {
-    if (count != NULL) *count = 0;
-    return NULL;
+    if (count != NULL) *count = sizeof(s_platform_capabilities) / sizeof(s_platform_capabilities[0]);
+    return s_platform_capabilities;
 }
 
 static void SelenePlatformSetLuaIdentity(lua_State *L)

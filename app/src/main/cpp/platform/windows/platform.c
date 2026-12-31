@@ -1,5 +1,6 @@
 #include "../platform.h"
 #include "physfs.h"
+#include "raylib.h"
 #include <stdint.h>
 
 #include <stdio.h>
@@ -42,7 +43,28 @@ float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeX(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeY(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeZ(void) { return 0.0f; }
-int SelenePlatformTakeDroppedFile(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+int SelenePlatformTakeDroppedFile(char *out, size_t capacity)
+{
+    FilePathList dropped;
+    size_t length;
+    int result = -1;
+    if (out == NULL || capacity == 0) return 0;
+    out[0] = '\0';
+    if (!IsFileDropped()) return -1;
+    result = 0;
+    dropped = LoadDroppedFiles();
+    if (dropped.count > 0 && dropped.paths != NULL && dropped.paths[0] != NULL)
+    {
+        length = strlen(dropped.paths[0]);
+        if (length + 1 <= capacity)
+        {
+            memcpy(out, dropped.paths[0], length + 1);
+            result = 1;
+        }
+    }
+    UnloadDroppedFiles(dropped);
+    return result;
+}
 
 const char *SelenePlatformGetName(void)
 {
