@@ -150,7 +150,7 @@ static int SeleneLinuxSendNotification(int app_id,const char *title,const char *
     if(pipe(fd)!=0)return 0;
     snprintf(replace,sizeof(replace),"--replace-id=%u",slot->active?slot->daemon_id:0u);
     snprintf(timeout,sizeof(timeout),"--expire-time=%d",timeout_ms>0?timeout_ms:5000);
-    snprintf(urgency,sizeof(urgency),"--urgency=%s",priority>=2?"critical":(priority>=1?"normal":"low"));
+    snprintf(urgency,sizeof(urgency),"--urgency=%s",priority>=2?"critical":(priority<0?"low":"normal"));
     argv[argc++]="notify-send";argv[argc++]="--app-name=Selene";argv[argc++]="--print-id";
     if(action_count>0)argv[argc++]="--wait";
     argv[argc++]=replace;argv[argc++]=timeout;argv[argc++]=urgency;
@@ -230,8 +230,8 @@ int SelenePlatformAndroidCancelAllNotifications(void) {
         memset(slot,0,sizeof(*slot));
     }return ok;
 }
-int SelenePlatformAndroidRequestNotificationPermission(void){return 0;}
-int SelenePlatformAndroidHasNotificationPermission(void){return 0;}
+int SelenePlatformAndroidRequestNotificationPermission(void){return 1;}
+int SelenePlatformAndroidHasNotificationPermission(void){return 1;}
 float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerY(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
