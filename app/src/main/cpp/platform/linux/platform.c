@@ -48,7 +48,7 @@ int SelenePlatformTakeDroppedFile(char *out, size_t capacity)
 {
     FilePathList dropped;
     size_t length;
-    int result = 0;
+    int result = -1;
     if (out == NULL || capacity == 0) return 0;
     out[0] = '\0';
     if (!IsFileDropped()) return 0;

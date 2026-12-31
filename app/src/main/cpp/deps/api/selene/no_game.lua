@@ -607,7 +607,8 @@ local function process_dropped_files(load)
     -- returning a plain Lua string across the public binding boundary.
     local selected = vfs_native.SeleneCoreTakeDroppedFile()
 
-    if not selected then
+    if selected == nil then return false end
+    if selected == "" then
         state.status = "Arquivo inválido"
         state.detail = "Arraste uma pasta com main.lua ou o próprio main.lua."
         return false
