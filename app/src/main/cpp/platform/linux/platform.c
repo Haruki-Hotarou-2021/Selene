@@ -10,6 +10,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <errno.h>
+#include <signal.h>
 #include <unistd.h>
 #include <fcntl.h>
 
@@ -189,10 +190,17 @@ int SelenePlatformAndroidConsumeNotificationAction(char *out,size_t capacity){
 }
 int SelenePlatformAndroidCancelNotification(int id) {
     SeleneLinuxNotificationSlot *slot=SeleneLinuxFindNotification(id,0);int ok;if(!slot)return 0;
-    ok=SeleneLinuxCloseNotification(slot->daemon_id);if(ok)memset(slot,0,sizeof(*slot));return ok;
+    if(slot->action_pid>0){(void)kill(slot->action_pid,SIGTERM);if(slot->action_fd>=0)close(slot->action_fd);slot->action_fd=-1;slot->action_pid=0;}
+    ok=slot->daemon_id?SeleneLinuxCloseNotification(slot->daemon_id):1;
+    if(ok)memset(slot,0,sizeof(*slot));return ok;
 }
 int SelenePlatformAndroidCancelAllNotifications(void) {
-    int i,ok=1;for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++)if(s_linux_notifications[i].active){if(!SeleneLinuxCloseNotification(s_linux_notifications[i].daemon_id))ok=0;memset(&s_linux_notifications[i],0,sizeof(s_linux_notifications[i]));}return ok;
+    int i,ok=1;for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++)if(s_linux_notifications[i].active){
+        SeleneLinuxNotificationSlot *slot=&s_linux_notifications[i];
+        if(slot->action_pid>0){(void)kill(slot->action_pid,SIGTERM);if(slot->action_fd>=0)close(slot->action_fd);}
+        if(slot->daemon_id&&!SeleneLinuxCloseNotification(slot->daemon_id))ok=0;
+        memset(slot,0,sizeof(*slot));
+    }return ok;
 }
 int SelenePlatformAndroidRequestNotificationPermission(void){return 0;}
 int SelenePlatformAndroidHasNotificationPermission(void){return 0;}

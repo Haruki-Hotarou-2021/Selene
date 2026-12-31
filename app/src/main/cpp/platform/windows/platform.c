@@ -60,6 +60,7 @@ static int SeleneWinJsonInt(const char *json,const char *key,int fallback) {
     while(*p==' '||*p=='\t'||*p=='\r'||*p=='\n')++p;v=strtol(p,&end,10);
     return end==p||v<=0||v>2147483647L?fallback:(int)v;
 }
+static SeleneWinNotificationSlot *SeleneWinFindSlot(int id,int create);
 static LRESULT CALLBACK SeleneWinNotificationProc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam) {
     if(message==SELENE_WIN_NOTIFY_MESSAGE && (lparam==NIN_BALLOONUSERCLICK || lparam==NIN_SELECT)) {
         SeleneWinNotificationSlot *slot=SeleneWinFindSlot((int)wparam,0);
