@@ -13,7 +13,7 @@ extern Vector3 SeleneAndroidGetGyroscopeAxis(void);
 int SelenePlatformAndroidSetOrientation(int orientation) { return SeleneAndroidSetScreenOrientation(orientation); }
 int SelenePlatformAndroidGetOrientation(void) { return SeleneAndroidGetScreenOrientation(); }
 int SelenePlatformAndroidGetRequestedOrientation(void) { return SeleneAndroidGetRequestedScreenOrientation(); }
-int SelenePlatformTakeDroppedFile(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
+int SelenePlatformTakeDroppedFile(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return -1; }
 
 int SelenePlatformAndroidGetSafMountCount(void) { return SeleneSafMountCount(); }
 int SelenePlatformAndroidSetStartupGameAlias(const char *alias) { return SeleneSafSetStartupGameAlias(alias); }

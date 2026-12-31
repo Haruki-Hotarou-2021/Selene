@@ -200,7 +200,7 @@ do local ok, value = pcall(function() return C["SeleneCoreIsLinux"] end); if ok 
 do local ok, value = pcall(function() return C["SeleneCoreIsWindows"] end); if ok then rawset(M, "SeleneCoreIsWindows", value) end end
 do local ok, value = pcall(function() return C["SeleneCorePump"] end); if ok then rawset(M, "SeleneCorePump", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreShutdown"] end); if ok then rawset(M, "SeleneCoreShutdown", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreTakeDroppedFile"] end); if ok then rawset(M, "SeleneCoreTakeDroppedFile", function() local buffer = ffi.new('char[4096]'); if value(buffer, 4096) ~= 0 then return ffi.string(buffer) end; return nil end) end end
+do local ok, value = pcall(function() return C["SeleneCoreTakeDroppedFile"] end); if ok then rawset(M, "SeleneCoreTakeDroppedFile", function() local buffer = ffi.new('char[4096]'); local status = value(buffer, 4096); if status == -1 then return nil elseif status == 0 then return "" else return ffi.string(buffer) end end) end end
 do local ok, value = pcall(function() return C["SeleneEventsEmit"] end); if ok then rawset(M, "SeleneEventsEmit", value) end end
 do local ok, value = pcall(function() return C["SeleneEventsInitialize"] end); if ok then rawset(M, "SeleneEventsInitialize", value) end end
 do local ok, value = pcall(function() return C["SeleneEventsPump"] end); if ok then rawset(M, "SeleneEventsPump", value) end end

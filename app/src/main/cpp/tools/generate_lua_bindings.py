@@ -5412,7 +5412,11 @@ def generate_core_lua_binding(parser: Path) -> None:
                 + str(256 if function_name == "SeleneCoreAndroidGetStartupGameAlias" else 4096)
                 + "]'); if value(buffer, "
                 + str(256 if function_name == "SeleneCoreAndroidGetStartupGameAlias" else 4096)
-                + ") ~= 0 then return ffi.string(buffer) end; return nil end) end end\n"
+                + (
+                    ") ~= 0 then return ffi.string(buffer) end; return nil end) end end\n"
+                    if function_name != "SeleneCoreTakeDroppedFile"
+                    else "); local status = value(buffer, " + str(256 if function_name == "SeleneCoreAndroidGetStartupGameAlias" else 4096) + "); if status == -1 then return nil elseif status == 0 then return '' else return ffi.string(buffer) end end) end end\n"
+                )
                 if function_name in {
                     "SeleneCoreAndroidGetStartupGameAlias",
                     "SeleneCoreAndroidConsumeNotificationReply",

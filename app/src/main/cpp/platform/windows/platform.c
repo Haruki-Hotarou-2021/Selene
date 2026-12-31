@@ -20,7 +20,7 @@ void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z) { if (x) *x
 
 int SelenePlatformAndroidGetSafMountCount(void) { return 0; }
 int SelenePlatformAndroidSetStartupGameAlias(const char *alias) { (void)alias; return 0; }
-int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
+int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return -1; }
 int SelenePlatformAndroidExitApplication(int clear_startup_game) { (void)clear_startup_game; return 0; }
 int SelenePlatformAndroidShowSoftKeyboard(void) { return 0; }
 int SelenePlatformAndroidHideSoftKeyboard(void) { return 0; }
@@ -34,15 +34,15 @@ int SelenePlatformAndroidCancelNotification(int id) { (void)id; return 0; }
 int SelenePlatformAndroidCancelAllNotifications(void) { return 0; }
 int SelenePlatformAndroidRequestNotificationPermission(void) { return 0; }
 int SelenePlatformAndroidHasNotificationPermission(void) { return 0; }
-int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
-int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
+int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerY(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeX(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeY(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeZ(void) { return 0.0f; }
-int SelenePlatformTakeDroppedFile(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
+int SelenePlatformTakeDroppedFile(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 
 const char *SelenePlatformGetName(void)
 {

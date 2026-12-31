@@ -21,7 +21,7 @@ void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z) { if (x) *x
 
 int SelenePlatformAndroidGetSafMountCount(void) { return 0; }
 int SelenePlatformAndroidSetStartupGameAlias(const char *alias) { (void)alias; return 0; }
-int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
+int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 int SelenePlatformAndroidExitApplication(int clear_startup_game) { (void)clear_startup_game; return 0; }
 int SelenePlatformAndroidShowSoftKeyboard(void) { return 0; }
 int SelenePlatformAndroidHideSoftKeyboard(void) { return 0; }
@@ -35,8 +35,8 @@ int SelenePlatformAndroidCancelNotification(int id) { (void)id; return 0; }
 int SelenePlatformAndroidCancelAllNotifications(void) { return 0; }
 int SelenePlatformAndroidRequestNotificationPermission(void) { return 0; }
 int SelenePlatformAndroidHasNotificationPermission(void) { return 0; }
-int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
-int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
+int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerY(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
@@ -51,7 +51,7 @@ int SelenePlatformTakeDroppedFile(char *out, size_t capacity)
     int result = -1;
     if (out == NULL || capacity == 0) return 0;
     out[0] = '\0';
-    if (!IsFileDropped()) return 0;
+    if (!IsFileDropped()) return -1;
     dropped = LoadDroppedFiles();
     if (dropped.count > 0 && dropped.paths != NULL && dropped.paths[0] != NULL)
     {
