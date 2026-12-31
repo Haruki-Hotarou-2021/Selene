@@ -83,6 +83,73 @@ const char *const *SelenePlatformGetCapabilities(size_t *count)
     return NULL;
 }
 
+
+/* Desktop lifecycle events mirror the Android Core contract. */
+static lua_State *s_desktop_lifecycle_L = NULL;
+static int s_desktop_lifecycle_ready = 0;
+static int s_desktop_last_width = 0;
+static int s_desktop_last_height = 0;
+static int s_desktop_last_focus = -1;
+
+static void SeleneDesktopEmitEvent(const char *name, int has_size, int width, int height)
+{
+    lua_State *L = s_desktop_lifecycle_L;
+    if (L == NULL) return;
+    lua_getglobal(L, "emit_event");
+    if (!lua_isfunction(L, -1)) { lua_pop(L, 1); return; }
+    lua_pushstring(L, name);
+    int nargs = 1;
+    if (has_size) {
+        lua_pushinteger(L, width);
+        lua_pushinteger(L, height);
+        nargs = 3;
+    }
+    if (lua_pcall(L, nargs, 0, 0) != LUA_OK) {
+        TraceLog(LOG_WARNING, "event '%s': %s", name, lua_tostring(L, -1));
+        lua_pop(L, 1);
+    }
+}
+
+static void SeleneDesktopNotifyFocus(int focused)
+{
+    lua_State *L = s_desktop_lifecycle_L;
+    if (L == NULL) return;
+    lua_getglobal(L, "focus");
+    if (lua_isfunction(L, -1)) {
+        lua_pushboolean(L, focused != 0);
+        if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+            TraceLog(LOG_WARNING, "focus(): %s", lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    } else lua_pop(L, 1);
+    lua_getglobal(L, "emit_event");
+    if (lua_isfunction(L, -1)) {
+        lua_pushliteral(L, "focus");
+        lua_pushboolean(L, focused != 0);
+        if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+            TraceLog(LOG_WARNING, "event 'focus': %s", lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    } else lua_pop(L, 1);
+    if (!focused) SeleneDesktopEmitEvent("blur", 0, 0, 0);
+}
+
+static void SeleneDesktopNotifyResize(int width, int height)
+{
+    lua_State *L = s_desktop_lifecycle_L;
+    if (L == NULL || width <= 0 || height <= 0) return;
+    lua_getglobal(L, "resize");
+    if (lua_isfunction(L, -1)) {
+        lua_pushinteger(L, width);
+        lua_pushinteger(L, height);
+        if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+            TraceLog(LOG_WARNING, "resize(): %s", lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    } else lua_pop(L, 1);
+    SeleneDesktopEmitEvent("resize", 1, width, height);
+}
+
 static void SelenePlatformSetLuaIdentity(lua_State *L)
 {
     if (L == NULL) return;
@@ -114,16 +181,42 @@ void SelenePlatformLogError(const char *message)
 void SelenePlatformInitialize(lua_State *L)
 {
     SelenePlatformSetLuaIdentity(L);
+    s_desktop_lifecycle_L = L;
+    s_desktop_lifecycle_ready = 0;
+    s_desktop_last_focus = -1;
 }
 
 #include "../physfs_vfs.inc"
 
 void SelenePlatformShutdown(void)
 {
-    /* This adapter has no persistent native lifecycle hooks to release. */
+    s_desktop_lifecycle_L = NULL;
+    s_desktop_lifecycle_ready = 0;
+    s_desktop_last_focus = -1;
 }
 
 void SelenePlatformPump(void)
 {
-    /* Reserved for platform work that must run on the Core thread. */
+    int width, height, focused;
+    if (s_desktop_lifecycle_L == NULL || !IsWindowReady()) return;
+    width = GetScreenWidth();
+    height = GetScreenHeight();
+    focused = IsWindowFocused() ? 1 : 0;
+    if (!s_desktop_lifecycle_ready) {
+        s_desktop_last_width = width;
+        s_desktop_last_height = height;
+        s_desktop_last_focus = focused;
+        s_desktop_lifecycle_ready = 1;
+        return;
+    }
+    if (width > 0 && height > 0 &&
+        (width != s_desktop_last_width || height != s_desktop_last_height)) {
+        s_desktop_last_width = width;
+        s_desktop_last_height = height;
+        SeleneDesktopNotifyResize(width, height);
+    }
+    if (focused != s_desktop_last_focus) {
+        s_desktop_last_focus = focused;
+        SeleneDesktopNotifyFocus(focused);
+    }
 }
