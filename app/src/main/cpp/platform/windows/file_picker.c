@@ -35,13 +35,34 @@ static wchar_t *utf8_to_wide(const char *s)
     return p;
 }
 
+static const char *mime_to_windows_patterns(const char *mime)
+{
+    if (!mime || !*mime || strcmp(mime, "*/*") == 0) return NULL;
+    if (strcmp(mime, "image/*") == 0) return "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp;*.tif;*.tiff";
+    if (strcmp(mime, "audio/*") == 0) return "*.mp3;*.wav;*.ogg;*.flac;*.m4a;*.aac";
+    if (strcmp(mime, "video/*") == 0) return "*.mp4;*.mkv;*.avi;*.mov;*.webm;*.wmv";
+    if (strcmp(mime, "text/*") == 0) return "*.txt;*.text;*.log;*.md;*.csv";
+    if (strcmp(mime, "application/pdf") == 0) return "*.pdf";
+    if (strcmp(mime, "application/json") == 0) return "*.json";
+    if (strcmp(mime, "application/xml") == 0 || strcmp(mime, "text/xml") == 0) return "*.xml";
+    if (strcmp(mime, "text/html") == 0) return "*.html;*.htm";
+    if (strcmp(mime, "text/css") == 0) return "*.css";
+    if (strcmp(mime, "application/javascript") == 0 || strcmp(mime, "text/javascript") == 0) return "*.js;*.mjs";
+    if (strcmp(mime, "application/zip") == 0) return "*.zip";
+    if (strcmp(mime, "application/x-7z-compressed") == 0) return "*.7z";
+    if (strcmp(mime, "application/x-tar") == 0) return "*.tar";
+    if (strcmp(mime, "application/gzip") == 0) return "*.gz";
+    if (strcmp(mime, "application/octet-stream") == 0) return NULL;
+    return NULL;
+}
+
 /* The Windows common dialog is modal, but its result is exposed through the
  * same poll contract as the asynchronous Linux and browser implementations. */
 int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
                                  const char *filter,
                                  const char *suggested_name)
 {
-    (void)filter; /* File-type filters are intentionally added by the Core API. */
+
     if (s_pending) return 0;
     free(s_result); s_result = NULL;
     s_pending = 1;
@@ -65,6 +86,20 @@ int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
         if (mode == SELENE_PICKER_OPEN_FILE) options |= FOS_FILEMUSTEXIST;
         IFileDialog_SetOptions(dialog, options);
     }
+    if (filter && mode != SELENE_PICKER_OPEN_FOLDER) {
+        const char *patterns = mime_to_windows_patterns(filter);
+        if (patterns) {
+            wchar_t *wide_patterns = utf8_to_wide(patterns);
+            if (wide_patterns) {
+                COMDLG_FILTERSPEC spec;
+                spec.pszName = L"Supported files";
+                spec.pszSpec = wide_patterns;
+                IFileDialog_SetFileTypes(dialog, 1, &spec);
+                free(wide_patterns);
+            }
+        }
+    }
+
     if (mode == SELENE_PICKER_SAVE_FILE && suggested_name) {
         wchar_t *name = utf8_to_wide(suggested_name);
         if (name) { IFileDialog_SetFileName(dialog, name); free(name); }
