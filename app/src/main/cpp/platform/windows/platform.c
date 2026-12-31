@@ -42,6 +42,7 @@ float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeX(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeY(void) { return 0.0f; }
 float SelenePlatformAndroidGetGyroscopeZ(void) { return 0.0f; }
+int SelenePlatformTakeDroppedFile(char *out, size_t capacity) { if (out && capacity) out[0]='\\0'; return 0; }
 
 const char *SelenePlatformGetName(void)
 {

@@ -36,7 +36,6 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
-local ffi = try_require("ffi") or require("ffi")
 local vfs_native = try_require("selene.core") or {}
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
@@ -600,27 +599,13 @@ local function process_dropped_files(load)
     local platform = rawget(_G, "__selene_platform") or ""
     local set_game_path = rawget(_G, "__selene_set_desktop_game_path")
     if platform ~= "linux" or type(set_game_path) ~= "function"
-        or type(rl.IsFileDropped) ~= "function"
-        or not rl.IsFileDropped() then
+        or type(vfs_native.SeleneCoreTakeDroppedFile) ~= "function" then
         return false
     end
 
-    local dropped = rl.LoadDroppedFiles()
-    local selected = nil
-    local count = tonumber(dropped.count) or 0
-
-    for i = 0, count - 1 do
-        local raw_path = dropped.paths[i]
-        local path = raw_path ~= nil and ffi.string(raw_path) or nil
-        if path and path ~= "" then
-            -- The native VFS validates whether this is a game directory
-            -- or a direct path to main.lua.
-            selected = path
-            break
-        end
-    end
-
-    rl.UnloadDroppedFiles(dropped)
+    -- Core owns the native Raylib FilePathList and releases it before
+    -- returning a plain Lua string across the public binding boundary.
+    local selected = vfs_native.SeleneCoreTakeDroppedFile()
 
     if not selected then
         state.status = "Arquivo inválido"

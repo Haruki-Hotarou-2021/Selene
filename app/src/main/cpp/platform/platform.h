@@ -56,6 +56,7 @@ float SelenePlatformAndroidGetAccelerometerZ(void);
 float SelenePlatformAndroidGetGyroscopeX(void);
 float SelenePlatformAndroidGetGyroscopeY(void);
 float SelenePlatformAndroidGetGyroscopeZ(void);
+int SelenePlatformTakeDroppedFile(char *out, size_t capacity);
 
 /* Platform identity and capability metadata, implemented by each adapter. */
 const char *SelenePlatformGetName(void);

@@ -66,6 +66,7 @@ float SeleneCoreAndroidGetAccelerometerZ(void) { return SelenePlatformAndroidGet
 float SeleneCoreAndroidGetGyroscopeX(void) { return SelenePlatformAndroidGetGyroscopeX(); }
 float SeleneCoreAndroidGetGyroscopeY(void) { return SelenePlatformAndroidGetGyroscopeY(); }
 float SeleneCoreAndroidGetGyroscopeZ(void) { return SelenePlatformAndroidGetGyroscopeZ(); }
+int SeleneCoreTakeDroppedFile(char *out, size_t capacity) { return SelenePlatformTakeDroppedFile(out, capacity); }
 
 int SeleneCoreInitialize(void)
 {

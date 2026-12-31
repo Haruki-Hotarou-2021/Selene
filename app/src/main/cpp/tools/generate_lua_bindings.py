@@ -5345,6 +5345,7 @@ def generate_core_lua_binding(parser: Path) -> None:
         "SeleneCoreAndroidGetGyroscopeX",
         "SeleneCoreAndroidGetGyroscopeY",
         "SeleneCoreAndroidGetGyroscopeZ",
+        "SeleneCoreTakeDroppedFile",
 
         "SeleneCoreAndroidGetSafMountCount",
         "SeleneCoreAndroidSetStartupGameAlias",
@@ -5416,13 +5417,26 @@ def generate_core_lua_binding(parser: Path) -> None:
                     "SeleneCoreAndroidGetStartupGameAlias",
                     "SeleneCoreAndroidConsumeNotificationReply",
                     "SeleneCoreAndroidConsumeNotificationAction",
+                    "SeleneCoreTakeDroppedFile",
                 }
                 else
-                "do local ok, value = pcall(function() return C["
-                + lua_string(function_name)
-                + "] end); if ok then rawset(M, "
-                + lua_string(function_name)
-                + ", value) end end\n"
+                (
+                    "do local ok, value = pcall(function() return C["
+                    + lua_string(function_name)
+                    + "] end); if ok then rawset(M, "
+                    + lua_string(function_name)
+                    + ", function(...) local result = value(...); return result ~= nil and ffi.string(result) or nil end) end end\n"
+                    if function_name in {
+                        "SeleneCoreGetPlatformName",
+                        "SeleneCoreGetPlatformCapability",
+                    }
+                    else
+                    "do local ok, value = pcall(function() return C["
+                    + lua_string(function_name)
+                    + "] end); if ok then rawset(M, "
+                    + lua_string(function_name)
+                    + ", value) end end\n"
+                )
             )
             for function_name in sorted(parsed_functions)
             if function_name

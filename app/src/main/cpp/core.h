@@ -62,6 +62,7 @@ float SeleneCoreAndroidGetAccelerometerZ(void);
 float SeleneCoreAndroidGetGyroscopeX(void);
 float SeleneCoreAndroidGetGyroscopeY(void);
 float SeleneCoreAndroidGetGyroscopeZ(void);
+int SeleneCoreTakeDroppedFile(char *out, size_t capacity);
 
 const char *SeleneCoreGetPlatformName(void);
 int SeleneCoreIsAndroid(void);

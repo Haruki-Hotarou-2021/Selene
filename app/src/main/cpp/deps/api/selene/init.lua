@@ -354,7 +354,7 @@ return M
 
 end)()
 local platform = {
-    getOS = function() return ffi.string(core.SeleneCoreGetPlatformName()) end,
+    getOS = function() return core.SeleneCoreGetPlatformName() end,
     isAndroid = function() return core.SeleneCoreIsAndroid() ~= 0 end,
     isLinux = function() return core.SeleneCoreIsLinux() ~= 0 end,
     isWindows = function() return core.SeleneCoreIsWindows() ~= 0 end,
@@ -366,7 +366,7 @@ local platform = {
         local count = tonumber(core.SeleneCoreGetPlatformCapabilityCount())
         for i = 0, count - 1 do
             local value = core.SeleneCoreGetPlatformCapability(i)
-            if value ~= nil then result[#result + 1] = ffi.string(value) end
+            if value ~= nil then result[#result + 1] = value end
         end
         return result
     end,
