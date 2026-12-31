@@ -52,6 +52,7 @@ int SelenePlatformTakeDroppedFile(char *out, size_t capacity)
     if (out == NULL || capacity == 0) return 0;
     out[0] = '\0';
     if (!IsFileDropped()) return -1;
+    result = 0;
     dropped = LoadDroppedFiles();
     if (dropped.count > 0 && dropped.paths != NULL && dropped.paths[0] != NULL)
     {
