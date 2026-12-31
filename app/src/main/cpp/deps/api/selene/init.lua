@@ -964,6 +964,8 @@ local function is_missing_main(err)
     return name == "main.lua"
 end
 
+local last_game_target = nil
+
 local function load_main(alias, managed)
     -- Nunca execute/reexecute um projeto enquanto o bootstrap gráfico não
     -- estiver pronto. Isso também protege a seleção de projetos via SAF.
@@ -975,6 +977,7 @@ local function load_main(alias, managed)
     -- em um contexto gerenciado. O histórico de navegação é inicializado
     -- separadamente pela biblioteca selene.graphics.scenes.
     local target = type(alias) == "string" and alias ~= "" and alias or "main.lua"
+    last_game_target = target
 
     -- Registra a raiz real, inclusive quando o projeto veio de um mount SAF.
     scenes.set_root(target)
@@ -989,8 +992,9 @@ end
 -- NoGame's "Tentar novamente", without recreating the application/runtime.
 local startup_alias = nil
 _G.__selene_retry_game = function()
-    local target = startup_alias and (startup_alias .. ":/main.lua") or nil
-    local loaded, load_err = load_main(target, true)
+    -- Retry the exact game that most recently entered the managed loader,
+    -- including a game selected later through the NoGame folder picker.
+    local loaded, load_err = load_main(last_game_target, true)
     if not loaded then
         return false, load_err
     end
