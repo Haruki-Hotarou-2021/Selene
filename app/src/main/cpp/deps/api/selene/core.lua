@@ -117,6 +117,30 @@ void SeleneCoreAndroidSensorDisable(int sensor);
 int SeleneCoreAndroidSensorIsAvailable(int sensor);
 void SeleneCoreAndroidGetAccelerometer(float* x, float* y, float* z);
 void SeleneCoreAndroidGetGyroscope(float* x, float* y, float* z);
+int SeleneCoreAndroidGetSafMountCount(void);
+int SeleneCoreAndroidSetStartupGameAlias(const char* alias);
+int SeleneCoreAndroidGetStartupGameAlias(char* out, size_t capacity);
+int SeleneCoreAndroidExitApplication(int clear_startup_game);
+int SeleneCoreAndroidShowSoftKeyboard(void);
+int SeleneCoreAndroidHideSoftKeyboard(void);
+int SeleneCoreAndroidGetLastSoftKeyCode(void);
+int SeleneCoreAndroidGetLastSoftKeyLabel(void);
+int SeleneCoreAndroidGetLastSoftKeyUnicode(void);
+int SeleneCoreAndroidClearLastSoftKey(void);
+int SeleneCoreAndroidShowToast(const char* text, int duration, int gravity, int background, int foreground);
+int SeleneCoreAndroidShowNotificationJson(const char* json);
+int SeleneCoreAndroidCancelNotification(int id);
+int SeleneCoreAndroidCancelAllNotifications(void);
+int SeleneCoreAndroidRequestNotificationPermission(void);
+int SeleneCoreAndroidHasNotificationPermission(void);
+int SeleneCoreAndroidConsumeNotificationReply(char* out, size_t capacity);
+int SeleneCoreAndroidConsumeNotificationAction(char* out, size_t capacity);
+float SeleneCoreAndroidGetAccelerometerX(void);
+float SeleneCoreAndroidGetAccelerometerY(void);
+float SeleneCoreAndroidGetAccelerometerZ(void);
+float SeleneCoreAndroidGetGyroscopeX(void);
+float SeleneCoreAndroidGetGyroscopeY(void);
+float SeleneCoreAndroidGetGyroscopeZ(void);
 const char* SeleneCoreGetPlatformName(void);
 int SeleneCoreIsAndroid(void);
 int SeleneCoreIsLinux(void);
@@ -132,15 +156,39 @@ M["SELENE_VFS_STORAGE_INTERNAL"] = C["SELENE_VFS_STORAGE_INTERNAL"]
 M["SELENE_VFS_STORAGE_EXTERNAL"] = C["SELENE_VFS_STORAGE_EXTERNAL"]
 M["SELENE_VFS_STORAGE_USER"] = C["SELENE_VFS_STORAGE_USER"]
 M["SELENE_VFS_STORAGE_ASSETS"] = C["SELENE_VFS_STORAGE_ASSETS"]
+do local ok, value = pcall(function() return C["SeleneCoreAndroidCancelAllNotifications"] end); if ok then rawset(M, "SeleneCoreAndroidCancelAllNotifications", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidCancelNotification"] end); if ok then rawset(M, "SeleneCoreAndroidCancelNotification", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidClearLastSoftKey"] end); if ok then rawset(M, "SeleneCoreAndroidClearLastSoftKey", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidConsumeNotificationAction"] end); if ok then rawset(M, "SeleneCoreAndroidConsumeNotificationAction", function() local buffer = ffi.new('char[4096]'); if value(buffer, 4096) ~= 0 then return ffi.string(buffer) end; return nil end) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidConsumeNotificationReply"] end); if ok then rawset(M, "SeleneCoreAndroidConsumeNotificationReply", function() local buffer = ffi.new('char[4096]'); if value(buffer, 4096) ~= 0 then return ffi.string(buffer) end; return nil end) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidExitApplication"] end); if ok then rawset(M, "SeleneCoreAndroidExitApplication", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidGetAccelerometer"] end); if ok then rawset(M, "SeleneCoreAndroidGetAccelerometer", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetAccelerometerX"] end); if ok then rawset(M, "SeleneCoreAndroidGetAccelerometerX", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetAccelerometerY"] end); if ok then rawset(M, "SeleneCoreAndroidGetAccelerometerY", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetAccelerometerZ"] end); if ok then rawset(M, "SeleneCoreAndroidGetAccelerometerZ", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidGetGyroscope"] end); if ok then rawset(M, "SeleneCoreAndroidGetGyroscope", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetGyroscopeX"] end); if ok then rawset(M, "SeleneCoreAndroidGetGyroscopeX", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetGyroscopeY"] end); if ok then rawset(M, "SeleneCoreAndroidGetGyroscopeY", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetGyroscopeZ"] end); if ok then rawset(M, "SeleneCoreAndroidGetGyroscopeZ", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetLastSoftKeyCode"] end); if ok then rawset(M, "SeleneCoreAndroidGetLastSoftKeyCode", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetLastSoftKeyLabel"] end); if ok then rawset(M, "SeleneCoreAndroidGetLastSoftKeyLabel", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetLastSoftKeyUnicode"] end); if ok then rawset(M, "SeleneCoreAndroidGetLastSoftKeyUnicode", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidGetOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidGetOrientation", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidGetRequestedOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidGetRequestedOrientation", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetSafMountCount"] end); if ok then rawset(M, "SeleneCoreAndroidGetSafMountCount", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetStartupGameAlias"] end); if ok then rawset(M, "SeleneCoreAndroidGetStartupGameAlias", function() local buffer = ffi.new('char[256]'); if value(buffer, 256) ~= 0 then return ffi.string(buffer) end; return nil end) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidHasNotificationPermission"] end); if ok then rawset(M, "SeleneCoreAndroidHasNotificationPermission", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidHideSoftKeyboard"] end); if ok then rawset(M, "SeleneCoreAndroidHideSoftKeyboard", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidRequestNotificationPermission"] end); if ok then rawset(M, "SeleneCoreAndroidRequestNotificationPermission", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorDisable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorDisable", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorEnable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorEnable", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorIsAvailable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorIsAvailable", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorsInitialize"] end); if ok then rawset(M, "SeleneCoreAndroidSensorsInitialize", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidSetOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidSetOrientation", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidSetStartupGameAlias"] end); if ok then rawset(M, "SeleneCoreAndroidSetStartupGameAlias", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidShowNotificationJson"] end); if ok then rawset(M, "SeleneCoreAndroidShowNotificationJson", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidShowSoftKeyboard"] end); if ok then rawset(M, "SeleneCoreAndroidShowSoftKeyboard", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidShowToast"] end); if ok then rawset(M, "SeleneCoreAndroidShowToast", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapability"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapability", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapabilityCount"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapabilityCount", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreGetPlatformName"] end); if ok then rawset(M, "SeleneCoreGetPlatformName", value) end end
