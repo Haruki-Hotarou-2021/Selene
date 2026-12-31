@@ -121,7 +121,7 @@ EM_JS(int, SeleneWebShowNotificationJson, (const char *json), {
     };
     if ("serviceWorker" in navigator) {
         const workerUrl = typeof data.service_worker_url === "string" && data.service_worker_url
-            ? data.service_worker_url : "selene-notifications-sw.js";
+            ? data.service_worker_url : "/selene-notifications-sw.js";
         try {
             navigator.serviceWorker.register(workerUrl).then(registration => {
                 globalThis.__seleneNotificationRegistrations[id] = registration;
