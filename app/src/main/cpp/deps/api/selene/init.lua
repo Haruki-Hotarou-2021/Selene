@@ -353,6 +353,11 @@ M.clear_last_soft_key=M.clearLastSoftKey
 return M
 
 end)()
+
+-- Keep require("selene.android") compatible without a standalone module.
+if package and type(package.loaded) == "table" then
+    package.loaded["selene.android"] = android
+end
 local platform = {
     getOS = function() return core.SeleneCoreGetPlatformName() end,
     isAndroid = function() return core.SeleneCoreIsAndroid() ~= 0 end,
