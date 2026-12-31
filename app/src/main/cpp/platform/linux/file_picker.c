@@ -114,8 +114,39 @@ static PickerBackend find_backend(char *executable, size_t executable_size)
     return PICKER_NONE;
 }
 
+static void mime_to_patterns(const char *mime, char *out, size_t cap)
+{
+    out[0] = '\0';
+    if (!mime || !*mime || strcmp(mime, "*/*") == 0) return;
+    FILE *fp = fopen("/usr/share/mime/globs2", "r");
+    if (!fp) return;
+    char line[1024];
+    size_t used = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        char *type = strchr(line, ':');
+        if (!type) continue;
+        type++;
+        char *glob = strchr(type, ':');
+        if (!glob) continue;
+        *glob++ = '\0';
+        glob[strcspn(glob, "\r\n")] = '\0';
+        char *wild = strstr(mime, "/*");
+        int match = wild ? (strncmp(type, mime, (size_t)(wild - mime)) == 0 &&
+                            type[wild - mime] == '/') : strcmp(type, mime) == 0;
+        if (!match || !*glob || strchr(glob, '/') || strchr(glob, ' ')) continue;
+        size_t n = strlen(glob);
+        if (used + n + (used ? 1 : 0) + 1 > cap) continue;
+        if (used) out[used++] = ' ';
+        memcpy(out + used, glob, n);
+        used += n;
+        out[used] = '\0';
+    }
+    fclose(fp);
+}
+
 static void launch_picker(PickerBackend backend, const char *executable,
-                          SeleneFilePickerMode mode, const char *suggested_name)
+                          SeleneFilePickerMode mode, const char *suggested_name,
+                          const char *patterns)
 {
     char *folder_zenity[] = {(char *)executable, "--file-selection", "--directory",
                              "--title=Select game folder", NULL};
@@ -124,12 +155,21 @@ static void launch_picker(PickerBackend backend, const char *executable,
                           "--title=Select game folder", NULL};
     char *folder_qarma[] = {(char *)executable, "--file-selection", "--directory",
                             "--title=Select game folder", NULL};
+    char filter_arg[1200];
+    snprintf(filter_arg, sizeof(filter_arg), "--file-filter=Supported files | %s", patterns ? patterns : "");
+    char *file_zenity_filtered[] = {(char *)executable, "--file-selection", filter_arg, NULL};
     char *file_zenity[] = {(char *)executable, "--file-selection", NULL};
+    char *save_zenity_filtered[] = {(char *)executable, "--file-selection", "--save",
+                           "--confirm-overwrite", filter_arg, NULL};
     char *save_zenity[] = {(char *)executable, "--file-selection", "--save",
                            "--confirm-overwrite", NULL};
+    char *file_kdialog_filtered[] = {(char *)executable, "--getopenfilename", ".", (char *)(patterns ? patterns : ""), NULL};
     char *file_kdialog[] = {(char *)executable, "--getopenfilename", ".", NULL};
+    char *save_kdialog_filtered[] = {(char *)executable, "--getsavefilename", ".", (char *)(patterns ? patterns : ""), NULL};
     char *save_kdialog[] = {(char *)executable, "--getsavefilename", ".", NULL};
+    char *file_yad_filtered[] = {(char *)executable, "--file-selection", filter_arg, NULL};
     char *file_yad[] = {(char *)executable, "--file-selection", NULL};
+    char *save_yad_filtered[] = {(char *)executable, "--file-selection", "--save", filter_arg, NULL};
     char *save_yad[] = {(char *)executable, "--file-selection", "--save", NULL};
 
     static char tkinter_script[] =
@@ -174,19 +214,19 @@ static void launch_picker(PickerBackend backend, const char *executable,
     }
     else if (mode == SELENE_PICKER_SAVE_FILE)
     {
-        if (backend == PICKER_ZENITY) execv(executable, save_zenity);
-        else if (backend == PICKER_KDIALOG) execv(executable, save_kdialog);
-        else if (backend == PICKER_YAD) execv(executable, save_yad);
-        else if (backend == PICKER_QARMA) execv(executable, save_zenity);
+        if (backend == PICKER_ZENITY) execv(executable, patterns && *patterns ? save_zenity_filtered : save_zenity);
+        else if (backend == PICKER_KDIALOG) execv(executable, patterns && *patterns ? save_kdialog_filtered : save_kdialog);
+        else if (backend == PICKER_YAD) execv(executable, patterns && *patterns ? save_yad_filtered : save_yad);
+        else if (backend == PICKER_QARMA) execv(executable, patterns && *patterns ? save_zenity_filtered : save_zenity);
     }
     else
     {
         if (backend == PICKER_ZENITY || backend == PICKER_QARMA)
-            execv(executable, file_zenity);
+            execv(executable, patterns && *patterns ? file_zenity_filtered : file_zenity);
         else if (backend == PICKER_KDIALOG)
-            execv(executable, file_kdialog);
+            execv(executable, patterns && *patterns ? file_kdialog_filtered : file_kdialog);
         else if (backend == PICKER_YAD)
-            execv(executable, file_yad);
+            execv(executable, patterns && *patterns ? file_yad_filtered : file_yad);
     }
 
     fprintf(stderr, "[Selene] Unable to execute Linux file picker '%s': %s\n",
@@ -198,9 +238,6 @@ int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
                                  const char *filter,
                                  const char *suggested_name)
 {
-    (void)filter;
-    
-
     if (s_child > 0 || s_pipe >= 0) return 0;
 
     char executable[4096];
@@ -212,6 +249,9 @@ int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
                 "yad, qarma, or Python 3 with Tkinter.\n");
         return 0;
     }
+
+    char patterns[4096];
+    mime_to_patterns(filter, patterns, sizeof(patterns));
 
     int fds[2];
     if (pipe(fds) != 0)
@@ -235,7 +275,7 @@ int SelenePlatformFilePickerOpen(SeleneFilePickerMode mode,
         if (dup2(fds[1], STDOUT_FILENO) < 0) _exit(127);
         close(fds[0]);
         close(fds[1]);
-        launch_picker(backend, executable, mode, suggested_name);
+        launch_picker(backend, executable, mode, suggested_name, patterns);
         _exit(127);
     }
 
