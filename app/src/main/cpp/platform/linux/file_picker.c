@@ -179,10 +179,12 @@ static void launch_picker(PickerBackend backend, const char *executable,
         " from tkinter import filedialog\n"
         " root=tk.Tk(); root.withdraw(); root.attributes('-topmost', True)\n"
         " mode=sys.argv[1] if len(sys.argv)>1 else 'open'\n"
-        " name=sys.argv[2] if len(sys.argv)>2 else ''\n"
-        " if mode=='folder': p=filedialog.askdirectory(title='Select game folder')\n"
-        " elif mode=='save': p=filedialog.asksaveasfilename(title='Save file', initialfile=name)\n"
-        " else: p=filedialog.askopenfilename(title='Open file')\n"
+        " name=sys.argv[2] if len(sys.argv)>2 else ''\\n"
+        " patterns=sys.argv[3].split() if len(sys.argv)>3 and sys.argv[3] else []\\n"
+        " types=[('Supported files', patterns)] if patterns else []\\n"
+        " if mode=='folder': p=filedialog.askdirectory(title='Select game folder')\\n"
+        " elif mode=='save': p=filedialog.asksaveasfilename(title='Save file', initialfile=name, filetypes=types)\\n"
+        " else: p=filedialog.askopenfilename(title='Open file', filetypes=types)\\n"
         " root.destroy()\n"
         " if p: print(p, flush=True)\n"
         "except Exception as e:\n"
@@ -193,7 +195,8 @@ static void launch_picker(PickerBackend backend, const char *executable,
                                mode == SELENE_PICKER_SAVE_FILE ? "save" : "open";
     char *tkinter_args[] = {(char *)executable, "-c", tkinter_script,
                             (char *)tkinter_mode,
-                            (char *)(suggested_name ? suggested_name : ""), NULL};
+                            (char *)(suggested_name ? suggested_name : ""),
+                            (char *)(patterns ? patterns : ""), NULL};
 
     if (backend == PICKER_TKINTER)
     {
