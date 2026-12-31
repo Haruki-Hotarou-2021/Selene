@@ -21,11 +21,14 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
+import java.util.ArrayList;
 
 public final class AndroidUI {
     private final NativeLoader activity;
     private static final int PERMISSION_REQUEST = 7412;
     private static final String ACTION_EXTRA = "selene.notification.action";
+    private final ArrayList<String> pendingNotifications = new ArrayList<>();
+    private boolean permissionRequestPending = false;
     public AndroidUI(NativeLoader activity) { this.activity = activity; }
 
     public void showToast(String text, int duration, int gravity, int backgroundColor, int textColor) {
@@ -52,9 +55,26 @@ public final class AndroidUI {
     }
     public boolean requestNotificationPermission() {
         if (hasNotificationPermission()) return true;
-        activity.runOnUiThread(() -> activity.requestPermissions(
-            new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST));
+        if (!permissionRequestPending) {
+            permissionRequestPending = true;
+            activity.runOnUiThread(() -> activity.requestPermissions(
+                new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST));
+        }
         return false;
+    }
+
+    public void onNotificationPermissionResult(int requestCode, int[] grantResults) {
+        if (requestCode != PERMISSION_REQUEST) return;
+        permissionRequestPending = false;
+        boolean granted = grantResults != null && grantResults.length > 0 &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED && hasNotificationPermission();
+        if (!granted) {
+            pendingNotifications.clear();
+            return;
+        }
+        ArrayList<String> queued = new ArrayList<>(pendingNotifications);
+        pendingNotifications.clear();
+        for (String json : queued) showNotificationJson(json);
     }
 
     private Bitmap bitmap(Object value) {
@@ -98,7 +118,11 @@ public final class AndroidUI {
     public void showNotificationJson(String json) {
         activity.runOnUiThread(() -> {
             try {
-                if (!hasNotificationPermission()) { requestNotificationPermission(); return; }
+                if (!hasNotificationPermission()) {
+                    pendingNotifications.add(json);
+                    requestNotificationPermission();
+                    return;
+                }
                 JSONObject o = new JSONObject(json);
                 int id = o.optInt("id", 1);
                 String channelId = o.optString("channel_id", "selene_default");

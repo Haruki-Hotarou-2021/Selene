@@ -155,6 +155,12 @@ public class NativeLoader extends NativeActivity {
 
     // SAF picker results are handled exclusively by SeleneSafBridge.
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (androidUI != null) androidUI.onNotificationPermissionResult(requestCode, grantResults);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (seleneSafBridge != null) {
             seleneSafBridge.onActivityResult(requestCode, resultCode, data);
