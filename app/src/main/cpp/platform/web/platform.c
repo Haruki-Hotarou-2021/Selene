@@ -29,10 +29,36 @@ int SelenePlatformAndroidGetLastSoftKeyCode(void) { return 0; }
 int SelenePlatformAndroidGetLastSoftKeyLabel(void) { return 0; }
 int SelenePlatformAndroidGetLastSoftKeyUnicode(void) { return 0; }
 int SelenePlatformAndroidClearLastSoftKey(void) { return 0; }
+EM_JS(int, SeleneWebShowToast, (const char *text, int duration, int gravity, int background, int foreground), {
+    if (typeof document === "undefined" || !document.body || !text) return 0;
+    const message = UTF8ToString(text);
+    if (!message) return 0;
+    try {
+        const old = document.getElementById("selene-toast");
+        if (old) old.remove();
+        const toast = document.createElement("div");
+        toast.id = "selene-toast";
+        toast.textContent = message;
+        toast.setAttribute("role", "status");
+        toast.setAttribute("aria-live", "polite");
+        const cssColor = value => "#" + (value >>> 0).toString(16).padStart(8, "0").slice(-6);
+        const bg = background ? cssColor(background) : "#323232";
+        const fg = foreground ? cssColor(foreground) : "#ffffff";
+        const position = gravity === 2 ? "top:24px;" :
+            gravity === 1 ? "top:50%;margin-top:-24px;" : "bottom:24px;";
+        toast.style.cssText = "position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);" +
+            "max-width:min(90vw,560px);padding:12px 18px;border-radius:8px;box-shadow:0 3px 18px #0006;" +
+            "font:14px sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;" +
+            "background:" + bg + ";color:" + fg + ";" + position;
+        document.body.appendChild(toast);
+        setTimeout(() => { if (toast.parentNode) toast.remove(); }, duration === 1 ? 3500 : 2000);
+        return 1;
+    } catch (error) { return 0; }
+});
+
 int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground)
 {
-    (void)text; (void)duration; (void)gravity; (void)background; (void)foreground;
-    return 0;
+    return text ? SeleneWebShowToast(text, duration, gravity, background, foreground) : 0;
 }
 
 EM_JS(int, SeleneWebShowNotificationJson, (const char *json), {
@@ -113,13 +139,15 @@ const char *SelenePlatformGetName(void)
 }
 
 static const char *const s_platform_capabilities[] = {
-    "android.notifications"
+    "android.notifications",
+    "android.toast"
 };
 
 int SelenePlatformHasCapability(const char *capability)
 {
     if (capability == NULL) return 0;
-    return strcmp(capability, s_platform_capabilities[0]) == 0;
+    return strcmp(capability, s_platform_capabilities[0]) == 0 ||
+        strcmp(capability, s_platform_capabilities[1]) == 0;
 }
 
 const char *const *SelenePlatformGetCapabilities(size_t *count)
