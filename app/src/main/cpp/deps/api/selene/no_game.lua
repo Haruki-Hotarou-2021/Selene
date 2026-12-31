@@ -36,11 +36,10 @@ local function try_require(name)
 end
 
 local rl = try_require("raylib")
-local ffi = try_require("ffi") or require("ffi")
+local vfs_native = try_require("selene.core") or {}
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 local launcher = try_require("selene.launcher") or try_require("launcher")
-local android = try_require("selene.android")
 
 --- Log tolerante a falhas.
 local function log(message)
@@ -75,7 +74,7 @@ local C = ui.colors
 local TAP_SLOP = 14
 
 -- The selected SAF game must survive NoGame screen reconstruction. The
--- bootstrap and this screen may re-enter independently after launcher.home().
+-- bootstrap and this screen may re-enter independently after the root scene returns.
 local selected_game_alias = nil
 
 local state = {
@@ -127,10 +126,8 @@ local function quit()
     -- unresponsive surface). NoGame also clears only the startup selection;
     -- SAF grants and mounts remain intact.
     if rawget(_G, "__selene_platform") == "android" then
-        if android and type(android.exitApplication) == "function" then
-            local ok, result = pcall(android.exitApplication, true)
-            if ok and result then return end
-        end
+        local ok, result = pcall(vfs_native.SeleneCoreAndroidExitApplication, 1)
+        if ok and result ~= 0 then return end
         log("não foi possível solicitar o encerramento da Activity Android")
         return
     end
@@ -178,8 +175,8 @@ local function finish_picked_folder(load, alias)
     -- as the default IO alias. This keeps main.lua and every relative asset
     -- anchored to the folder returned by the picker.
     local configured, config_err = pcall(function()
-        ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
-        ffi.C.SeleneVFSSetGameRootSAF(alias, "")
+        vfs_native.SeleneVFSSetDefaultSAFAlias(alias)
+        vfs_native.SeleneVFSSetGameRootSAF(alias, "")
     end)
     if not configured then
         state.busy = false
@@ -190,12 +187,10 @@ local function finish_picked_folder(load, alias)
 
     local main_path = tostring(alias) .. ":/main.lua"
     local exists_ok, exists = pcall(function()
-        return ffi.C.SeleneVFSFileExists(main_path) ~= 0
+        return vfs_native.SeleneVFSFileExists(main_path)
     end)
     if not exists_ok or not exists then
-        if android and type(android.setStartupGameAlias) == "function" then
-            pcall(android.setStartupGameAlias, "")
-        end
+        pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, "")
         selected_game_alias = nil
         state.selected_alias = nil
         _G.SAF_ALIAS = nil
@@ -208,9 +203,7 @@ local function finish_picked_folder(load, alias)
 
     -- Persist before entering the blocking game loop: the in-game Sair
     -- action may finish the Activity before this function resumes.
-    if android and type(android.setStartupGameAlias) == "function" then
-        pcall(android.setStartupGameAlias, alias)
-    end
+    pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, alias)
 
     local loaded, err = load(main_path)
     if loaded then
@@ -224,15 +217,13 @@ local function finish_picked_folder(load, alias)
 
     -- A failed selection must not become the next startup target or remain
     -- as the implicit VFS root for a later Retry.
-    if android and type(android.setStartupGameAlias) == "function" then
-        pcall(android.setStartupGameAlias, "")
-    end
+    pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, "")
     selected_game_alias = nil
     state.selected_alias = nil
     _G.SAF_ALIAS = nil
     pcall(function()
-        ffi.C.SeleneVFSClearGameRoot()
-        ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+        vfs_native.SeleneVFSClearGameRoot()
+        vfs_native.SeleneVFSSetDefaultSAFAlias(nil)
     end)
     state.busy = false
     state.picker_pending = false
@@ -301,9 +292,9 @@ local function retry(load)
     local retry_path = "main.lua"
     if alias then
         local configured, exists = pcall(function()
-            ffi.C.SeleneVFSSetDefaultSAFAlias(alias)
-            ffi.C.SeleneVFSSetGameRootSAF(alias, "")
-            return ffi.C.SeleneVFSFileExists(alias .. ":/main.lua") ~= 0
+            vfs_native.SeleneVFSSetDefaultSAFAlias(alias)
+            vfs_native.SeleneVFSSetGameRootSAF(alias, "")
+            return vfs_native.SeleneVFSFileExists(alias .. ":/main.lua")
         end)
         if not configured then
             error("Selene VFS: não foi possível restaurar a raiz SAF: " ..
@@ -315,12 +306,10 @@ local function retry(load)
             selected_game_alias = nil
             state.selected_alias = nil
             _G.SAF_ALIAS = nil
-            if android and type(android.setStartupGameAlias) == "function" then
-                pcall(android.setStartupGameAlias, "")
-            end
+            pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, "")
             pcall(function()
-                ffi.C.SeleneVFSClearGameRoot()
-                ffi.C.SeleneVFSSetDefaultSAFAlias(nil)
+                vfs_native.SeleneVFSClearGameRoot()
+                vfs_native.SeleneVFSSetDefaultSAFAlias(nil)
             end)
             return false
         end
@@ -610,29 +599,16 @@ local function process_dropped_files(load)
     local platform = rawget(_G, "__selene_platform") or ""
     local set_game_path = rawget(_G, "__selene_set_desktop_game_path")
     if platform ~= "linux" or type(set_game_path) ~= "function"
-        or type(rl.IsFileDropped) ~= "function"
-        or not rl.IsFileDropped() then
+        or type(vfs_native.SeleneCoreTakeDroppedFile) ~= "function" then
         return false
     end
 
-    local dropped = rl.LoadDroppedFiles()
-    local selected = nil
-    local count = tonumber(dropped.count) or 0
+    -- Core owns the native Raylib FilePathList and releases it before
+    -- returning a plain Lua string across the public binding boundary.
+    local selected = vfs_native.SeleneCoreTakeDroppedFile()
 
-    for i = 0, count - 1 do
-        local raw_path = dropped.paths[i]
-        local path = raw_path ~= nil and ffi.string(raw_path) or nil
-        if path and path ~= "" then
-            -- The native VFS validates whether this is a game directory
-            -- or a direct path to main.lua.
-            selected = path
-            break
-        end
-    end
-
-    rl.UnloadDroppedFiles(dropped)
-
-    if not selected then
+    if selected == nil then return false end
+    if selected == "" then
         state.status = "Arquivo inválido"
         state.detail = "Arraste uma pasta com main.lua ou o próprio main.lua."
         return false

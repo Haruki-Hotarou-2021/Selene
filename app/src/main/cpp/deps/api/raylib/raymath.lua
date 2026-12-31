@@ -1,7 +1,7 @@
 -- AUTO-GENERATED FILE.
 -- Module: raymath
 -- Raylib version: 6.5-dev
--- Binding generator: 3.0.0
+-- Binding generator: 3.2.0
 -- DO NOT EDIT MANUALLY.
 
 local ffi = require("ffi")

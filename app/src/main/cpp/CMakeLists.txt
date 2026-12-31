@@ -54,24 +54,24 @@ endif()
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(SELENE_NETWORK_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/network")
 file(MAKE_DIRECTORY "${SELENE_NETWORK_GENERATED_DIR}")
-# Pass relative paths to Python. MSYS/MinGW may reinterpret absolute
-# drive-letter arguments (for example D:/...) as paths relative to its
-# current directory, breaking the Windows x86 configure step.
-file(RELATIVE_PATH SELENE_NETWORK_EMBED_SCRIPT
-    "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/tools/embed_network_modules.py")
+# The central Lua binding generator owns all generated runtime preload code.
+# Relative paths keep MSYS/MinGW drive-letter handling reliable.
+file(RELATIVE_PATH SELENE_BINDING_GENERATOR
+    "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/tools/generate_lua_bindings.py")
 file(RELATIVE_PATH SELENE_NETWORK_LUASOCKET_SRC
     "${CMAKE_BINARY_DIR}" "${selene_luasocket_SOURCE_DIR}/src")
-file(RELATIVE_PATH SELENE_NETWORK_GENERATED_HEADER
-    "${CMAKE_BINARY_DIR}" "${SELENE_NETWORK_GENERATED_DIR}/network_lua_modules.h")
+file(RELATIVE_PATH SELENE_NETWORK_GENERATED_DIR_REL
+    "${CMAKE_BINARY_DIR}" "${SELENE_NETWORK_GENERATED_DIR}")
 execute_process(
     COMMAND "${Python3_EXECUTABLE}"
-        "${SELENE_NETWORK_EMBED_SCRIPT}"
-        "${SELENE_NETWORK_LUASOCKET_SRC}"
-        "${SELENE_NETWORK_GENERATED_HEADER}"
+        "${SELENE_BINDING_GENERATOR}"
+        --network-only
+        --network-luasocket-src "${SELENE_NETWORK_LUASOCKET_SRC}"
+        --network-output-dir "${SELENE_NETWORK_GENERATED_DIR_REL}"
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
-    RESULT_VARIABLE SELENE_NETWORK_EMBED_RESULT)
-if(NOT SELENE_NETWORK_EMBED_RESULT EQUAL 0)
-    message(FATAL_ERROR "Failed to embed LuaSocket Lua modules.")
+    RESULT_VARIABLE SELENE_BINDING_GENERATOR_RESULT)
+if(NOT SELENE_BINDING_GENERATOR_RESULT EQUAL 0)
+    message(FATAL_ERROR "Central Lua binding generator failed to generate runtime network modules.")
 endif()
 
 set(SELENE_NETWORK_COMMON_SOURCES
@@ -98,7 +98,8 @@ set(SELENE_NETWORK_COMMON_SOURCES
     "${selene_enet_SOURCE_DIR}/protocol.c")
 
 function(selene_add_network_support target)
-    target_sources(${target} PRIVATE ${SELENE_NETWORK_COMMON_SOURCES})
+    target_sources(${target} PRIVATE ${SELENE_NETWORK_COMMON_SOURCES}
+        "${SELENE_NETWORK_GENERATED_DIR}/network_modules.c")
     target_include_directories(${target} PRIVATE
         "${selene_luasocket_SOURCE_DIR}/src"
         "${selene_enet_SOURCE_DIR}/include"
@@ -150,6 +151,12 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     message(STATUS "Selene desktop build: ${SELENE_PLATFORM_NAME}")
 
     # Raylib desktop backend.
+    # GLFW maps mouse buttons to touch points. Its upstream release callback
+    # leaves Touch.pointCount at 1 after the mouse button is released, which
+    # makes GetTouchPointCount() report a permanently active touch on Linux.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        include(${CMAKE_SOURCE_DIR}/platform/linux/patch_raylib_linux.cmake)
+    endif()
     set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)

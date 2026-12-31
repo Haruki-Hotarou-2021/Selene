@@ -1,4 +1,69 @@
+#include <string.h>
 #include "../platform.h"
+#include "raylib.h"
+#include "saf.h"
+
+/* Android service adapter implementation. */
+extern void SeleneAndroidSensorsInitialize(void);
+extern void SeleneAndroidSensorEnable(int sensor);
+extern void SeleneAndroidSensorDisable(int sensor);
+extern int SeleneAndroidSensorIsAvailable(int sensor);
+extern Vector3 SeleneAndroidGetAccelerometerAxis(void);
+extern Vector3 SeleneAndroidGetGyroscopeAxis(void);
+int SelenePlatformAndroidSetOrientation(int orientation) { return SeleneAndroidSetScreenOrientation(orientation); }
+int SelenePlatformAndroidGetOrientation(void) { return SeleneAndroidGetScreenOrientation(); }
+int SelenePlatformAndroidGetRequestedOrientation(void) { return SeleneAndroidGetRequestedScreenOrientation(); }
+int SelenePlatformTakeDroppedFile(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return -1; }
+
+int SelenePlatformAndroidGetSafMountCount(void) { return SeleneSafMountCount(); }
+int SelenePlatformAndroidSetStartupGameAlias(const char *alias) { return SeleneSafSetStartupGameAlias(alias); }
+int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity) { return SeleneSafGetStartupGameAlias(out, capacity); }
+int SelenePlatformAndroidExitApplication(int clear_startup_game) { return SeleneAndroidExitApplication(clear_startup_game); }
+int SelenePlatformAndroidShowSoftKeyboard(void) { return SeleneAndroidShowSoftKeyboard(); }
+int SelenePlatformAndroidHideSoftKeyboard(void) { return SeleneAndroidHideSoftKeyboard(); }
+int SelenePlatformAndroidGetLastSoftKeyCode(void) { return SeleneAndroidGetLastSoftKeyCode(); }
+int SelenePlatformAndroidGetLastSoftKeyLabel(void) { return SeleneAndroidGetLastSoftKeyLabel(); }
+int SelenePlatformAndroidGetLastSoftKeyUnicode(void) { return SeleneAndroidGetLastSoftKeyUnicode(); }
+int SelenePlatformAndroidClearLastSoftKey(void) { return SeleneAndroidClearLastSoftKey(); }
+int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground) { return SeleneAndroidShowToast(text, duration, gravity, background, foreground); }
+int SelenePlatformAndroidShowNotificationJson(const char *json) { return SeleneAndroidShowNotificationJson(json); }
+int SelenePlatformAndroidCancelNotification(int id) { return SeleneAndroidCancelNotification(id); }
+int SelenePlatformAndroidCancelAllNotifications(void) { return SeleneAndroidCancelAllNotifications(); }
+int SelenePlatformAndroidRequestNotificationPermission(void) { return SeleneAndroidRequestNotificationPermission(); }
+int SelenePlatformAndroidHasNotificationPermission(void) { return SeleneAndroidHasNotificationPermission(); }
+static int SelenePlatformAndroidCopyConsumedString(const char *value, char *out, size_t capacity)
+{
+    size_t length;
+    if (out == NULL || capacity == 0) return 0;
+    out[0] = '\0';
+    if (value == NULL) return 0;
+    length = strlen(value);
+    if (length + 1 > capacity) return 0;
+    memcpy(out, value, length + 1);
+    return 1;
+}
+int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity)
+{
+    return SelenePlatformAndroidCopyConsumedString(SeleneAndroidConsumeNotificationReply(), out, capacity);
+}
+int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity)
+{
+    return SelenePlatformAndroidCopyConsumedString(SeleneAndroidConsumeNotificationAction(), out, capacity);
+}
+float SelenePlatformAndroidGetAccelerometerX(void) { return SeleneAndroidGetAccelerometerAxis().x; }
+float SelenePlatformAndroidGetAccelerometerY(void) { return SeleneAndroidGetAccelerometerAxis().y; }
+float SelenePlatformAndroidGetAccelerometerZ(void) { return SeleneAndroidGetAccelerometerAxis().z; }
+float SelenePlatformAndroidGetGyroscopeX(void) { return SeleneAndroidGetGyroscopeAxis().x; }
+float SelenePlatformAndroidGetGyroscopeY(void) { return SeleneAndroidGetGyroscopeAxis().y; }
+float SelenePlatformAndroidGetGyroscopeZ(void) { return SeleneAndroidGetGyroscopeAxis().z; }
+void SelenePlatformAndroidSensorsInitialize(void) { SeleneAndroidSensorsInitialize(); }
+void SelenePlatformAndroidSensorEnable(int sensor) { SeleneAndroidSensorEnable(sensor); }
+void SelenePlatformAndroidSensorDisable(int sensor) { SeleneAndroidSensorDisable(sensor); }
+int SelenePlatformAndroidSensorIsAvailable(int sensor) { return SeleneAndroidSensorIsAvailable(sensor) ? 1 : 0; }
+void SelenePlatformAndroidGetAccelerometer(float *x, float *y, float *z) { Vector3 v = SeleneAndroidGetAccelerometerAxis(); if (x) *x=v.x; if (y) *y=v.y; if (z) *z=v.z; }
+void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z) { Vector3 v = SeleneAndroidGetGyroscopeAxis(); if (x) *x=v.x; if (y) *y=v.y; if (z) *z=v.z; }
+
+
 
 #include "physfs.h"
 #include "raylib.h"
@@ -6,12 +71,51 @@
 #include <android/log.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <string.h>
 
 /* Lifecycle hooks are implemented by the Selene Android adapter. */
 extern void SeleneAndroidLifecycleSetHandlers(void (*resize_fn)(int, int), void (*focus_fn)(int));
 extern void SeleneAndroidInstallLifecycleHooks(void);
 extern void SeleneAndroidUninstallLifecycleHooks(void);
 extern void SeleneAndroidLifecyclePump(void);
+
+
+/* -------------------------------------------------------------------------
+ * Platform identity and native capability registry
+ * ------------------------------------------------------------------------- */
+
+static const char *const s_platform_capabilities[] = {
+    "android.orientation",
+    "android.sensors",
+    "android.soft_keyboard",
+    "android.vibration",
+    "android.notifications",
+    "android.toast",
+    "android.saf",
+    "android.app.exit"
+};
+
+const char *SelenePlatformGetName(void)
+{
+    return "android";
+}
+
+int SelenePlatformHasCapability(const char *capability)
+{
+    if (capability == NULL) return 0;
+    for (size_t i = 0; i < sizeof(s_platform_capabilities) / sizeof(s_platform_capabilities[0]); ++i)
+    {
+        if (strcmp(capability, s_platform_capabilities[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+const char *const *SelenePlatformGetCapabilities(size_t *count)
+{
+    if (count != NULL)
+        *count = sizeof(s_platform_capabilities) / sizeof(s_platform_capabilities[0]);
+    return s_platform_capabilities;
+}
 
 /* -------------------------------------------------------------------------
  * Platform logging

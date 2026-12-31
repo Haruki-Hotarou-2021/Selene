@@ -1,9 +1,88 @@
 #include "../platform.h"
 #include "physfs.h"
+#include "raylib.h"
 #include <stdint.h>
 
 #include <stdio.h>
 #include <stdarg.h>
+#include <string.h>
+
+
+/* Android-only services are safe no-ops on this platform. */
+int SelenePlatformAndroidSetOrientation(int orientation) { (void)orientation; return 0; }
+int SelenePlatformAndroidGetOrientation(void) { return -1; }
+int SelenePlatformAndroidGetRequestedOrientation(void) { return -1; }
+void SelenePlatformAndroidSensorsInitialize(void) {}
+void SelenePlatformAndroidSensorEnable(int sensor) { (void)sensor; }
+void SelenePlatformAndroidSensorDisable(int sensor) { (void)sensor; }
+int SelenePlatformAndroidSensorIsAvailable(int sensor) { (void)sensor; return 0; }
+void SelenePlatformAndroidGetAccelerometer(float *x, float *y, float *z) { if (x) *x=0; if (y) *y=0; if (z) *z=0; }
+void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z) { if (x) *x=0; if (y) *y=0; if (z) *z=0; }
+
+int SelenePlatformAndroidGetSafMountCount(void) { return 0; }
+int SelenePlatformAndroidSetStartupGameAlias(const char *alias) { (void)alias; return 0; }
+int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+int SelenePlatformAndroidExitApplication(int clear_startup_game) { (void)clear_startup_game; return 0; }
+int SelenePlatformAndroidShowSoftKeyboard(void) { return 0; }
+int SelenePlatformAndroidHideSoftKeyboard(void) { return 0; }
+int SelenePlatformAndroidGetLastSoftKeyCode(void) { return 0; }
+int SelenePlatformAndroidGetLastSoftKeyLabel(void) { return 0; }
+int SelenePlatformAndroidGetLastSoftKeyUnicode(void) { return 0; }
+int SelenePlatformAndroidClearLastSoftKey(void) { return 0; }
+int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground) { (void)text; (void)duration; (void)gravity; (void)background; (void)foreground; return 0; }
+int SelenePlatformAndroidShowNotificationJson(const char *json) { (void)json; return 0; }
+int SelenePlatformAndroidCancelNotification(int id) { (void)id; return 0; }
+int SelenePlatformAndroidCancelAllNotifications(void) { return 0; }
+int SelenePlatformAndroidRequestNotificationPermission(void) { return 0; }
+int SelenePlatformAndroidHasNotificationPermission(void) { return 0; }
+int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
+float SelenePlatformAndroidGetAccelerometerY(void) { return 0.0f; }
+float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
+float SelenePlatformAndroidGetGyroscopeX(void) { return 0.0f; }
+float SelenePlatformAndroidGetGyroscopeY(void) { return 0.0f; }
+float SelenePlatformAndroidGetGyroscopeZ(void) { return 0.0f; }
+
+int SelenePlatformTakeDroppedFile(char *out, size_t capacity)
+{
+    FilePathList dropped;
+    size_t length;
+    int result = -1;
+    if (out == NULL || capacity == 0) return 0;
+    out[0] = '\0';
+    if (!IsFileDropped()) return -1;
+    result = 0;
+    dropped = LoadDroppedFiles();
+    if (dropped.count > 0 && dropped.paths != NULL && dropped.paths[0] != NULL)
+    {
+        length = strlen(dropped.paths[0]);
+        if (length + 1 <= capacity)
+        {
+            memcpy(out, dropped.paths[0], length + 1);
+            result = 1;
+        }
+    }
+    UnloadDroppedFiles(dropped);
+    return result;
+}
+
+const char *SelenePlatformGetName(void)
+{
+    return "linux";
+}
+
+int SelenePlatformHasCapability(const char *capability)
+{
+    (void)capability;
+    return 0;
+}
+
+const char *const *SelenePlatformGetCapabilities(size_t *count)
+{
+    if (count != NULL) *count = 0;
+    return NULL;
+}
 
 static void SelenePlatformSetLuaIdentity(lua_State *L)
 {

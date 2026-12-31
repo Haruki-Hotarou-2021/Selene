@@ -1,9 +1,52 @@
 import unittest
+import tempfile
+from pathlib import Path
 
 import generate_lua_bindings as generator
 
 
 class BindingGeneratorTests(unittest.TestCase):
+    def test_manifest_runtime_modules_generate_native_and_lua_preload_entries(self):
+        runtime = {
+            "id": "network",
+            "lua_modules": [{"name": "socket.http", "file": "http.lua"}],
+            "native_modules": [{"name": "socket.core", "symbol": "luaopen_socket_core"}],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "http.lua").write_text("return { request = function() end }", encoding="utf-8")
+            header, source = generator.render_runtime_module_sources(runtime, root)
+        self.assertIn("SeleneRegisterNetworkModules", header)
+        self.assertIn("luaopen_socket_core", source)
+        self.assertIn("socket.core", source)
+        self.assertIn("socket.http", source)
+        self.assertIn("luaL_loadbuffer", source)
+        self.assertIn("selene_preload_socket_http", source)
+
+    def test_runtime_module_generation_fails_for_missing_source(self):
+        runtime = {
+            "id": "network",
+            "lua_modules": [{"name": "socket", "file": "socket.lua"}],
+            "native_modules": [],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(RuntimeError):
+                generator.render_runtime_module_sources(runtime, Path(temporary))
+
+    def test_rlparser_json_decodes_legacy_windows_1252_comments(self):
+        raw = b'{"description":"caf' + bytes([0xE9]) + b'"}'
+        data = generator.decode_rlparser_json(raw, Path("rlgl.json"))
+        self.assertEqual(data["description"], "café")
+
+    def test_rlparser_json_preserves_valid_utf8(self):
+        raw = '{"description":"café"}'.encode("utf-8")
+        data = generator.decode_rlparser_json(raw, Path("raylib.json"))
+        self.assertEqual(data["description"], "café")
+
+    def test_rlparser_json_still_rejects_invalid_json(self):
+        with self.assertRaises(RuntimeError):
+            generator.decode_rlparser_json(b'{invalid}', Path("rlgl.json"))
+
     def test_numeric_macro_inventory_ignores_function_macros(self):
         source = """
 #define B2_LIMIT 16

@@ -29,6 +29,7 @@ int SeleneSafDeleteFile(const char *alias,const char *path);
 int SeleneAndroidVibrate(unsigned long long milliseconds, float intensity, int use_effect);
 int SeleneAndroidKeepScreenOn(int enabled);
 int SeleneAndroidGetScreenOrientation(void);
+int SeleneAndroidGetRequestedScreenOrientation(void);
 int SeleneAndroidSetScreenOrientation(int orientation);
 int SeleneAndroidShowSoftKeyboard(void);
 int SeleneAndroidHideSoftKeyboard(void);
