@@ -141,6 +141,7 @@ float SeleneCoreAndroidGetAccelerometerZ(void);
 float SeleneCoreAndroidGetGyroscopeX(void);
 float SeleneCoreAndroidGetGyroscopeY(void);
 float SeleneCoreAndroidGetGyroscopeZ(void);
+int SeleneCoreTakeDroppedFile(char* out, size_t capacity);
 const char* SeleneCoreGetPlatformName(void);
 int SeleneCoreIsAndroid(void);
 int SeleneCoreIsLinux(void);
@@ -189,9 +190,9 @@ do local ok, value = pcall(function() return C["SeleneCoreAndroidSetStartupGameA
 do local ok, value = pcall(function() return C["SeleneCoreAndroidShowNotificationJson"] end); if ok then rawset(M, "SeleneCoreAndroidShowNotificationJson", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidShowSoftKeyboard"] end); if ok then rawset(M, "SeleneCoreAndroidShowSoftKeyboard", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreAndroidShowToast"] end); if ok then rawset(M, "SeleneCoreAndroidShowToast", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapability"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapability", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapability"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapability", function(...) local result = value(...); return result ~= nil and ffi.string(result) or nil end) end end
 do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapabilityCount"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapabilityCount", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreGetPlatformName"] end); if ok then rawset(M, "SeleneCoreGetPlatformName", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreGetPlatformName"] end); if ok then rawset(M, "SeleneCoreGetPlatformName", function(...) local result = value(...); return result ~= nil and ffi.string(result) or nil end) end end
 do local ok, value = pcall(function() return C["SeleneCoreHasPlatformCapability"] end); if ok then rawset(M, "SeleneCoreHasPlatformCapability", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreInitialize"] end); if ok then rawset(M, "SeleneCoreInitialize", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreIsAndroid"] end); if ok then rawset(M, "SeleneCoreIsAndroid", value) end end
@@ -199,6 +200,7 @@ do local ok, value = pcall(function() return C["SeleneCoreIsLinux"] end); if ok 
 do local ok, value = pcall(function() return C["SeleneCoreIsWindows"] end); if ok then rawset(M, "SeleneCoreIsWindows", value) end end
 do local ok, value = pcall(function() return C["SeleneCorePump"] end); if ok then rawset(M, "SeleneCorePump", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreShutdown"] end); if ok then rawset(M, "SeleneCoreShutdown", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreTakeDroppedFile"] end); if ok then rawset(M, "SeleneCoreTakeDroppedFile", function() local buffer = ffi.new('char[4096]'); if value(buffer, 4096) ~= 0 then return ffi.string(buffer) end; return nil end) end end
 do local ok, value = pcall(function() return C["SeleneEventsEmit"] end); if ok then rawset(M, "SeleneEventsEmit", value) end end
 do local ok, value = pcall(function() return C["SeleneEventsInitialize"] end); if ok then rawset(M, "SeleneEventsInitialize", value) end end
 do local ok, value = pcall(function() return C["SeleneEventsPump"] end); if ok then rawset(M, "SeleneEventsPump", value) end end
