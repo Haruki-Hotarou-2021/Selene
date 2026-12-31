@@ -30,6 +30,7 @@ int SeleneAndroidVibrate(unsigned long long milliseconds, float intensity, int u
 int SeleneAndroidKeepScreenOn(int enabled);
 int SeleneAndroidGetScreenOrientation(void);
 int SeleneAndroidGetRequestedScreenOrientation(void);
+int SeleneAndroidGetRequestedScreenOrientation(void);
 int SeleneAndroidSetScreenOrientation(int orientation);
 int SeleneAndroidShowSoftKeyboard(void);
 int SeleneAndroidHideSoftKeyboard(void);

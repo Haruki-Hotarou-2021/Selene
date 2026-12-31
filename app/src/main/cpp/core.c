@@ -42,6 +42,25 @@ int SeleneCoreAndroidSensorIsAvailable(int sensor) { return SelenePlatformAndroi
 void SeleneCoreAndroidGetAccelerometer(float *x, float *y, float *z) { SelenePlatformAndroidGetAccelerometer(x, y, z); }
 void SeleneCoreAndroidGetGyroscope(float *x, float *y, float *z) { SelenePlatformAndroidGetGyroscope(x, y, z); }
 
+int SeleneCoreAndroidGetSafMountCount(void) { return SelenePlatformAndroidGetSafMountCount(); }
+int SeleneCoreAndroidSetStartupGameAlias(const char *alias) { return SelenePlatformAndroidSetStartupGameAlias(alias); }
+int SeleneCoreAndroidGetStartupGameAlias(char *out, size_t capacity) { return SelenePlatformAndroidGetStartupGameAlias(out, capacity); }
+int SeleneCoreAndroidExitApplication(int clear_startup_game) { return SelenePlatformAndroidExitApplication(clear_startup_game); }
+int SeleneCoreAndroidShowSoftKeyboard(void) { return SelenePlatformAndroidShowSoftKeyboard(); }
+int SeleneCoreAndroidHideSoftKeyboard(void) { return SelenePlatformAndroidHideSoftKeyboard(); }
+int SeleneCoreAndroidGetLastSoftKeyCode(void) { return SelenePlatformAndroidGetLastSoftKeyCode(); }
+int SeleneCoreAndroidGetLastSoftKeyLabel(void) { return SelenePlatformAndroidGetLastSoftKeyLabel(); }
+int SeleneCoreAndroidGetLastSoftKeyUnicode(void) { return SelenePlatformAndroidGetLastSoftKeyUnicode(); }
+int SeleneCoreAndroidClearLastSoftKey(void) { return SelenePlatformAndroidClearLastSoftKey(); }
+int SeleneCoreAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground) { return SelenePlatformAndroidShowToast(text, duration, gravity, background, foreground); }
+int SeleneCoreAndroidShowNotificationJson(const char *json) { return SelenePlatformAndroidShowNotificationJson(json); }
+int SeleneCoreAndroidCancelNotification(int id) { return SelenePlatformAndroidCancelNotification(id); }
+int SeleneCoreAndroidCancelAllNotifications(void) { return SelenePlatformAndroidCancelAllNotifications(); }
+int SeleneCoreAndroidRequestNotificationPermission(void) { return SelenePlatformAndroidRequestNotificationPermission(); }
+int SeleneCoreAndroidHasNotificationPermission(void) { return SelenePlatformAndroidHasNotificationPermission(); }
+int SeleneCoreAndroidConsumeNotificationReply(char *out, size_t capacity) { return SelenePlatformAndroidConsumeNotificationReply(out, capacity); }
+int SeleneCoreAndroidConsumeNotificationAction(char *out, size_t capacity) { return SelenePlatformAndroidConsumeNotificationAction(out, capacity); }
+
 int SeleneCoreInitialize(void)
 {
     if (s_core_initialized) return 1;

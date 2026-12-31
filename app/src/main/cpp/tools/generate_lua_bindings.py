@@ -5321,6 +5321,25 @@ def generate_core_lua_binding(parser: Path) -> None:
         "SeleneCoreAndroidSensorIsAvailable",
         "SeleneCoreAndroidGetAccelerometer",
         "SeleneCoreAndroidGetGyroscope",
+
+        "SeleneCoreAndroidGetSafMountCount",
+        "SeleneCoreAndroidSetStartupGameAlias",
+        "SeleneCoreAndroidGetStartupGameAlias",
+        "SeleneCoreAndroidExitApplication",
+        "SeleneCoreAndroidShowSoftKeyboard",
+        "SeleneCoreAndroidHideSoftKeyboard",
+        "SeleneCoreAndroidGetLastSoftKeyCode",
+        "SeleneCoreAndroidGetLastSoftKeyLabel",
+        "SeleneCoreAndroidGetLastSoftKeyUnicode",
+        "SeleneCoreAndroidClearLastSoftKey",
+        "SeleneCoreAndroidShowToast",
+        "SeleneCoreAndroidShowNotificationJson",
+        "SeleneCoreAndroidCancelNotification",
+        "SeleneCoreAndroidCancelAllNotifications",
+        "SeleneCoreAndroidRequestNotificationPermission",
+        "SeleneCoreAndroidHasNotificationPermission",
+        "SeleneCoreAndroidConsumeNotificationReply",
+        "SeleneCoreAndroidConsumeNotificationAction",
     }
     missing_functions = sorted(required_functions - parsed_functions)
     if missing_functions:

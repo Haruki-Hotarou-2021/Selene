@@ -31,6 +31,26 @@ int SelenePlatformAndroidSensorIsAvailable(int sensor);
 void SelenePlatformAndroidGetAccelerometer(float *x, float *y, float *z);
 void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z);
 
+/* Android services routed through Core; string results are copied into caller buffers. */
+int SelenePlatformAndroidGetSafMountCount(void);
+int SelenePlatformAndroidSetStartupGameAlias(const char *alias);
+int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity);
+int SelenePlatformAndroidExitApplication(int clear_startup_game);
+int SelenePlatformAndroidShowSoftKeyboard(void);
+int SelenePlatformAndroidHideSoftKeyboard(void);
+int SelenePlatformAndroidGetLastSoftKeyCode(void);
+int SelenePlatformAndroidGetLastSoftKeyLabel(void);
+int SelenePlatformAndroidGetLastSoftKeyUnicode(void);
+int SelenePlatformAndroidClearLastSoftKey(void);
+int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground);
+int SelenePlatformAndroidShowNotificationJson(const char *json);
+int SelenePlatformAndroidCancelNotification(int id);
+int SelenePlatformAndroidCancelAllNotifications(void);
+int SelenePlatformAndroidRequestNotificationPermission(void);
+int SelenePlatformAndroidHasNotificationPermission(void);
+int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity);
+int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity);
+
 /* Platform identity and capability metadata, implemented by each adapter. */
 const char *SelenePlatformGetName(void);
 int SelenePlatformHasCapability(const char *capability);

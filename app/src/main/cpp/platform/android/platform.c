@@ -12,6 +12,42 @@ extern Vector3 SeleneAndroidGetGyroscopeAxis(void);
 int SelenePlatformAndroidSetOrientation(int orientation) { return SeleneAndroidSetScreenOrientation(orientation); }
 int SelenePlatformAndroidGetOrientation(void) { return SeleneAndroidGetScreenOrientation(); }
 int SelenePlatformAndroidGetRequestedOrientation(void) { return SeleneAndroidGetRequestedScreenOrientation(); }
+
+int SelenePlatformAndroidGetSafMountCount(void) { return SeleneSafMountCount(); }
+int SelenePlatformAndroidSetStartupGameAlias(const char *alias) { return SeleneSafSetStartupGameAlias(alias); }
+int SelenePlatformAndroidGetStartupGameAlias(char *out, size_t capacity) { return SeleneSafGetStartupGameAlias(out, capacity); }
+int SelenePlatformAndroidExitApplication(int clear_startup_game) { return SeleneAndroidExitApplication(clear_startup_game); }
+int SelenePlatformAndroidShowSoftKeyboard(void) { return SeleneAndroidShowSoftKeyboard(); }
+int SelenePlatformAndroidHideSoftKeyboard(void) { return SeleneAndroidHideSoftKeyboard(); }
+int SelenePlatformAndroidGetLastSoftKeyCode(void) { return SeleneAndroidGetLastSoftKeyCode(); }
+int SelenePlatformAndroidGetLastSoftKeyLabel(void) { return SeleneAndroidGetLastSoftKeyLabel(); }
+int SelenePlatformAndroidGetLastSoftKeyUnicode(void) { return SeleneAndroidGetLastSoftKeyUnicode(); }
+int SelenePlatformAndroidClearLastSoftKey(void) { return SeleneAndroidClearLastSoftKey(); }
+int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground) { return SeleneAndroidShowToast(text, duration, gravity, background, foreground); }
+int SelenePlatformAndroidShowNotificationJson(const char *json) { return SeleneAndroidShowNotificationJson(json); }
+int SelenePlatformAndroidCancelNotification(int id) { return SeleneAndroidCancelNotification(id); }
+int SelenePlatformAndroidCancelAllNotifications(void) { return SeleneAndroidCancelAllNotifications(); }
+int SelenePlatformAndroidRequestNotificationPermission(void) { return SeleneAndroidRequestNotificationPermission(); }
+int SelenePlatformAndroidHasNotificationPermission(void) { return SeleneAndroidHasNotificationPermission(); }
+static int SelenePlatformAndroidCopyConsumedString(const char *value, char *out, size_t capacity)
+{
+    size_t length;
+    if (out == NULL || capacity == 0) return 0;
+    out[0] = '\0';
+    if (value == NULL) return 0;
+    length = strlen(value);
+    if (length + 1 > capacity) return 0;
+    memcpy(out, value, length + 1);
+    return 1;
+}
+int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity)
+{
+    return SelenePlatformAndroidCopyConsumedString(SeleneAndroidConsumeNotificationReply(), out, capacity);
+}
+int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity)
+{
+    return SelenePlatformAndroidCopyConsumedString(SeleneAndroidConsumeNotificationAction(), out, capacity);
+}
 void SelenePlatformAndroidSensorsInitialize(void) { SeleneAndroidSensorsInitialize(); }
 void SelenePlatformAndroidSensorEnable(int sensor) { SeleneAndroidSensorEnable(sensor); }
 void SelenePlatformAndroidSensorDisable(int sensor) { SeleneAndroidSensorDisable(sensor); }

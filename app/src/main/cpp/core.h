@@ -37,6 +37,26 @@ int SeleneCoreAndroidSensorIsAvailable(int sensor);
 void SeleneCoreAndroidGetAccelerometer(float *x, float *y, float *z);
 void SeleneCoreAndroidGetGyroscope(float *x, float *y, float *z);
 
+/* Android services routed through Core; string results are copied into caller buffers. */
+int SeleneCoreAndroidGetSafMountCount(void);
+int SeleneCoreAndroidSetStartupGameAlias(const char *alias);
+int SeleneCoreAndroidGetStartupGameAlias(char *out, size_t capacity);
+int SeleneCoreAndroidExitApplication(int clear_startup_game);
+int SeleneCoreAndroidShowSoftKeyboard(void);
+int SeleneCoreAndroidHideSoftKeyboard(void);
+int SeleneCoreAndroidGetLastSoftKeyCode(void);
+int SeleneCoreAndroidGetLastSoftKeyLabel(void);
+int SeleneCoreAndroidGetLastSoftKeyUnicode(void);
+int SeleneCoreAndroidClearLastSoftKey(void);
+int SeleneCoreAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground);
+int SeleneCoreAndroidShowNotificationJson(const char *json);
+int SeleneCoreAndroidCancelNotification(int id);
+int SeleneCoreAndroidCancelAllNotifications(void);
+int SeleneCoreAndroidRequestNotificationPermission(void);
+int SeleneCoreAndroidHasNotificationPermission(void);
+int SeleneCoreAndroidConsumeNotificationReply(char *out, size_t capacity);
+int SeleneCoreAndroidConsumeNotificationAction(char *out, size_t capacity);
+
 const char *SeleneCoreGetPlatformName(void);
 int SeleneCoreIsAndroid(void);
 int SeleneCoreIsLinux(void);
