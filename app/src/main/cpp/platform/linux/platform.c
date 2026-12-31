@@ -86,7 +86,9 @@ typedef struct SeleneLinuxNotificationSlot { int app_id; unsigned int daemon_id;
 static char s_linux_consumed_action[512];
 static SeleneLinuxNotificationSlot s_linux_notifications[SELENE_LINUX_NOTIFICATION_SLOTS];
 static SeleneLinuxNotificationSlot *SeleneLinuxFindNotification(int id,int create) {
-    int i,free_slot=-1;for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++){if(s_linux_notifications[i].active&&s_linux_notifications[i].app_id==id)return &s_linux_notifications[i];if(!s_linux_notifications[i].active&&free_slot<0)free_slot=i;}return create&&free_slot>=0?&s_linux_notifications[free_slot]:NULL;
+    int i,free_slot=-1;for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++){if(s_linux_notifications[i].active&&s_linux_notifications[i].app_id==id)return &s_linux_notifications[i];if(!s_linux_notifications[i].active&&free_slot<0)free_slot=i;}
+    if(create&&free_slot>=0){s_linux_notifications[free_slot].action_fd=-1;return &s_linux_notifications[free_slot];}
+    return NULL;
 }
 static int SeleneLinuxCloseNotification(unsigned int id) {
     pid_t child;int status;char arg[48];if(!id)return 0;snprintf(arg,sizeof(arg),"--close=%u",id);
