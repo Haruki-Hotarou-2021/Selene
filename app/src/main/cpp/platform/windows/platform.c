@@ -38,7 +38,7 @@ int SelenePlatformAndroidGetLastSoftKeyLabel(void) { return 0; }
 int SelenePlatformAndroidGetLastSoftKeyUnicode(void) { return 0; }
 int SelenePlatformAndroidClearLastSoftKey(void) { return 0; }
 #define SELENE_WIN_NOTIFICATION_SLOTS 64
-typedef struct SeleneWinNotificationSlot { int id; NOTIFYICONDATAW data; int active; char action[256]; } SeleneWinNotificationSlot;
+typedef struct SeleneWinNotificationSlot { int id; NOTIFYICONDATAW data; int active; int action_count; char actions[8][256]; WCHAR labels[8][128]; } SeleneWinNotificationSlot;
 static char s_win_consumed_action[256];
 static HWND s_win_hook_hwnd = NULL;
 static WNDPROC s_win_original_proc = NULL;
@@ -68,9 +68,25 @@ static int SeleneWinJsonInt(const char *json,const char *key,int fallback) {
 }
 static SeleneWinNotificationSlot *SeleneWinFindSlot(int id,int create);
 static LRESULT CALLBACK SeleneWinNotificationProc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam) {
-    if(message==SELENE_WIN_NOTIFY_MESSAGE && (lparam==NIN_BALLOONUSERCLICK)) {
-        SeleneWinNotificationSlot *slot=SeleneWinFindSlot((int)wparam,0);
-        if(slot && slot->action[0]) lstrcpynA(s_win_consumed_action,slot->action,sizeof(s_win_consumed_action));
+    if(message==SELENE_WIN_NOTIFY_MESSAGE && lparam==NIN_BALLOONUSERCLICK) {
+        SeleneWinNotificationSlot *slot=SeleneWinFindSlot((int)LOWORD(wparam),0);
+        if(slot && slot->action_count>0) {
+            int selected=1;
+            if(slot->action_count>1) {
+                HMENU menu=CreatePopupMenu();POINT point;
+                if(menu) {
+                    int i;
+                    for(i=0;i<slot->action_count;i++)AppendMenuW(menu,MF_STRING,(UINT_PTR)(i+1),slot->labels[i]);
+                    if(GetCursorPos(&point)) {
+                        SetForegroundWindow(hwnd);
+                        selected=(int)TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,point.x,point.y,0,hwnd,NULL);
+                    } else selected=0;
+                    DestroyMenu(menu);
+                } else selected=0;
+            }
+            if(selected>0&&selected<=slot->action_count)
+                lstrcpynA(s_win_consumed_action,slot->actions[selected-1],sizeof(s_win_consumed_action));
+        }
     }
     return s_win_original_proc ? CallWindowProcW(s_win_original_proc,hwnd,message,wparam,lparam) : DefWindowProcW(hwnd,message,wparam,lparam);
 }
@@ -125,12 +141,42 @@ int SelenePlatformAndroidShowToast(const char *text,int duration,int gravity,int
     return text&&text[0]?SeleneWinShowBalloon(1,"Selene",text,NIIF_INFO,duration==1?10000u:5000u):0;
 }
 int SelenePlatformAndroidShowNotificationJson(const char *json) {
-    char title[512]="Selene",body[2048]="";int id;
+    char title[512]="Selene",body[2048]="",content_action[256]="";int id,count=0;
+    const char *actions,*cursor;
     if(!json)return 0;(void)SeleneWinJsonString(json,"title",title,sizeof(title));(void)SeleneWinJsonString(json,"text",body,sizeof(body));
     id=SeleneWinJsonInt(json,"id",1);
     { int priority=SeleneWinJsonInt(json,"priority",0); DWORD flags=priority>=2?NIIF_ERROR:(priority>=1?NIIF_WARNING:NIIF_INFO);
       if(!SeleneWinShowBalloon(id,title,body,flags,(UINT)SeleneWinJsonInt(json,"timeout_after",5000)))return 0; }
-    { SeleneWinNotificationSlot *slot=SeleneWinFindSlot(id,0); if(slot){slot->action[0]='\0';(void)SeleneWinJsonString(json,"content_action",slot->action,sizeof(slot->action));} }
+    { SeleneWinNotificationSlot *slot=SeleneWinFindSlot(id,0);
+      if(slot) {
+        slot->action_count=0;
+        actions=strstr(json,"\\"buttons\\"");if(!actions)actions=strstr(json,"\\"actions\\"");
+        if(actions&&(cursor=strchr(actions,'['))!=NULL) {
+            ++cursor;
+            while(*cursor&&*cursor!=']'&&count<8) {
+                const char *begin=strchr(cursor,'{'),*finish;char object[1024];size_t length;
+                if(!begin)break;finish=strchr(begin,'}');if(!finish)break;
+                length=(size_t)(finish-begin+1);if(length>=sizeof(object))length=sizeof(object)-1;
+                memcpy(object,begin,length);object[length]='\\0';
+                if(!SeleneWinJsonString(object,"action",slot->actions[count],sizeof(slot->actions[count])))
+                    (void)SeleneWinJsonString(object,"id",slot->actions[count],sizeof(slot->actions[count]));
+                { char label[256]="";WCHAR wide[128];
+                  if(!SeleneWinJsonString(object,"title",label,sizeof(label)))
+                      (void)SeleneWinJsonString(object,"text",label,sizeof(label));
+                  if(slot->actions[count][0]&&label[0]&&SeleneWinUtf8(label,wide,ARRAYSIZE(wide))) {
+                      lstrcpynW(slot->labels[count],wide,ARRAYSIZE(slot->labels[count]));count++;
+                  }
+                }
+                cursor=finish+1;
+            }
+        }
+        if(count==0&&SeleneWinJsonString(json,"content_action",content_action,sizeof(content_action))&&content_action[0]) {
+            lstrcpynA(slot->actions[0],content_action,sizeof(slot->actions[0]));
+            lstrcpynW(slot->labels[0],L"Open",ARRAYSIZE(slot->labels[0]));count=1;
+        }
+        slot->action_count=count;
+      }
+    }
     return 1;
 }
 int SelenePlatformAndroidCancelNotification(int id) {
