@@ -42,3 +42,16 @@ executable in `assets/`.
 
 The x86_64 workflow publishes a standalone `Selene-x86_64.AppImage` artifact.
 It can be launched directly and forwards file or directory arguments to Selene.
+
+## Desktop notifications
+
+Notifications and toasts use `notify-send` and the active
+`org.freedesktop.Notifications` daemon. The adapter maps title, body, icon,
+timeout, urgency, replacement IDs, content actions, and up to eight action
+buttons. When multiple actions are supplied, the selected action key is
+available through the shared notification-action consume function.
+
+The Freedesktop notification protocol has no portable inline text-reply
+mechanism. Linux therefore reports no notification replies. Toast placement
+and colors are controlled by the desktop notification daemon rather than by
+the application.
