@@ -37,7 +37,7 @@ end
 
 local rl = try_require("raylib")
 local ffi = try_require("ffi") or require("ffi")
-local vfs_native = try_require("selene.vfs_native") or {}
+local vfs_native = rawget(_G, "__selene_vfs") or {}
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 local launcher = try_require("selene.launcher") or try_require("launcher")

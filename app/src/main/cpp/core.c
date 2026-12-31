@@ -75,9 +75,22 @@ static int SeleneLuaVFSFileExists(lua_State *L)
     return 1;
 }
 
-static int SeleneLuaOpenVFSNative(lua_State *L)
+
+static void SeleneCoreRegisterVFSNativeLuaModule(lua_State *L)
 {
-    lua_newtable(L);
+    /* Selene's private require() resolves embedded modules and does not
+     * consult package.preload for selene.* names. Extend the native VFS
+     * table registered by main.c instead of publishing an unreachable
+     * package.preload entry. */
+    lua_getglobal(L, "__selene_vfs");
+    if (!lua_istable(L, -1))
+    {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setglobal(L, "__selene_vfs");
+    }
+
     lua_pushcfunction(L, SeleneLuaVFSSetDefaultSAFAlias);
     lua_setfield(L, -2, "setDefaultSAFAlias");
     lua_pushcfunction(L, SeleneLuaVFSSetGameRootSAF);
@@ -86,18 +99,7 @@ static int SeleneLuaOpenVFSNative(lua_State *L)
     lua_setfield(L, -2, "clearGameRoot");
     lua_pushcfunction(L, SeleneLuaVFSFileExists);
     lua_setfield(L, -2, "fileExists");
-    return 1;
-}
-
-static void SeleneCoreRegisterVFSNativeLuaModule(lua_State *L)
-{
-    lua_getglobal(L, "package");
-    if (!lua_istable(L, -1)) { lua_pop(L, 1); return; }
-    lua_getfield(L, -1, "preload");
-    if (!lua_istable(L, -1)) { lua_pop(L, 2); return; }
-    lua_pushcfunction(L, SeleneLuaOpenVFSNative);
-    lua_setfield(L, -2, "selene.vfs_native");
-    lua_pop(L, 2);
+    lua_pop(L, 1);
 }
 
 static int SeleneLuaPlatformGetOS(lua_State *L)
@@ -167,23 +169,11 @@ static int SeleneLuaOpenPlatformNative(lua_State *L)
 
 static void SeleneCoreRegisterPlatformLuaModule(lua_State *L)
 {
-    lua_getglobal(L, "package");
-    if (!lua_istable(L, -1))
-    {
-        lua_pop(L, 1);
-        return;
-    }
-
-    lua_getfield(L, -1, "preload");
-    if (!lua_istable(L, -1))
-    {
-        lua_pop(L, 2);
-        return;
-    }
-
+    /* Register as a global bridge for the embedded Selene bootstrap.
+     * Its private require() intentionally bypasses package.preload. */
     lua_pushcfunction(L, SeleneLuaOpenPlatformNative);
-    lua_setfield(L, -2, "selene.platform_native");
-    lua_pop(L, 2);
+    lua_call(L, 0, 1);
+    lua_setglobal(L, "__selene_platform_native");
 }
 
 int SeleneCoreAttachRuntime(struct lua_State *L)

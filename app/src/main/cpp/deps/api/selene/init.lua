@@ -52,8 +52,8 @@ local box3d = require("box3d")
 local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
-local platform = try_require("selene.platform_native") or {}
-local vfs_native = try_require("selene.vfs_native") or {}
+local platform = rawget(_G, "__selene_platform_native") or {}
+local vfs_native = rawget(_G, "__selene_vfs") or {}
 
 -- Networking modules are registered natively in package.preload before
 -- this bootstrap runs. Keep their canonical module tables available through
