@@ -90,6 +90,7 @@ static int s_desktop_lifecycle_ready = 0;
 static int s_desktop_last_width = 0;
 static int s_desktop_last_height = 0;
 static int s_desktop_last_focus = -1;
+static int s_desktop_last_orientation = -1;
 
 static void SeleneDesktopEmitEvent(const char *name, int has_size, int width, int height)
 {
@@ -184,6 +185,7 @@ void SelenePlatformInitialize(lua_State *L)
     s_desktop_lifecycle_L = L;
     s_desktop_lifecycle_ready = 0;
     s_desktop_last_focus = -1;
+    s_desktop_last_orientation = -1;
 }
 
 #include "../physfs_vfs.inc"
@@ -193,6 +195,7 @@ void SelenePlatformShutdown(void)
     s_desktop_lifecycle_L = NULL;
     s_desktop_lifecycle_ready = 0;
     s_desktop_last_focus = -1;
+    s_desktop_last_orientation = -1;
 }
 
 void SelenePlatformPump(void)
@@ -206,6 +209,7 @@ void SelenePlatformPump(void)
         s_desktop_last_width = width;
         s_desktop_last_height = height;
         s_desktop_last_focus = focused;
+        s_desktop_last_orientation = width >= height ? 1 : 0;
         s_desktop_lifecycle_ready = 1;
         return;
     }
@@ -214,6 +218,22 @@ void SelenePlatformPump(void)
         s_desktop_last_width = width;
         s_desktop_last_height = height;
         SeleneDesktopNotifyResize(width, height);
+        int orientation = width >= height ? 1 : 0;
+        if (s_desktop_last_orientation >= 0 && orientation != s_desktop_last_orientation) {
+            lua_State *L = s_desktop_lifecycle_L;
+            lua_getglobal(L, "emit_event");
+            if (lua_isfunction(L, -1)) {
+                lua_pushliteral(L, "orientation");
+                lua_pushstring(L, orientation ? "landscape" : "portrait");
+                lua_pushinteger(L, width);
+                lua_pushinteger(L, height);
+                if (lua_pcall(L, 4, 0, 0) != LUA_OK) {
+                    TraceLog(LOG_WARNING, "event 'orientation': %s", lua_tostring(L, -1));
+                    lua_pop(L, 1);
+                }
+            } else lua_pop(L, 1);
+        }
+        s_desktop_last_orientation = orientation;
     }
     if (focused != s_desktop_last_focus) {
         s_desktop_last_focus = focused;

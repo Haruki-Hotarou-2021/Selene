@@ -119,8 +119,9 @@ int SelenePlatformAndroidCancelAllNotifications(void) { return 0; }
 int SelenePlatformAndroidRequestNotificationPermission(void) { return 0; }
 int SelenePlatformAndroidHasNotificationPermission(void)
 {
-    const char *session = getenv("DBUS_SESSION_BUS_ADDRESS");
-    return session != NULL && session[0] != '\0';
+    /* Linux desktops have no portable notification-permission query.
+     * A D-Bus session address does not prove that notifications are allowed. */
+    return 0;
 }
 int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
