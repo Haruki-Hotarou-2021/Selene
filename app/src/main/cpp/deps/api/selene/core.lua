@@ -108,7 +108,6 @@ int SeleneVFSFileClose(void* stream);
 int SeleneCoreInitialize(void);
 void SeleneCoreShutdown(void);
 void SeleneCorePump(void);
-const char* SeleneCoreGetPlatformName(void);
 int SeleneCoreAndroidSetOrientation(int orientation);
 int SeleneCoreAndroidGetOrientation(void);
 int SeleneCoreAndroidGetRequestedOrientation(void);
@@ -116,8 +115,9 @@ void SeleneCoreAndroidSensorsInitialize(void);
 void SeleneCoreAndroidSensorEnable(int sensor);
 void SeleneCoreAndroidSensorDisable(int sensor);
 int SeleneCoreAndroidSensorIsAvailable(int sensor);
-void SeleneCoreAndroidGetAccelerometer(float *x, float *y, float *z);
-void SeleneCoreAndroidGetGyroscope(float *x, float *y, float *z);
+void SeleneCoreAndroidGetAccelerometer(float* x, float* y, float* z);
+void SeleneCoreAndroidGetGyroscope(float* x, float* y, float* z);
+const char* SeleneCoreGetPlatformName(void);
 int SeleneCoreIsAndroid(void);
 int SeleneCoreIsLinux(void);
 int SeleneCoreIsWindows(void);
@@ -128,20 +128,19 @@ const char* SeleneCoreGetPlatformCapability(size_t index);
 
 local C = ffi.C
 local M = {}
-do local ok, value = pcall(function() return C["SeleneCoreAndroidSetOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidSetOrientation", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidGetOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidGetOrientation", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidGetRequestedOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidGetRequestedOrientation", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorsInitialize"] end); if ok then rawset(M, "SeleneCoreAndroidSensorsInitialize", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorEnable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorEnable", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorDisable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorDisable", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorIsAvailable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorIsAvailable", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidGetAccelerometer"] end); if ok then rawset(M, "SeleneCoreAndroidGetAccelerometer", value) end end
-do local ok, value = pcall(function() return C["SeleneCoreAndroidGetGyroscope"] end); if ok then rawset(M, "SeleneCoreAndroidGetGyroscope", value) end end
-
 M["SELENE_VFS_STORAGE_INTERNAL"] = C["SELENE_VFS_STORAGE_INTERNAL"]
 M["SELENE_VFS_STORAGE_EXTERNAL"] = C["SELENE_VFS_STORAGE_EXTERNAL"]
 M["SELENE_VFS_STORAGE_USER"] = C["SELENE_VFS_STORAGE_USER"]
 M["SELENE_VFS_STORAGE_ASSETS"] = C["SELENE_VFS_STORAGE_ASSETS"]
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetAccelerometer"] end); if ok then rawset(M, "SeleneCoreAndroidGetAccelerometer", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetGyroscope"] end); if ok then rawset(M, "SeleneCoreAndroidGetGyroscope", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidGetOrientation", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidGetRequestedOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidGetRequestedOrientation", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorDisable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorDisable", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorEnable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorEnable", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorIsAvailable"] end); if ok then rawset(M, "SeleneCoreAndroidSensorIsAvailable", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidSensorsInitialize"] end); if ok then rawset(M, "SeleneCoreAndroidSensorsInitialize", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreAndroidSetOrientation"] end); if ok then rawset(M, "SeleneCoreAndroidSetOrientation", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapability"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapability", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapabilityCount"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapabilityCount", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreGetPlatformName"] end); if ok then rawset(M, "SeleneCoreGetPlatformName", value) end end
