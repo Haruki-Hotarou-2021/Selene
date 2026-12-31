@@ -91,6 +91,14 @@ public class NativeLoader extends NativeActivity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // Keep notification action and RemoteInput data visible to AndroidUI
+        // when the existing NativeActivity instance receives a PendingIntent.
+        setIntent(intent);
+    }
+
+    @Override
     protected void onPause() {
         SeleneSafBridge.nativeOnAppPause();
         super.onPause();
