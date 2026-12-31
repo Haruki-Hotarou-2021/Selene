@@ -89,6 +89,7 @@ local state = {
 
     clipboard_done = false,
     clipboard_time = 0,
+    restart_requested = false,
 
     copy_rec = nil,
     restart_rec = nil,
@@ -312,7 +313,21 @@ end
 -----------------------------------------------------------------------
 
 local function copy_error()
-    local ok = pcall(rl.SetClipboardText, state.full_text)
+    local ok = false
+
+    -- Linux desktop clipboard backends are not consistently available
+    -- through the Raylib GLFW backend (notably on Wayland).
+    local platform = rawget(_G, "__selene_platform")
+    local native_set = rawget(_G, "__selene_set_clipboard")
+
+    if platform == "linux" and type(native_set) == "function" then
+        local call_ok, copied = pcall(native_set, state.full_text)
+        ok = call_ok and copied == true
+    end
+
+    if not ok then
+        ok = pcall(rl.SetClipboardText, state.full_text)
+    end
 
     state.clipboard_done = ok
     state.clipboard_time = ui.now()
@@ -325,9 +340,9 @@ local function copy_error()
 end
 
 local function restart_app()
-    -- No native restart bridge is required by the error screen.
-    pcall(rl.CloseWindow)
-    os.exit(0)
+    -- The native runtime catches this request and starts a fresh Lua state.
+    state.restart_requested = true
+    return true
 end
 
 -----------------------------------------------------------------------
@@ -675,7 +690,7 @@ local function run_loop()
     prepare_render_state()
     rebuild_layout()
 
-    while not rl.WindowShouldClose() do
+    while not rl.WindowShouldClose() and not state.restart_requested do
         local w = rl.GetScreenWidth()
         local h = rl.GetScreenHeight()
 
@@ -705,6 +720,7 @@ local function set_error(phase, message)
     state.scroll = 0
     state.clipboard_done = false
     state.clipboard_time = 0
+    state.restart_requested = false
     state.press_active = false
     state.press_moved = false
     state.press_in_log = false
@@ -732,7 +748,7 @@ function M.show(phase, message)
         return false
     end
 
-    return result
+    return result, state.restart_requested
 end
 
 --- Versão não bloqueante: processa entrada e desenha um único quadro.

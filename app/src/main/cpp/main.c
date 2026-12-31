@@ -4981,6 +4981,14 @@ static int SeleneLuaSetDesktopGamePath(lua_State *L)
     lua_pushboolean(L, SelenePlatformVFSSetDesktopGamePath(path));
     return 1;
 }
+
+static int SeleneLuaSetClipboardText(lua_State *L)
+{
+    size_t length = 0;
+    const char *text = luaL_checklstring(L, 1, &length);
+    lua_pushboolean(L, SelenePlatformSetClipboardText(text, length));
+    return 1;
+}
 #endif
 
 static int SeleneLuaCorePump(lua_State *L)
@@ -5003,6 +5011,8 @@ static int StartSelene(lua_State *L)
 #if defined(__linux__) && !defined(__ANDROID__)
     lua_pushcfunction(L, SeleneLuaSetDesktopGamePath);
     lua_setglobal(L, "__selene_set_desktop_game_path");
+    lua_pushcfunction(L, SeleneLuaSetClipboardText);
+    lua_setglobal(L, "__selene_set_clipboard");
 #endif
 
     lua_getglobal(L, "require");
@@ -5129,7 +5139,7 @@ static int SeleneShowLuaErrorScreen(
             lua_pushstring(L, phase);
             lua_pushstring(L, message);
 
-            if (lua_pcall(L, 2, 0, 0) != LUA_OK)
+            if (lua_pcall(L, 2, 2, 0) != LUA_OK)
             {
                 const char *error = lua_tostring(L, -1);
                 SeleneLogError("selene.error_screen.show() failed.");
@@ -5138,6 +5148,8 @@ static int SeleneShowLuaErrorScreen(
             else
             {
                 shown = 1;
+                int restart_requested = lua_toboolean(L, -1);
+                if (restart_requested) shown = 2;
             }
         }
     }
@@ -5310,12 +5322,21 @@ int main(int argc, char *argv[])
                 snprintf(error_buffer, sizeof(error_buffer), "Selene application failed without a Lua error object.");
             }
 
-            SeleneShowLuaErrorScreen(
+            int error_action = SeleneShowLuaErrorScreen(
                 L,
                 SeleneClassifyLuaErrorPhase(error_buffer),
                 error_buffer
             );
             failed = 1;
+
+            if (error_action == 2)
+            {
+                /* Recreate the Lua state and run the bootstrap/game again. */
+                SeleneCoreDetachRuntime();
+                lua_close(L);
+                L = NULL;
+                continue;
+            }
         }
 
         exit_code = failed ? 1 : 0;
