@@ -5321,6 +5321,30 @@ def generate_core_lua_binding(parser: Path) -> None:
         "SeleneCoreAndroidSensorIsAvailable",
         "SeleneCoreAndroidGetAccelerometer",
         "SeleneCoreAndroidGetGyroscope",
+        "SeleneCoreAndroidGetSafMountCount",
+        "SeleneCoreAndroidSetStartupGameAlias",
+        "SeleneCoreAndroidGetStartupGameAlias",
+        "SeleneCoreAndroidExitApplication",
+        "SeleneCoreAndroidShowSoftKeyboard",
+        "SeleneCoreAndroidHideSoftKeyboard",
+        "SeleneCoreAndroidGetLastSoftKeyCode",
+        "SeleneCoreAndroidGetLastSoftKeyLabel",
+        "SeleneCoreAndroidGetLastSoftKeyUnicode",
+        "SeleneCoreAndroidClearLastSoftKey",
+        "SeleneCoreAndroidShowToast",
+        "SeleneCoreAndroidShowNotificationJson",
+        "SeleneCoreAndroidCancelNotification",
+        "SeleneCoreAndroidCancelAllNotifications",
+        "SeleneCoreAndroidRequestNotificationPermission",
+        "SeleneCoreAndroidHasNotificationPermission",
+        "SeleneCoreAndroidConsumeNotificationReply",
+        "SeleneCoreAndroidConsumeNotificationAction",
+        "SeleneCoreAndroidGetAccelerometerX",
+        "SeleneCoreAndroidGetAccelerometerY",
+        "SeleneCoreAndroidGetAccelerometerZ",
+        "SeleneCoreAndroidGetGyroscopeX",
+        "SeleneCoreAndroidGetGyroscopeY",
+        "SeleneCoreAndroidGetGyroscopeZ",
 
         "SeleneCoreAndroidGetSafMountCount",
         "SeleneCoreAndroidSetStartupGameAlias",
@@ -5378,11 +5402,28 @@ def generate_core_lua_binding(parser: Path) -> None:
         # Materialize exported functions so pairs() can merge them into the
         # global Selene namespace and its sel/rl aliases during init.lua.
         + "".join(
-            "do local ok, value = pcall(function() return C["
-            + lua_string(function_name)
-            + "] end); if ok then rawset(M, "
-            + lua_string(function_name)
-            + ", value) end end\n"
+            (
+                "do local ok, value = pcall(function() return C["
+                + lua_string(function_name)
+                + "] end); if ok then rawset(M, "
+                + lua_string(function_name)
+                + ", function() local buffer = ffi.new('char["
+                + str(256 if function_name == "SeleneCoreAndroidGetStartupGameAlias" else 4096)
+                + "]'); if value(buffer, "
+                + str(256 if function_name == "SeleneCoreAndroidGetStartupGameAlias" else 4096)
+                + ") ~= 0 then return ffi.string(buffer) end; return nil end) end end\n"
+                if function_name in {
+                    "SeleneCoreAndroidGetStartupGameAlias",
+                    "SeleneCoreAndroidConsumeNotificationReply",
+                    "SeleneCoreAndroidConsumeNotificationAction",
+                }
+                else
+                "do local ok, value = pcall(function() return C["
+                + lua_string(function_name)
+                + "] end); if ok then rawset(M, "
+                + lua_string(function_name)
+                + ", value) end end\n"
+            )
             for function_name in sorted(parsed_functions)
             if function_name
         )

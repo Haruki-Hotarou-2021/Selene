@@ -60,6 +60,12 @@ int SeleneCoreAndroidRequestNotificationPermission(void) { return SelenePlatform
 int SeleneCoreAndroidHasNotificationPermission(void) { return SelenePlatformAndroidHasNotificationPermission(); }
 int SeleneCoreAndroidConsumeNotificationReply(char *out, size_t capacity) { return SelenePlatformAndroidConsumeNotificationReply(out, capacity); }
 int SeleneCoreAndroidConsumeNotificationAction(char *out, size_t capacity) { return SelenePlatformAndroidConsumeNotificationAction(out, capacity); }
+float SeleneCoreAndroidGetAccelerometerX(void) { return SelenePlatformAndroidGetAccelerometerX(); }
+float SeleneCoreAndroidGetAccelerometerY(void) { return SelenePlatformAndroidGetAccelerometerY(); }
+float SeleneCoreAndroidGetAccelerometerZ(void) { return SelenePlatformAndroidGetAccelerometerZ(); }
+float SeleneCoreAndroidGetGyroscopeX(void) { return SelenePlatformAndroidGetGyroscopeX(); }
+float SeleneCoreAndroidGetGyroscopeY(void) { return SelenePlatformAndroidGetGyroscopeY(); }
+float SeleneCoreAndroidGetGyroscopeZ(void) { return SelenePlatformAndroidGetGyroscopeZ(); }
 
 int SeleneCoreInitialize(void)
 {

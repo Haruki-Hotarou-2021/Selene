@@ -1,38 +1,6 @@
 -- Android platform API exposed directly through selene/sel/rl and globals.
 local M = {}
-local ffi = require("ffi")
 local core = require("selene.core")
-
-ffi.cdef[[
-    int SeleneAndroidSetScreenOrientation(int);
-    int SeleneSafMountCount(void);
-    int SeleneSafSetStartupGameAlias(const char*);
-    int SeleneSafGetStartupGameAlias(char*, size_t);
-    int SeleneAndroidExitApplication(int);
-    void SeleneAndroidSensorsInitialize(void);
-    void SeleneAndroidSensorEnable(int sensor);
-    void SeleneAndroidSensorDisable(int sensor);
-    bool SeleneAndroidSensorIsAvailable(int sensor);
-    Vector3 SeleneAndroidGetAccelerometerAxis(void);
-    Vector3 SeleneAndroidGetGyroscopeAxis(void);
-
-    int SeleneAndroidGetScreenOrientation(void);
-    int SeleneAndroidGetRequestedScreenOrientation(void);
-    int SeleneAndroidShowSoftKeyboard(void);
-    int SeleneAndroidHideSoftKeyboard(void);
-    int SeleneAndroidGetLastSoftKeyCode(void);
-    int SeleneAndroidGetLastSoftKeyLabel(void);
-    int SeleneAndroidGetLastSoftKeyUnicode(void);
-    int SeleneAndroidClearLastSoftKey(void);
-    int SeleneAndroidShowToast(const char*, int, int, int, int);
-    int SeleneAndroidShowNotificationJson(const char*);
-    int SeleneAndroidCancelNotification(int);
-    int SeleneAndroidCancelAllNotifications(void);
-    int SeleneAndroidRequestNotificationPermission(void);
-    int SeleneAndroidHasNotificationPermission(void);
-    const char *SeleneAndroidConsumeNotificationAction(void);
-    const char *SeleneAndroidConsumeNotificationReply(void);
-]]
 
 
 M.ORIENTATION_PORTRAIT = 0
@@ -56,8 +24,7 @@ M.SENSOR_ACCELEROMETER = 0
 M.SENSOR_GYROSCOPE = 1
 
 function M.isAvailable()
-    local ok = pcall(function() return core.SeleneCoreAndroidGetOrientation() end)
-    return ok
+    return core.SeleneCoreIsAndroid() ~= 0
 end
 M.isAndroid = M.isAvailable
 function M.getSafMountCount()
@@ -77,13 +44,8 @@ M.set_startup_game_alias = M.setStartupGameAlias
 -- stored. A nil result is distinct from an empty selection and lets bootstrap
 -- avoid clearing preferences when the Java bridge is temporarily unavailable.
 function M.getStartupGameAlias()
-    local buffer = ffi.new("char[256]")
-    local ok, result = pcall(function()
-        return core.SeleneCoreAndroidGetStartupGameAlias(buffer, 256)
-    end)
-    if not ok or result == 0 then return nil end
-    local alias = ffi.string(buffer)
-    return alias ~= "" and alias or nil
+    local ok, alias = pcall(core.SeleneCoreAndroidGetStartupGameAlias)
+    return ok and type(alias) == "string" and alias ~= "" and alias or nil
 end
 M.get_startup_game_alias = M.getStartupGameAlias
 
@@ -99,14 +61,18 @@ function M.enableSensor(sensor) core.SeleneCoreAndroidSensorEnable(sensor) end
 function M.disableSensor(sensor) core.SeleneCoreAndroidSensorDisable(sensor) end
 function M.isSensorAvailable(sensor) return core.SeleneCoreAndroidSensorIsAvailable(sensor) ~= 0 end
 function M.getAccelerometer()
-    local x, y, z = ffi.new("float[1]"), ffi.new("float[1]"), ffi.new("float[1]")
-    core.SeleneCoreAndroidGetAccelerometer(x, y, z)
-    return { x = tonumber(x[0]), y = tonumber(y[0]), z = tonumber(z[0]) }
+    return {
+        x = core.SeleneCoreAndroidGetAccelerometerX(),
+        y = core.SeleneCoreAndroidGetAccelerometerY(),
+        z = core.SeleneCoreAndroidGetAccelerometerZ(),
+    }
 end
 function M.getGyroscope()
-    local x, y, z = ffi.new("float[1]"), ffi.new("float[1]"), ffi.new("float[1]")
-    core.SeleneCoreAndroidGetGyroscope(x, y, z)
-    return { x = tonumber(x[0]), y = tonumber(y[0]), z = tonumber(z[0]) }
+    return {
+        x = core.SeleneCoreAndroidGetGyroscopeX(),
+        y = core.SeleneCoreAndroidGetGyroscopeY(),
+        z = core.SeleneCoreAndroidGetGyroscopeZ(),
+    }
 end
 M.initialize_sensors = M.initializeSensors
 M.enable_sensor = M.enableSensor
@@ -308,14 +274,10 @@ function M.cancelAllNotifications() core.SeleneCoreAndroidCancelAllNotifications
 function M.requestNotificationPermission() return core.SeleneCoreAndroidRequestNotificationPermission() end
 function M.hasNotificationPermission() return core.SeleneCoreAndroidHasNotificationPermission() end
 function M.getNotificationReply()
-    local buffer = ffi.new("char[4096]")
-    local ok = core.SeleneCoreAndroidConsumeNotificationReply(buffer, 4096)
-    return ok ~= 0 and ffi.string(buffer) or nil
+    return core.SeleneCoreAndroidConsumeNotificationReply()
 end
 function M.getNotificationAction()
-    local buffer = ffi.new("char[4096]")
-    local ok = core.SeleneCoreAndroidConsumeNotificationAction(buffer, 4096)
-    return ok ~= 0 and ffi.string(buffer) or nil
+    return core.SeleneCoreAndroidConsumeNotificationAction()
 end
 
 -- snake_case aliases remain available, without nested namespaces.

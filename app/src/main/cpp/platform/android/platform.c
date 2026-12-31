@@ -49,6 +49,12 @@ int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity)
 {
     return SelenePlatformAndroidCopyConsumedString(SeleneAndroidConsumeNotificationAction(), out, capacity);
 }
+float SelenePlatformAndroidGetAccelerometerX(void) { return SeleneAndroidGetAccelerometerAxis().x; }
+float SelenePlatformAndroidGetAccelerometerY(void) { return SeleneAndroidGetAccelerometerAxis().y; }
+float SelenePlatformAndroidGetAccelerometerZ(void) { return SeleneAndroidGetAccelerometerAxis().z; }
+float SelenePlatformAndroidGetGyroscopeX(void) { return SeleneAndroidGetGyroscopeAxis().x; }
+float SelenePlatformAndroidGetGyroscopeY(void) { return SeleneAndroidGetGyroscopeAxis().y; }
+float SelenePlatformAndroidGetGyroscopeZ(void) { return SeleneAndroidGetGyroscopeAxis().z; }
 void SelenePlatformAndroidSensorsInitialize(void) { SeleneAndroidSensorsInitialize(); }
 void SelenePlatformAndroidSensorEnable(int sensor) { SeleneAndroidSensorEnable(sensor); }
 void SelenePlatformAndroidSensorDisable(int sensor) { SeleneAndroidSensorDisable(sensor); }

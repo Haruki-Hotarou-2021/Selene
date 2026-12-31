@@ -56,6 +56,12 @@ int SeleneCoreAndroidRequestNotificationPermission(void);
 int SeleneCoreAndroidHasNotificationPermission(void);
 int SeleneCoreAndroidConsumeNotificationReply(char *out, size_t capacity);
 int SeleneCoreAndroidConsumeNotificationAction(char *out, size_t capacity);
+float SeleneCoreAndroidGetAccelerometerX(void);
+float SeleneCoreAndroidGetAccelerometerY(void);
+float SeleneCoreAndroidGetAccelerometerZ(void);
+float SeleneCoreAndroidGetGyroscopeX(void);
+float SeleneCoreAndroidGetGyroscopeY(void);
+float SeleneCoreAndroidGetGyroscopeZ(void);
 
 const char *SeleneCoreGetPlatformName(void);
 int SeleneCoreIsAndroid(void);
