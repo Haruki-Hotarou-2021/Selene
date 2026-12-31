@@ -135,58 +135,6 @@ void SelenePlatformPump(void)
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#include <signal.h>
-
-/* Use the desktop session clipboard tools as a fallback to GLFW. */
-static int SeleneLinuxTryClipboardCommand(
-    const char *command,
-    const char *text,
-    size_t length
-)
-{
-    FILE *pipe = popen(command, "w");
-    if (pipe == NULL) return 0;
-
-    /* A missing or unavailable clipboard utility must not terminate Selene. */
-    void (*previous_sigpipe)(int) = signal(SIGPIPE, SIG_IGN);
-    size_t written = fwrite(text, 1, length, pipe);
-    int flushed = fflush(pipe);
-    int status = pclose(pipe);
-    signal(SIGPIPE, previous_sigpipe);
-
-    return written == length &&
-           flushed == 0 &&
-           status != -1 &&
-           WIFEXITED(status) &&
-           WEXITSTATUS(status) == 0;
-}
-
-int SelenePlatformSetClipboardText(const char *text, size_t length)
-{
-    if (text == NULL) return 0;
-
-    /* Prefer the clipboard provider matching the current desktop session. */
-    if (getenv("WAYLAND_DISPLAY") != NULL &&
-        SeleneLinuxTryClipboardCommand("wl-copy 2>/dev/null", text, length))
-        return 1;
-
-    if (SeleneLinuxTryClipboardCommand(
-            "xclip -selection clipboard -i 2>/dev/null", text, length))
-        return 1;
-
-    if (SeleneLinuxTryClipboardCommand(
-            "xsel --clipboard --input 2>/dev/null", text, length))
-        return 1;
-
-    if (getenv("WAYLAND_DISPLAY") == NULL &&
-        SeleneLinuxTryClipboardCommand("wl-copy 2>/dev/null", text, length))
-        return 1;
-
-    return 0;
-}
-
 /* Switch the active desktop game without restarting the runtime. */
 int SelenePlatformVFSSetDesktopGamePath(const char *path)
 {

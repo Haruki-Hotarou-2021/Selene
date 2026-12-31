@@ -66,7 +66,6 @@ void SelenePlatformLogInfo(const char *format, ...);
 void SelenePlatformLogError(const char *message);
 #if defined(__linux__) && !defined(__ANDROID__)
 int SelenePlatformVFSSetDesktopGamePath(const char *path);
-int SelenePlatformSetClipboardText(const char *text, size_t length);
 #endif
 
 

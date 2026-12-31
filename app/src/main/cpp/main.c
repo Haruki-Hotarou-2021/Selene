@@ -4982,13 +4982,6 @@ static int SeleneLuaSetDesktopGamePath(lua_State *L)
     return 1;
 }
 
-static int SeleneLuaSetClipboardText(lua_State *L)
-{
-    size_t length = 0;
-    const char *text = luaL_checklstring(L, 1, &length);
-    lua_pushboolean(L, SelenePlatformSetClipboardText(text, length));
-    return 1;
-}
 #endif
 
 static int SeleneLuaCorePump(lua_State *L)
@@ -5011,8 +5004,6 @@ static int StartSelene(lua_State *L)
 #if defined(__linux__) && !defined(__ANDROID__)
     lua_pushcfunction(L, SeleneLuaSetDesktopGamePath);
     lua_setglobal(L, "__selene_set_desktop_game_path");
-    lua_pushcfunction(L, SeleneLuaSetClipboardText);
-    lua_setglobal(L, "__selene_set_clipboard");
 #endif
 
     lua_getglobal(L, "require");
@@ -5331,11 +5322,8 @@ int main(int argc, char *argv[])
 
             if (error_action == 2)
             {
-                /* Recreate the Lua state and run the bootstrap/game again. */
-                SeleneCoreDetachRuntime();
-                lua_close(L);
-                L = NULL;
-                continue;
+                /* The game was retried in-place through Selene's managed loader. */
+                failed = 0;
             }
         }
 

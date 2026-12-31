@@ -985,10 +985,30 @@ local function load_main(alias, managed)
     return true
 end
 
+-- The error screen retries through the exact same managed loader used by
+-- NoGame's "Tentar novamente", without recreating the application/runtime.
+local startup_alias = nil
+_G.__selene_retry_game = function()
+    local target = startup_alias and (startup_alias .. ":/main.lua") or nil
+    local loaded, load_err = load_main(target, true)
+    if not loaded then
+        return false, load_err
+    end
+
+    local should_quit = type(launcher.should_quit) == "function"
+        and launcher.should_quit()
+    if not should_quit then
+        no_game.show(function(alias)
+            return load_main(alias, true)
+        end, startup_alias)
+    end
+
+    return true
+end
+
 -- Android restores the last explicitly selected SAF game before
 -- falling back to the generic main.lua search / NoGame screen. The Java
 -- bridge persists the alias separately from the persisted document grant.
-local startup_alias = nil
 if selene_platform == "android" and type(android.getStartupGameAlias) == "function" then
     local alias_ok, alias = pcall(android.getStartupGameAlias)
     if alias_ok and type(alias) == "string" and alias ~= "" then

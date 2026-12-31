@@ -313,21 +313,8 @@ end
 -----------------------------------------------------------------------
 
 local function copy_error()
-    local ok = false
-
-    -- Linux desktop clipboard backends are not consistently available
-    -- through the Raylib GLFW backend (notably on Wayland).
-    local platform = rawget(_G, "__selene_platform")
-    local native_set = rawget(_G, "__selene_set_clipboard")
-
-    if platform == "linux" and type(native_set) == "function" then
-        local call_ok, copied = pcall(native_set, state.full_text)
-        ok = call_ok and copied == true
-    end
-
-    if not ok then
-        ok = pcall(rl.SetClipboardText, state.full_text)
-    end
+    -- Keep clipboard handling on Raylib, consistently across platforms.
+    local ok = pcall(rl.SetClipboardText, state.full_text)
 
     state.clipboard_done = ok
     state.clipboard_time = ui.now()
@@ -340,7 +327,31 @@ local function copy_error()
 end
 
 local function restart_app()
-    -- The native runtime catches this request and starts a fresh Lua state.
+    local retry = rawget(_G, "__selene_retry_game")
+    if type(retry) ~= "function" then
+        log("game retry is unavailable")
+        return false
+    end
+
+    local ok, loaded, err = pcall(retry)
+    if not ok then
+        state.message = tostring(loaded)
+        state.full_text = state.phase .. "\n\n" .. state.message
+        state.clipboard_done = false
+        state.clipboard_time = 0
+        rebuild_content()
+        return false
+    end
+
+    if loaded ~= true then
+        state.message = tostring(err or "Não foi possível executar o jogo novamente.")
+        state.full_text = state.phase .. "\n\n" .. state.message
+        state.clipboard_done = false
+        state.clipboard_time = 0
+        rebuild_content()
+        return false
+    end
+
     state.restart_requested = true
     return true
 end
