@@ -181,6 +181,8 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
     if(!json)return 0;(void)SeleneLinuxJsonString(json,"title",title,sizeof(title));(void)SeleneLinuxJsonString(json,"text",body,sizeof(body));
     p=strstr(json,"\"id\"");if(p&&(p=strchr(p,':'))!=NULL){v=strtol(p+1,&end,10);if(end!=p+1&&v>0&&v<=2147483647L)id=(int)v;}
     p=strstr(json,"\"timeout_after\"");if(p&&(p=strchr(p,':'))!=NULL){v=strtol(p+1,&end,10);if(end!=p+1&&v>0&&v<=86400000L)timeout=(int)v;}
+    (void)SeleneLinuxJsonString(json,"content_action",action,sizeof(action));
+    if(action[0])snprintf(label,sizeof(label),"Open");
     actions=strstr(json,"\"buttons\"");if(!actions)actions=strstr(json,"\"actions\"");
     if(actions){(void)SeleneLinuxJsonStringAfter(actions,"action",action,sizeof(action));if(!action[0])(void)SeleneLinuxJsonStringAfter(actions,"id",action,sizeof(action));(void)SeleneLinuxJsonStringAfter(actions,"title",label,sizeof(label));if(!label[0])(void)SeleneLinuxJsonStringAfter(actions,"text",label,sizeof(label));}
     return SeleneLinuxSendNotification(id,title,body,timeout,action,label);
