@@ -41,7 +41,6 @@ local vfs_native = try_require("selene.core") or {}
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 local launcher = try_require("selene.launcher") or try_require("launcher")
-local android = try_require("selene.android")
 
 --- Log tolerante a falhas.
 local function log(message)
@@ -128,10 +127,8 @@ local function quit()
     -- unresponsive surface). NoGame also clears only the startup selection;
     -- SAF grants and mounts remain intact.
     if rawget(_G, "__selene_platform") == "android" then
-        if android and type(android.exitApplication) == "function" then
-            local ok, result = pcall(android.exitApplication, true)
-            if ok and result then return end
-        end
+        local ok, result = pcall(vfs_native.SeleneCoreAndroidExitApplication, 1)
+        if ok and result ~= 0 then return end
         log("não foi possível solicitar o encerramento da Activity Android")
         return
     end
@@ -194,9 +191,7 @@ local function finish_picked_folder(load, alias)
         return vfs_native.SeleneVFSFileExists(main_path)
     end)
     if not exists_ok or not exists then
-        if android and type(android.setStartupGameAlias) == "function" then
-            pcall(android.setStartupGameAlias, "")
-        end
+        pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, "")
         selected_game_alias = nil
         state.selected_alias = nil
         _G.SAF_ALIAS = nil
@@ -209,9 +204,7 @@ local function finish_picked_folder(load, alias)
 
     -- Persist before entering the blocking game loop: the in-game Sair
     -- action may finish the Activity before this function resumes.
-    if android and type(android.setStartupGameAlias) == "function" then
-        pcall(android.setStartupGameAlias, alias)
-    end
+    pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, alias)
 
     local loaded, err = load(main_path)
     if loaded then
@@ -225,9 +218,7 @@ local function finish_picked_folder(load, alias)
 
     -- A failed selection must not become the next startup target or remain
     -- as the implicit VFS root for a later Retry.
-    if android and type(android.setStartupGameAlias) == "function" then
-        pcall(android.setStartupGameAlias, "")
-    end
+    pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, "")
     selected_game_alias = nil
     state.selected_alias = nil
     _G.SAF_ALIAS = nil
@@ -316,9 +307,7 @@ local function retry(load)
             selected_game_alias = nil
             state.selected_alias = nil
             _G.SAF_ALIAS = nil
-            if android and type(android.setStartupGameAlias) == "function" then
-                pcall(android.setStartupGameAlias, "")
-            end
+            pcall(vfs_native.SeleneCoreAndroidSetStartupGameAlias, "")
             pcall(function()
                 vfs_native.SeleneVFSClearGameRoot()
                 vfs_native.SeleneVFSSetDefaultSAFAlias(nil)
