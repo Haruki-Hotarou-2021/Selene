@@ -151,6 +151,12 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     message(STATUS "Selene desktop build: ${SELENE_PLATFORM_NAME}")
 
     # Raylib desktop backend.
+    # GLFW maps mouse buttons to touch points. Its upstream release callback
+    # leaves Touch.pointCount at 1 after the mouse button is released, which
+    # makes GetTouchPointCount() report a permanently active touch on Linux.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        include(${CMAKE_SOURCE_DIR}/platform/linux/patch_raylib_linux.cmake)
+    endif()
     set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
