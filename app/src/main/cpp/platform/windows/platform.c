@@ -171,7 +171,7 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
                 cursor=finish+1;
             }
         }
-        if(count==0&&SeleneWinJsonString(json,"content_action",content_action,sizeof(content_action))&&content_action[0]) {
+        if(count<8&&SeleneWinJsonString(json,"content_action",content_action,sizeof(content_action))&&content_action[0]) {
             lstrcpynA(slot->actions[0],content_action,sizeof(slot->actions[0]));
             lstrcpynW(slot->labels[0],L"Open",ARRAYSIZE(slot->labels[0]));count=1;
         }

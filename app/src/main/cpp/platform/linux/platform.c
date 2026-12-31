@@ -225,7 +225,7 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
             cursor=finish+1;
         }
     }
-    if(count==0&&content_action[0]){snprintf(action_keys[0],sizeof(action_keys[0]),"%s",content_action);snprintf(action_labels[0],sizeof(action_labels[0]),"Open");count=1;}
+    if(content_action[0]&&count<8){snprintf(action_keys[count],sizeof(action_keys[count]),"%s",content_action);snprintf(action_labels[count],sizeof(action_labels[count]),"Open");count++;}
     return SeleneLinuxSendNotification(id,title,body,timeout,action_keys,action_labels,count,priority,icon);
 }
 int SelenePlatformAndroidConsumeNotificationReply(char *out,size_t capacity){if(out&&capacity)out[0]='\0';return 0;}
