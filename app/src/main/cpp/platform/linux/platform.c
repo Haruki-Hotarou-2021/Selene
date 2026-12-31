@@ -102,6 +102,18 @@ static int SeleneLinuxJsonStringAfter(const char *start,const char *key,char *ou
     while(*p&&*p!='"'){char c=*p++;if(c=='\\'&&*p){c=*p++;if(c=='n')c='\n';else if(c=='t')c='\t';}if(n+1>=capacity)return 0;out[n++]=c;}
     if(*p!='"')return 0;out[n]='\0';return 1;
 }
+static void SeleneLinuxStopActionProcess(SeleneLinuxNotificationSlot *slot) {
+    int status;
+    if(!slot)return;
+    if(slot->action_pid>0) {
+        (void)kill(slot->action_pid,SIGTERM);
+        while(waitpid(slot->action_pid,&status,0)<0&&errno==EINTR) {}
+        slot->action_pid=0;
+    }
+    if(slot->action_fd>=0)close(slot->action_fd);
+    slot->action_fd=-1;
+    slot->action_used=0;
+}
 static void SeleneLinuxPumpNotificationActions(void) {
     int i;
     for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++){
@@ -134,8 +146,11 @@ static void SeleneLinuxPumpNotificationActions(void) {
                     slot->action_used=0;
                 }
                 close(slot->action_fd);slot->action_fd=-1;
-                (void)waitpid(slot->action_pid,NULL,WNOHANG);slot->action_pid=0;
             }
+        }
+        if(slot->action_fd<0&&slot->action_pid>0) {
+            pid_t reaped=waitpid(slot->action_pid,NULL,WNOHANG);
+            if(reaped==slot->action_pid||(reaped<0&&errno==ECHILD))slot->action_pid=0;
         }
     }
 }
@@ -146,7 +161,7 @@ static int SeleneLinuxSendNotification(int app_id,const char *title,const char *
     if(!title||!title[0])title="Selene";if(!body)body="";if(app_id<=0)app_id=1;
     if(action_count<0)action_count=0;if(action_count>8)action_count=8;
     slot=SeleneLinuxFindNotification(app_id,1);if(!slot)return 0;
-    if(slot->action_pid>0){(void)kill(slot->action_pid,SIGTERM);if(slot->action_fd>=0)close(slot->action_fd);slot->action_pid=0;slot->action_fd=-1;}
+    if(slot->action_pid>0||slot->action_fd>=0)SeleneLinuxStopActionProcess(slot);
     if(pipe(fd)!=0)return 0;
     snprintf(replace,sizeof(replace),"--replace-id=%u",slot->active?slot->daemon_id:0u);
     snprintf(timeout,sizeof(timeout),"--expire-time=%d",timeout_ms>0?timeout_ms:5000);
@@ -218,14 +233,14 @@ int SelenePlatformAndroidConsumeNotificationAction(char *out,size_t capacity){
 }
 int SelenePlatformAndroidCancelNotification(int id) {
     SeleneLinuxNotificationSlot *slot=SeleneLinuxFindNotification(id,0);int ok;if(!slot)return 0;
-    if(slot->action_pid>0){(void)kill(slot->action_pid,SIGTERM);if(slot->action_fd>=0)close(slot->action_fd);slot->action_fd=-1;slot->action_pid=0;}
+    if(slot->action_pid>0||slot->action_fd>=0)SeleneLinuxStopActionProcess(slot);
     ok=slot->daemon_id?SeleneLinuxCloseNotification(slot->daemon_id):1;
     if(ok)memset(slot,0,sizeof(*slot));return ok;
 }
 int SelenePlatformAndroidCancelAllNotifications(void) {
     int i,ok=1;for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++)if(s_linux_notifications[i].active){
         SeleneLinuxNotificationSlot *slot=&s_linux_notifications[i];
-        if(slot->action_pid>0){(void)kill(slot->action_pid,SIGTERM);if(slot->action_fd>=0)close(slot->action_fd);}
+        if(slot->action_pid>0||slot->action_fd>=0)SeleneLinuxStopActionProcess(slot);
         if(slot->daemon_id&&!SeleneLinuxCloseNotification(slot->daemon_id))ok=0;
         memset(slot,0,sizeof(*slot));
     }return ok;
