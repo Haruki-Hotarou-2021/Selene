@@ -108,6 +108,13 @@ int SeleneVFSFileClose(void* stream);
 int SeleneCoreInitialize(void);
 void SeleneCoreShutdown(void);
 void SeleneCorePump(void);
+const char* SeleneCoreGetPlatformName(void);
+int SeleneCoreIsAndroid(void);
+int SeleneCoreIsLinux(void);
+int SeleneCoreIsWindows(void);
+int SeleneCoreHasPlatformCapability(const char* capability);
+size_t SeleneCoreGetPlatformCapabilityCount(void);
+const char* SeleneCoreGetPlatformCapability(size_t index);
 ]]
 
 local C = ffi.C
@@ -116,7 +123,14 @@ M["SELENE_VFS_STORAGE_INTERNAL"] = C["SELENE_VFS_STORAGE_INTERNAL"]
 M["SELENE_VFS_STORAGE_EXTERNAL"] = C["SELENE_VFS_STORAGE_EXTERNAL"]
 M["SELENE_VFS_STORAGE_USER"] = C["SELENE_VFS_STORAGE_USER"]
 M["SELENE_VFS_STORAGE_ASSETS"] = C["SELENE_VFS_STORAGE_ASSETS"]
+do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapability"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapability", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreGetPlatformCapabilityCount"] end); if ok then rawset(M, "SeleneCoreGetPlatformCapabilityCount", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreGetPlatformName"] end); if ok then rawset(M, "SeleneCoreGetPlatformName", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreHasPlatformCapability"] end); if ok then rawset(M, "SeleneCoreHasPlatformCapability", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreInitialize"] end); if ok then rawset(M, "SeleneCoreInitialize", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreIsAndroid"] end); if ok then rawset(M, "SeleneCoreIsAndroid", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreIsLinux"] end); if ok then rawset(M, "SeleneCoreIsLinux", value) end end
+do local ok, value = pcall(function() return C["SeleneCoreIsWindows"] end); if ok then rawset(M, "SeleneCoreIsWindows", value) end end
 do local ok, value = pcall(function() return C["SeleneCorePump"] end); if ok then rawset(M, "SeleneCorePump", value) end end
 do local ok, value = pcall(function() return C["SeleneCoreShutdown"] end); if ok then rawset(M, "SeleneCoreShutdown", value) end end
 do local ok, value = pcall(function() return C["SeleneEventsEmit"] end); if ok then rawset(M, "SeleneEventsEmit", value) end end
