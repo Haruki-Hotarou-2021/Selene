@@ -158,7 +158,7 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
                 const char *begin=strchr(cursor,'{'),*finish;char object[1024];size_t length;
                 if(!begin)break;finish=strchr(begin,'}');if(!finish)break;
                 length=(size_t)(finish-begin+1);if(length>=sizeof(object))length=sizeof(object)-1;
-                memcpy(object,begin,length);object[length]='\\0';
+                memcpy(object,begin,length);object[length]='\0';
                 if(!SeleneWinJsonString(object,"action",slot->actions[count],sizeof(slot->actions[count])))
                     (void)SeleneWinJsonString(object,"id",slot->actions[count],sizeof(slot->actions[count]));
                 { char label[256]="";WCHAR wide[128];

@@ -187,11 +187,11 @@ static int SeleneLinuxSendNotification(int app_id,const char *title,const char *
     if(action_count>0){
         int flags=fcntl(fd[0],F_GETFL,0);if(flags>=0)(void)fcntl(fd[0],F_SETFL,flags|O_NONBLOCK);
         slot->app_id=app_id;slot->active=1;slot->action_pid=child;slot->action_fd=fd[0];
-        slot->action_used=0;slot->action_output[0]='\\0';slot->daemon_id=0;return 1;
+        slot->action_used=0;slot->action_output[0]='\0';slot->daemon_id=0;return 1;
     }
     n=read(fd[0],output,sizeof(output)-1);close(fd[0]);
     while(waitpid(child,&status,0)<0)if(errno!=EINTR)return 0;
-    if(!WIFEXITED(status)||WEXITSTATUS(status)!=0||n<=0)return 0;output[n]='\\0';
+    if(!WIFEXITED(status)||WEXITSTATUS(status)!=0||n<=0)return 0;output[n]='\0';
     slot->app_id=app_id;slot->daemon_id=(unsigned int)strtoul(output,NULL,10);slot->active=slot->daemon_id!=0;return slot->active;
 }
 int SelenePlatformAndroidShowToast(const char *text,int duration,int gravity,int background,int foreground) {
@@ -216,7 +216,7 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
             char object[1024];size_t length;
             if(!begin)break;finish=strchr(begin,'}');if(!finish)break;
             length=(size_t)(finish-begin+1);if(length>=sizeof(object))length=sizeof(object)-1;
-            memcpy(object,begin,length);object[length]='\\0';
+            memcpy(object,begin,length);object[length]='\0';
             if(!SeleneLinuxJsonString(object,"action",action_keys[count],sizeof(action_keys[count])))
                 (void)SeleneLinuxJsonString(object,"id",action_keys[count],sizeof(action_keys[count]));
             if(!SeleneLinuxJsonString(object,"title",action_labels[count],sizeof(action_labels[count])))
