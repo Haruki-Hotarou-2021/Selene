@@ -67,18 +67,33 @@ EM_JS(int, SeleneWebShowNotificationJson, (const char *json), {
     try { data = JSON.parse(UTF8ToString(json)); } catch (error) { return 0; }
     const id = String(data.id === undefined ? 1 : data.id);
     const title = typeof data.title === "string" && data.title.length ? data.title : "Selene";
-    const body = typeof data.text === "string" ? data.text : "";
+    const options = { body: typeof data.text === "string" ? data.text : "", tag: id };
+    if (data.icon) options.icon = data.icon;
+    if (data.image) options.image = data.image;
+    if (data.badge) options.badge = data.badge;
+    if (data.lang) options.lang = data.lang;
+    if (data.dir) options.dir = data.dir;
+    if (data.silent !== undefined) options.silent = !!data.silent;
+    if (data.renotify !== undefined) options.renotify = !!data.renotify;
+    if (data.require_interaction !== undefined) options.requireInteraction = !!data.require_interaction;
+    if (Array.isArray(data.vibrate)) options.vibrate = data.vibrate;
+    if (data.timestamp !== undefined) options.timestamp = Number(data.timestamp);
+    if (data.data !== undefined) options.data = data.data;
     try {
-        const notification = new Notification(title, { body: body, tag: id });
+        const notification = new Notification(title, options);
         if (!globalThis.__seleneNotifications) globalThis.__seleneNotifications = {};
+        if (!globalThis.__seleneNotificationActions) globalThis.__seleneNotificationActions = [];
         globalThis.__seleneNotifications[id] = notification;
-        notification.onclose = () => {
-            if (globalThis.__seleneNotifications) delete globalThis.__seleneNotifications[id];
+        notification.onclick = event => {
+            event.preventDefault();
+            globalThis.__seleneNotificationActions.push(String(data.content_action || "open"));
+            if (data.open_app !== false && typeof window !== "undefined") window.focus();
         };
+        notification.onclose = () => { if (globalThis.__seleneNotifications) delete globalThis.__seleneNotifications[id]; };
+        notification.onerror = () => { if (globalThis.__seleneNotifications) delete globalThis.__seleneNotifications[id]; };
         return 1;
     } catch (error) { return 0; }
 });
-
 EM_JS(int, SeleneWebCancelNotification, (int id), {
     const notifications = globalThis.__seleneNotifications;
     if (!notifications) return 0;
@@ -124,7 +139,18 @@ int SelenePlatformAndroidCancelAllNotifications(void) { return SeleneWebCancelAl
 int SelenePlatformAndroidRequestNotificationPermission(void) { return SeleneWebRequestNotificationPermission(); }
 int SelenePlatformAndroidHasNotificationPermission(void) { return SeleneWebHasNotificationPermission(); }
 int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
-int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+EM_JS(int, SeleneWebConsumeNotificationAction, (char *out, int capacity), {
+    if (!out || capacity <= 0) return 0;
+    const queue = globalThis.__seleneNotificationActions;
+    if (!queue || queue.length === 0) { stringToUTF8("", out, capacity); return 0; }
+    const value = String(queue.shift());
+    if (lengthBytesUTF8(value) + 1 > capacity) { queue.unshift(value); return 0; }
+    stringToUTF8(value, out, capacity);
+    return 1;
+});
+int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) {
+    return out && capacity ? SeleneWebConsumeNotificationAction(out, (int)capacity) : 0;
+}
 float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerY(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
