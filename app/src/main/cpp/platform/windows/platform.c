@@ -151,7 +151,7 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
     { SeleneWinNotificationSlot *slot=SeleneWinFindSlot(id,0);
       if(slot) {
         slot->action_count=0;
-        actions=strstr(json,"\\"buttons\\"");if(!actions)actions=strstr(json,"\\"actions\\"");
+        actions=strstr(json,"\"buttons\"");if(!actions)actions=strstr(json,"\"actions\"");
         if(actions&&(cursor=strchr(actions,'['))!=NULL) {
             ++cursor;
             while(*cursor&&*cursor!=']'&&count<8) {
@@ -172,9 +172,9 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
             }
         }
         if(count<8&&SeleneWinJsonString(json,"content_action",content_action,sizeof(content_action))&&content_action[0]) {
-            lstrcpynA(slot->actions[0],content_action,sizeof(slot->actions[0]));
-            lstrcpynW(slot->labels[0],L"Open",ARRAYSIZE(slot->labels[0]));count=1;
-        }
+            lstrcpynA(slot->actions[count],content_action,sizeof(slot->actions[count]));
+            lstrcpynW(slot->labels[count],L"Open",ARRAYSIZE(slot->labels[count]));
+            count++;
         slot->action_count=count;
       }
     }
