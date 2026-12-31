@@ -68,7 +68,7 @@ static int SeleneWinJsonInt(const char *json,const char *key,int fallback) {
 }
 static SeleneWinNotificationSlot *SeleneWinFindSlot(int id,int create);
 static LRESULT CALLBACK SeleneWinNotificationProc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam) {
-    if(message==SELENE_WIN_NOTIFY_MESSAGE && lparam==NIN_BALLOONUSERCLICK) {
+    if(message==SELENE_WIN_NOTIFY_MESSAGE && HIWORD(wparam)==NIN_BALLOONUSERCLICK) {
         SeleneWinNotificationSlot *slot=SeleneWinFindSlot((int)LOWORD(wparam),0);
         if(slot && slot->action_count>0) {
             int selected=1;
@@ -81,6 +81,7 @@ static LRESULT CALLBACK SeleneWinNotificationProc(HWND hwnd,UINT message,WPARAM 
                         SetForegroundWindow(hwnd);
                         selected=(int)TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,point.x,point.y,0,hwnd,NULL);
                     } else selected=0;
+                    PostMessageW(hwnd,WM_NULL,0,0);
                     DestroyMenu(menu);
                 } else selected=0;
             }
