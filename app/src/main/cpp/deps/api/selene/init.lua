@@ -53,7 +53,7 @@ local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
 local platform = {
-    getOS = function() return core.SeleneCoreGetPlatformName() end,
+    getOS = function() return ffi.string(core.SeleneCoreGetPlatformName()) end,
     isAndroid = function() return core.SeleneCoreIsAndroid() ~= 0 end,
     isLinux = function() return core.SeleneCoreIsLinux() ~= 0 end,
     isWindows = function() return core.SeleneCoreIsWindows() ~= 0 end,
