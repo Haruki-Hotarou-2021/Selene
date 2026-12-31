@@ -79,52 +79,49 @@ static int SeleneLinuxJsonString(const char *json, const char *key, char *out, s
     return 1;
 }
 
-static int SeleneLinuxSendNotification(const char *title, const char *body)
-{
-    pid_t child;
-    int status;
-    if (title == NULL || title[0] == '\0') title = "Selene";
-    if (body == NULL) body = "";
-    child = fork();
-    if (child < 0) return 0;
-    if (child == 0)
-    {
-        execlp("notify-send", "notify-send", "--app-name=Selene", title, body, (char *)NULL);
-        _exit(127);
-    }
-    while (waitpid(child, &status, 0) < 0)
-    {
-        if (errno != EINTR) return 0;
-    }
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+#define SELENE_LINUX_NOTIFICATION_SLOTS 64
+typedef struct SeleneLinuxNotificationSlot { int app_id; unsigned int daemon_id; int active; } SeleneLinuxNotificationSlot;
+static SeleneLinuxNotificationSlot s_linux_notifications[SELENE_LINUX_NOTIFICATION_SLOTS];
+static SeleneLinuxNotificationSlot *SeleneLinuxFindNotification(int id,int create) {
+    int i,free_slot=-1;for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++){if(s_linux_notifications[i].active&&s_linux_notifications[i].app_id==id)return &s_linux_notifications[i];if(!s_linux_notifications[i].active&&free_slot<0)free_slot=i;}return create&&free_slot>=0?&s_linux_notifications[free_slot]:NULL;
 }
-
-int SelenePlatformAndroidShowToast(const char *text, int duration, int gravity, int background, int foreground)
-{
-    (void)duration; (void)gravity; (void)background; (void)foreground;
-    if (text == NULL || text[0] == '\0') return 0;
-    return SeleneLinuxSendNotification("Selene", text);
+static int SeleneLinuxCloseNotification(unsigned int id) {
+    pid_t child;int status;char arg[48];if(!id)return 0;snprintf(arg,sizeof(arg),"--close=%u",id);
+    child=fork();if(child<0)return 0;if(child==0){execlp("notify-send","notify-send",arg,(char*)NULL);_exit(127);}
+    while(waitpid(child,&status,0)<0)if(errno!=EINTR)return 0;return WIFEXITED(status)&&WEXITSTATUS(status)==0;
 }
-int SelenePlatformAndroidShowNotificationJson(const char *json)
-{
-    char title[512] = "Selene";
-    char body[2048] = "";
-    if (json == NULL) return 0;
-    (void)SeleneLinuxJsonString(json, "title", title, sizeof(title));
-    (void)SeleneLinuxJsonString(json, "text", body, sizeof(body));
-    return SeleneLinuxSendNotification(title, body);
+static int SeleneLinuxSendNotification(int app_id,const char *title,const char *body,int timeout_ms) {
+    pid_t child;int status,fd[2];char output[32]={0},replace[48],timeout[48];ssize_t n;SeleneLinuxNotificationSlot *slot;
+    if(!title||!title[0])title="Selene";if(!body)body="";if(app_id<=0)app_id=1;
+    slot=SeleneLinuxFindNotification(app_id,1);if(!slot||pipe(fd)!=0)return 0;
+    snprintf(replace,sizeof(replace),"--replace-id=%u",slot->active?slot->daemon_id:0u);
+    snprintf(timeout,sizeof(timeout),"--expire-time=%d",timeout_ms>0?timeout_ms:5000);
+    child=fork();if(child<0){close(fd[0]);close(fd[1]);return 0;}
+    if(child==0){close(fd[0]);if(dup2(fd[1],STDOUT_FILENO)<0)_exit(126);close(fd[1]);execlp("notify-send","notify-send","--app-name=Selene","--print-id",replace,timeout,title,body,(char*)NULL);_exit(127);}
+    close(fd[1]);n=read(fd[0],output,sizeof(output)-1);close(fd[0]);while(waitpid(child,&status,0)<0)if(errno!=EINTR)return 0;
+    if(!WIFEXITED(status)||WEXITSTATUS(status)!=0||n<=0)return 0;output[n]='\0';
+    slot->app_id=app_id;slot->daemon_id=(unsigned int)strtoul(output,NULL,10);slot->active=slot->daemon_id!=0;return slot->active;
 }
-int SelenePlatformAndroidCancelNotification(int id) { (void)id; return 0; }
-int SelenePlatformAndroidCancelAllNotifications(void) { return 0; }
-int SelenePlatformAndroidRequestNotificationPermission(void) { return 0; }
-int SelenePlatformAndroidHasNotificationPermission(void)
-{
-    /* Linux desktops have no portable notification-permission query.
-     * A D-Bus session address does not prove that notifications are allowed. */
-    return 0;
+int SelenePlatformAndroidShowToast(const char *text,int duration,int gravity,int background,int foreground) {
+    (void)gravity;(void)background;(void)foreground;if(!text||!text[0])return 0;
+    return SeleneLinuxSendNotification(1,"Selene",text,duration==1?10000:5000);
 }
-int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
-int SelenePlatformAndroidConsumeNotificationAction(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
+int SelenePlatformAndroidShowNotificationJson(const char *json) {
+    char title[512]="Selene",body[2048]="";int id=1,timeout=5000;const char *p;char *end;long v;
+    if(!json)return 0;(void)SeleneLinuxJsonString(json,"title",title,sizeof(title));(void)SeleneLinuxJsonString(json,"text",body,sizeof(body));
+    p=strstr(json,"\"id\"");if(p&&(p=strchr(p,':'))!=NULL){v=strtol(p+1,&end,10);if(end!=p+1&&v>0&&v<=2147483647L)id=(int)v;}
+    p=strstr(json,"\"timeout_after\"");if(p&&(p=strchr(p,':'))!=NULL){v=strtol(p+1,&end,10);if(end!=p+1&&v>0&&v<=86400000L)timeout=(int)v;}
+    return SeleneLinuxSendNotification(id,title,body,timeout);
+}
+int SelenePlatformAndroidCancelNotification(int id) {
+    SeleneLinuxNotificationSlot *slot=SeleneLinuxFindNotification(id,0);int ok;if(!slot)return 0;
+    ok=SeleneLinuxCloseNotification(slot->daemon_id);if(ok)memset(slot,0,sizeof(*slot));return ok;
+}
+int SelenePlatformAndroidCancelAllNotifications(void) {
+    int i,ok=1;for(i=0;i<SELENE_LINUX_NOTIFICATION_SLOTS;i++)if(s_linux_notifications[i].active){if(!SeleneLinuxCloseNotification(s_linux_notifications[i].daemon_id))ok=0;memset(&s_linux_notifications[i],0,sizeof(s_linux_notifications[i]));}return ok;
+}
+int SelenePlatformAndroidRequestNotificationPermission(void){return 0;}
+int SelenePlatformAndroidHasNotificationPermission(void){return 0;}
 float SelenePlatformAndroidGetAccelerometerX(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerY(void) { return 0.0f; }
 float SelenePlatformAndroidGetAccelerometerZ(void) { return 0.0f; }
