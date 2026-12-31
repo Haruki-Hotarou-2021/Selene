@@ -142,7 +142,9 @@ static void SeleneLinuxPumpNotificationActions(void) {
 static int SeleneLinuxSendNotification(int app_id,const char *title,const char *body,int timeout_ms,const char *action_key,const char *action_label) {
     pid_t child;int status,fd[2];char output[32]={0},replace[48],timeout[48];ssize_t n;SeleneLinuxNotificationSlot *slot;
     if(!title||!title[0])title="Selene";if(!body)body="";if(app_id<=0)app_id=1;
-    slot=SeleneLinuxFindNotification(app_id,1);if(!slot||pipe(fd)!=0)return 0;
+    slot=SeleneLinuxFindNotification(app_id,1);if(!slot)return 0;
+    if(slot->action_pid>0){(void)kill(slot->action_pid,SIGTERM);if(slot->action_fd>=0)close(slot->action_fd);slot->action_pid=0;slot->action_fd=-1;}
+    if(pipe(fd)!=0)return 0;
     snprintf(replace,sizeof(replace),"--replace-id=%u",slot->active?slot->daemon_id:0u);
     snprintf(timeout,sizeof(timeout),"--expire-time=%d",timeout_ms>0?timeout_ms:5000);
     child=fork();if(child<0){close(fd[0]);close(fd[1]);return 0;}
