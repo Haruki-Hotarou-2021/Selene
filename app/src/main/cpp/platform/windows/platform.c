@@ -68,7 +68,9 @@ static int SeleneWinJsonInt(const char *json,const char *key,int fallback) {
 }
 static SeleneWinNotificationSlot *SeleneWinFindSlot(int id,int create);
 static LRESULT CALLBACK SeleneWinNotificationProc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam) {
-    if(message==SELENE_WIN_NOTIFY_MESSAGE && HIWORD(wparam)==NIN_BALLOONUSERCLICK) {
+    if(message==SELENE_WIN_NOTIFY_MESSAGE &&
+       ((UINT)lparam==NIN_BALLOONUSERCLICK || HIWORD(wparam)==NIN_BALLOONUSERCLICK)) {
+        /* NOTIFYICON_VERSION_4 puts the event in lParam; older shells put it in HIWORD(wParam). */
         SeleneWinNotificationSlot *slot=SeleneWinFindSlot((int)LOWORD(wparam),0);
         if(slot && slot->action_count>0) {
             int selected=1;
