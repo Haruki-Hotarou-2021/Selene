@@ -68,7 +68,7 @@ static int SeleneWinJsonInt(const char *json,const char *key,int fallback) {
 }
 static SeleneWinNotificationSlot *SeleneWinFindSlot(int id,int create);
 static LRESULT CALLBACK SeleneWinNotificationProc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam) {
-    if(message==SELENE_WIN_NOTIFY_MESSAGE && (lparam==NIN_BALLOONUSERCLICK || lparam==NIN_SELECT)) {
+    if(message==SELENE_WIN_NOTIFY_MESSAGE && (lparam==NIN_BALLOONUSERCLICK)) {
         SeleneWinNotificationSlot *slot=SeleneWinFindSlot((int)wparam,0);
         if(slot && slot->action[0]) lstrcpynA(s_win_consumed_action,slot->action,sizeof(s_win_consumed_action));
     }
@@ -128,7 +128,8 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
     char title[512]="Selene",body[2048]="";int id;
     if(!json)return 0;(void)SeleneWinJsonString(json,"title",title,sizeof(title));(void)SeleneWinJsonString(json,"text",body,sizeof(body));
     id=SeleneWinJsonInt(json,"id",1);
-    if(!SeleneWinShowBalloon(id,title,body,NIIF_INFO,(UINT)SeleneWinJsonInt(json,"timeout_after",5000)))return 0;
+    { int priority=SeleneWinJsonInt(json,"priority",0); DWORD flags=priority>=2?NIIF_ERROR:(priority>=1?NIIF_WARNING:NIIF_INFO);
+      if(!SeleneWinShowBalloon(id,title,body,flags,(UINT)SeleneWinJsonInt(json,"timeout_after",5000)))return 0; }
     { SeleneWinNotificationSlot *slot=SeleneWinFindSlot(id,0); if(slot){slot->action[0]='\0';(void)SeleneWinJsonString(json,"content_action",slot->action,sizeof(slot->action));} }
     return 1;
 }
