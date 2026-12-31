@@ -56,12 +56,12 @@ M.SENSOR_ACCELEROMETER = 0
 M.SENSOR_GYROSCOPE = 1
 
 function M.isAvailable()
-    local ok = pcall(function() return ffi.C.SeleneAndroidGetScreenOrientation() end)
+    local ok = pcall(function() return core.SeleneCoreAndroidGetOrientation() end)
     return ok
 end
 M.isAndroid = M.isAvailable
 function M.getSafMountCount()
-    local ok, count = pcall(function() return ffi.C.SeleneSafMountCount() end)
+    local ok, count = pcall(function() return core.SeleneCoreAndroidGetSafMountCount() end)
     return ok and tonumber(count) or 0
 end
 
@@ -69,7 +69,7 @@ end
 -- This is independent from persisted SAF permissions/mounts.
 function M.setStartupGameAlias(alias)
     assert(alias == nil or type(alias) == "string", "startup game alias must be a string or nil")
-    return ffi.C.SeleneSafSetStartupGameAlias(alias or "") ~= 0
+    return core.SeleneCoreAndroidSetStartupGameAlias(alias or "") ~= 0
 end
 M.set_startup_game_alias = M.setStartupGameAlias
 
@@ -79,7 +79,7 @@ M.set_startup_game_alias = M.setStartupGameAlias
 function M.getStartupGameAlias()
     local buffer = ffi.new("char[256]")
     local ok, result = pcall(function()
-        return ffi.C.SeleneSafGetStartupGameAlias(buffer, 256)
+        return core.SeleneCoreAndroidGetStartupGameAlias(buffer, 256)
     end)
     if not ok or result == 0 then return nil end
     local alias = ffi.string(buffer)
@@ -90,7 +90,7 @@ M.get_startup_game_alias = M.getStartupGameAlias
 -- Finish the Android Activity cleanly. clearStartupGame is used only by
 -- the NoGame screen; the in-game exit dialog preserves the selected game.
 function M.exitApplication(clearStartupGame)
-    return ffi.C.SeleneAndroidExitApplication(clearStartupGame == true and 1 or 0) ~= 0
+    return core.SeleneCoreAndroidExitApplication(clearStartupGame == true and 1 or 0) ~= 0
 end
 M.exit_application = M.exitApplication
 
@@ -199,11 +199,11 @@ function M.fullUser() M.setOrientation("full_user") end
 function M.lockOrientation() M.setOrientation("locked") end
 
 -- Keyboard helpers are flat functions; no keyboard subtable is exported.
-function M.showSoftKeyboard() ffi.C.SeleneAndroidShowSoftKeyboard() end
-function M.hideSoftKeyboard() ffi.C.SeleneAndroidHideSoftKeyboard() end
-function M.getLastSoftKeyCode() return tonumber(ffi.C.SeleneAndroidGetLastSoftKeyCode()) end
-function M.getLastSoftKeyLabel() return tonumber(ffi.C.SeleneAndroidGetLastSoftKeyLabel()) end
-function M.getLastSoftKeyUnicode() return tonumber(ffi.C.SeleneAndroidGetLastSoftKeyUnicode()) end
+function M.showSoftKeyboard() core.SeleneCoreAndroidShowSoftKeyboard() end
+function M.hideSoftKeyboard() core.SeleneCoreAndroidHideSoftKeyboard() end
+function M.getLastSoftKeyCode() return tonumber(core.SeleneCoreAndroidGetLastSoftKeyCode()) end
+function M.getLastSoftKeyLabel() return tonumber(core.SeleneCoreAndroidGetLastSoftKeyLabel()) end
+function M.getLastSoftKeyUnicode() return tonumber(core.SeleneCoreAndroidGetLastSoftKeyUnicode()) end
 function M.getLastSoftKeyChar()
     local code = M.getLastSoftKeyCode()
     if code == 66 then return "\n" end
@@ -235,7 +235,7 @@ function M.getLastSoftKeyChar()
         0x80 + (unicode % 0x40)
     )
 end
-function M.clearLastSoftKey() ffi.C.SeleneAndroidClearLastSoftKey() end
+function M.clearLastSoftKey() core.SeleneCoreAndroidClearLastSoftKey() end
 
 M.TOAST_SHORT, M.TOAST_LONG = 0, 1
 M.TOAST_BOTTOM, M.TOAST_CENTER, M.TOAST_TOP = 0, 1, 2
@@ -289,31 +289,33 @@ end
 function M.toast(text, options)
     options = options or {}
     assert(type(text) == "string", "toast text must be a string")
-    ffi.C.SeleneAndroidShowToast(text, options.duration or M.TOAST_SHORT,
+    core.SeleneCoreAndroidShowToast(text, options.duration or M.TOAST_SHORT,
         options.gravity or M.TOAST_BOTTOM, options.background_color or 0xDD222222,
         options.text_color or 0xFFFFFFFF)
     return true
 end
 function M.notify(options)
     assert(type(options) == "table", "notify expects an options table")
-    ffi.C.SeleneAndroidShowNotificationJson(encode(options, {}))
+    core.SeleneCoreAndroidShowNotificationJson(encode(options, {}))
     return true
 end
 function M.notifyBigText(options) options=options or {}; options.style=M.NOTIFICATION_BIG_TEXT; return M.notify(options) end
 function M.notifyBigPicture(options) options=options or {}; options.style=M.NOTIFICATION_BIG_PICTURE; return M.notify(options) end
 function M.notifyInbox(options) options=options or {}; options.style=M.NOTIFICATION_INBOX; return M.notify(options) end
 function M.notifyProgress(options) options=options or {}; options.style=M.NOTIFICATION_PROGRESS; return M.notify(options) end
-function M.cancelNotification(id) ffi.C.SeleneAndroidCancelNotification(id or 1); return true end
-function M.cancelAllNotifications() ffi.C.SeleneAndroidCancelAllNotifications(); return true end
-function M.requestNotificationPermission() return ffi.C.SeleneAndroidRequestNotificationPermission() end
-function M.hasNotificationPermission() return ffi.C.SeleneAndroidHasNotificationPermission() end
+function M.cancelNotification(id) core.SeleneCoreAndroidCancelNotification(id or 1); return true end
+function M.cancelAllNotifications() core.SeleneCoreAndroidCancelAllNotifications(); return true end
+function M.requestNotificationPermission() return core.SeleneCoreAndroidRequestNotificationPermission() end
+function M.hasNotificationPermission() return core.SeleneCoreAndroidHasNotificationPermission() end
 function M.getNotificationReply()
-    local p = ffi.C.SeleneAndroidConsumeNotificationReply()
-    return p ~= nil and ffi.string(p) or nil
+    local buffer = ffi.new("char[4096]")
+    local ok = core.SeleneCoreAndroidConsumeNotificationReply(buffer, 4096)
+    return ok ~= 0 and ffi.string(buffer) or nil
 end
 function M.getNotificationAction()
-    local p = ffi.C.SeleneAndroidConsumeNotificationAction()
-    return p ~= nil and ffi.string(p) or nil
+    local buffer = ffi.new("char[4096]")
+    local ok = core.SeleneCoreAndroidConsumeNotificationAction(buffer, 4096)
+    return ok ~= 0 and ffi.string(buffer) or nil
 end
 
 -- snake_case aliases remain available, without nested namespaces.
