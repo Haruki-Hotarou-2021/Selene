@@ -91,7 +91,7 @@ public final class AndroidUI {
         if (action != null) intent.putExtra(ACTION_EXTRA, action);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= 31) flags |= mutable ? PendingIntent.FLAG_MUTABLE : PendingIntent.FLAG_IMMUTABLE;
-        else if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        else if (Build.VERSION.SDK_INT >= 23 && !mutable) flags |= PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getActivity(activity, requestCode, intent, flags);
     }
 
