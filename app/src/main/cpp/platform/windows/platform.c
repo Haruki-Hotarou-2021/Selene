@@ -6,7 +6,13 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#define NOGDI
+#define CloseWindow SeleneWin32CloseWindow
+#define ShowCursor SeleneWin32ShowCursor
 #include <windows.h>
+#undef ShowCursor
+#undef CloseWindow
+#undef NOGDI
 #include <shellapi.h>
 
 
@@ -91,7 +97,7 @@ static int SeleneWinShowBalloon(int id,const char *title,const char *body,DWORD 
     data.cbSize=sizeof(data);
     data.hWnd=hwnd;
     data.uID=(UINT)id;
-    data.hIcon=LoadIconW(NULL,IDI_APPLICATION);
+    data.hIcon=LoadIconW(NULL,MAKEINTRESOURCEW(32512));
     if(!SeleneWinUtf8(title&&title[0]?title:"Selene",data.szInfoTitle,ARRAYSIZE(data.szInfoTitle))||
        !SeleneWinUtf8(body?body:"",data.szInfo,ARRAYSIZE(data.szInfo)))return 0;
     data.dwInfoFlags=flags;
@@ -123,7 +129,7 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
     if(!json)return 0;(void)SeleneWinJsonString(json,"title",title,sizeof(title));(void)SeleneWinJsonString(json,"text",body,sizeof(body));
     id=SeleneWinJsonInt(json,"id",1);
     if(!SeleneWinShowBalloon(id,title,body,NIIF_INFO,(UINT)SeleneWinJsonInt(json,"timeout_after",5000)))return 0;
-    { SeleneWinNotificationSlot *slot=SeleneWinFindSlot(id,0); if(slot)(void)SeleneWinJsonString(json,"content_action",slot->action,sizeof(slot->action)); }
+    { SeleneWinNotificationSlot *slot=SeleneWinFindSlot(id,0); if(slot){slot->action[0]='\0';(void)SeleneWinJsonString(json,"content_action",slot->action,sizeof(slot->action));} }
     return 1;
 }
 int SelenePlatformAndroidCancelNotification(int id) {
