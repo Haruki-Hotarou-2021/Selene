@@ -55,17 +55,21 @@ public final class AndroidUI {
     }
     public boolean requestNotificationPermission() {
         if (hasNotificationPermission()) return true;
-        if (!permissionRequestPending) {
-            permissionRequestPending = true;
-            activity.runOnUiThread(() -> activity.requestPermissions(
-                new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST));
+        boolean request = false;
+        synchronized (this) {
+            if (!permissionRequestPending) {
+                permissionRequestPending = true;
+                request = true;
+            }
         }
+        if (request) activity.runOnUiThread(() -> activity.requestPermissions(
+            new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST));
         return false;
     }
 
     public void onNotificationPermissionResult(int requestCode, int[] grantResults) {
         if (requestCode != PERMISSION_REQUEST) return;
-        permissionRequestPending = false;
+        synchronized (this) { permissionRequestPending = false; }
         boolean granted = grantResults != null && grantResults.length > 0 &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED && hasNotificationPermission();
         if (!granted) {
