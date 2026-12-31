@@ -1218,6 +1218,15 @@ local function run_once(path, opts)
   end
 
   state.prev_end, state.t0 = nil, nil
+
+  -- A cena filha pode terminar durante EndDrawing(), depois do polling de
+  -- eventos desse frame. O pai retoma a execução antes do próximo EndDrawing
+  -- e, sem um polling intermediário, ainda enxerga os estados transitórios
+  -- (Pressed/Released) do último frame do filho. Descartamos esses eventos
+  -- residuais na fronteira entre cenas; o estado físico (Down) continua sendo
+  -- atualizado normalmente pelo backend da Raylib.
+  call("PollInputEvents")
+
   if parent_was_drawing then guards.BeginDrawing() end
 
   if not ok then
