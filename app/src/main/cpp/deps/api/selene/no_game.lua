@@ -37,7 +37,7 @@ end
 
 local rl = try_require("raylib")
 local ffi = try_require("ffi") or require("ffi")
-local vfs_native = rawget(_G, "__selene_vfs") or {}
+local vfs_native = try_require("selene.core") or {}
 local vfs = try_require("selene.vfs")
 local ui = try_require("selene.ui")
 local launcher = try_require("selene.launcher") or try_require("launcher")
@@ -179,8 +179,8 @@ local function finish_picked_folder(load, alias)
     -- as the default IO alias. This keeps main.lua and every relative asset
     -- anchored to the folder returned by the picker.
     local configured, config_err = pcall(function()
-        vfs_native.setDefaultSAFAlias(alias)
-        vfs_native.setGameRootSAF(alias, "")
+        vfs_native.SeleneVFSSetDefaultSAFAlias(alias)
+        vfs_native.SeleneVFSSetGameRootSAF(alias, "")
     end)
     if not configured then
         state.busy = false
@@ -191,7 +191,7 @@ local function finish_picked_folder(load, alias)
 
     local main_path = tostring(alias) .. ":/main.lua"
     local exists_ok, exists = pcall(function()
-        return vfs_native.fileExists(main_path)
+        return vfs_native.SeleneVFSFileExists(main_path)
     end)
     if not exists_ok or not exists then
         if android and type(android.setStartupGameAlias) == "function" then
@@ -232,8 +232,8 @@ local function finish_picked_folder(load, alias)
     state.selected_alias = nil
     _G.SAF_ALIAS = nil
     pcall(function()
-        vfs_native.clearGameRoot()
-        vfs_native.setDefaultSAFAlias(nil)
+        vfs_native.SeleneVFSClearGameRoot()
+        vfs_native.SeleneVFSSetDefaultSAFAlias(nil)
     end)
     state.busy = false
     state.picker_pending = false
@@ -302,9 +302,9 @@ local function retry(load)
     local retry_path = "main.lua"
     if alias then
         local configured, exists = pcall(function()
-            vfs_native.setDefaultSAFAlias(alias)
-            vfs_native.setGameRootSAF(alias, "")
-            return vfs_native.fileExists(alias .. ":/main.lua")
+            vfs_native.SeleneVFSSetDefaultSAFAlias(alias)
+            vfs_native.SeleneVFSSetGameRootSAF(alias, "")
+            return vfs_native.SeleneVFSFileExists(alias .. ":/main.lua")
         end)
         if not configured then
             error("Selene VFS: não foi possível restaurar a raiz SAF: " ..
@@ -320,8 +320,8 @@ local function retry(load)
                 pcall(android.setStartupGameAlias, "")
             end
             pcall(function()
-                vfs_native.clearGameRoot()
-                vfs_native.setDefaultSAFAlias(nil)
+                vfs_native.SeleneVFSClearGameRoot()
+                vfs_native.SeleneVFSSetDefaultSAFAlias(nil)
             end)
             return false
         end

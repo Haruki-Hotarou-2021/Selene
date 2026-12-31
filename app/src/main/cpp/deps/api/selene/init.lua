@@ -53,7 +53,7 @@ local android = try_require("selene.android") or {}
 local vfs = try_require("selene.vfs") or {}
 local core = try_require("selene.core") or {}
 local platform = rawget(_G, "__selene_platform_native") or {}
-local vfs_native = rawget(_G, "__selene_vfs") or {}
+local vfs_native = core
 
 -- Networking modules are registered natively in package.preload before
 -- this bootstrap runs. Keep their canonical module tables available through
@@ -670,9 +670,9 @@ if selene_platform == "android" and type(android.getStartupGameAlias) == "functi
     local alias_ok, alias = pcall(android.getStartupGameAlias)
     if alias_ok and type(alias) == "string" and alias ~= "" then
         local configured, valid = pcall(function()
-            vfs_native.setDefaultSAFAlias(alias)
-            vfs_native.setGameRootSAF(alias, "")
-            return vfs_native.fileExists(alias .. ":/main.lua")
+            vfs_native.SeleneVFSSetDefaultSAFAlias(alias)
+            vfs_native.SeleneVFSSetGameRootSAF(alias, "")
+            return vfs_native.SeleneVFSFileExists(alias .. ":/main.lua")
         end)
 
         if configured and valid then
@@ -682,8 +682,8 @@ if selene_platform == "android" and type(android.getStartupGameAlias) == "functi
             -- A revoked SAF grant or removed main.lua invalidates only the
             -- startup selection. Keep other SAF mounts and their grants.
             pcall(function()
-                vfs_native.clearGameRoot()
-                vfs_native.setDefaultSAFAlias(nil)
+                vfs_native.SeleneVFSClearGameRoot()
+                vfs_native.SeleneVFSSetDefaultSAFAlias(nil)
             end)
             pcall(android.setStartupGameAlias, "")
         end
