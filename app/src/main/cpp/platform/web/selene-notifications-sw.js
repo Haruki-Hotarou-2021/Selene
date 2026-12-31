@@ -18,8 +18,10 @@ self.addEventListener("notificationclick", event => {
             client.postMessage(message);
             if (shouldOpen && typeof client.focus === "function") await client.focus();
         } else if (shouldOpen) {
-            const target = data.seleneUrl || "./";
-            await self.clients.openWindow(target);
+            const target = new URL(data.seleneUrl || "./", self.location.href);
+            target.searchParams.set("selene_notification_action", String(action));
+            target.searchParams.set("selene_notification_id", message.id);
+            await self.clients.openWindow(target.toString());
         }
     })());
 });

@@ -196,8 +196,20 @@ int SelenePlatformAndroidHasNotificationPermission(void) { return SeleneWebHasNo
 int SelenePlatformAndroidConsumeNotificationReply(char *out, size_t capacity) { if (out && capacity) out[0]='\0'; return 0; }
 EM_JS(int, SeleneWebConsumeNotificationAction, (char *out, int capacity), {
     if (!out || capacity <= 0) return 0;
-    const queue = globalThis.__seleneNotificationActions;
-    if (!queue || queue.length === 0) { stringToUTF8("", out, capacity); return 0; }
+    const queue = globalThis.__seleneNotificationActions || (globalThis.__seleneNotificationActions = []);
+    if (queue.length === 0 && typeof window !== "undefined" && window.location) {
+        try {
+            const url = new URL(window.location.href);
+            const pending = url.searchParams.get("selene_notification_action");
+            if (pending !== null) {
+                queue.push(pending);
+                url.searchParams.delete("selene_notification_action");
+                url.searchParams.delete("selene_notification_id");
+                window.history.replaceState(window.history.state, "", url.toString());
+            }
+        } catch (error) {}
+    }
+    if (queue.length === 0) { stringToUTF8("", out, capacity); return 0; }
     const value = String(queue.shift());
     if (lengthBytesUTF8(value) + 1 > capacity) { queue.unshift(value); return 0; }
     stringToUTF8(value, out, capacity);
