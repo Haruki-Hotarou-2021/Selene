@@ -26,6 +26,17 @@ void SeleneCoreShutdown(void);
 void SeleneCorePump(void);
 
 /* Platform-neutral public API; platform adapter details remain private. */
+/* Platform-neutral Android service facade; unsupported platforms return zero. */
+int SeleneCoreAndroidSetOrientation(int orientation);
+int SeleneCoreAndroidGetOrientation(void);
+int SeleneCoreAndroidGetRequestedOrientation(void);
+void SeleneCoreAndroidSensorsInitialize(void);
+void SeleneCoreAndroidSensorEnable(int sensor);
+void SeleneCoreAndroidSensorDisable(int sensor);
+int SeleneCoreAndroidSensorIsAvailable(int sensor);
+void SeleneCoreAndroidGetAccelerometer(float *x, float *y, float *z);
+void SeleneCoreAndroidGetGyroscope(float *x, float *y, float *z);
+
 const char *SeleneCoreGetPlatformName(void);
 int SeleneCoreIsAndroid(void);
 int SeleneCoreIsLinux(void);

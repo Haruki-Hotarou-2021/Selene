@@ -31,6 +31,17 @@ const char *SeleneCoreGetPlatformCapability(size_t index)
     return index < count ? capabilities[index] : NULL;
 }
 
+/* Android services are dispatched through the selected platform adapter. */
+int SeleneCoreAndroidSetOrientation(int orientation) { return SelenePlatformAndroidSetOrientation(orientation); }
+int SeleneCoreAndroidGetOrientation(void) { return SelenePlatformAndroidGetOrientation(); }
+int SeleneCoreAndroidGetRequestedOrientation(void) { return SelenePlatformAndroidGetRequestedOrientation(); }
+void SeleneCoreAndroidSensorsInitialize(void) { SelenePlatformAndroidSensorsInitialize(); }
+void SeleneCoreAndroidSensorEnable(int sensor) { SelenePlatformAndroidSensorEnable(sensor); }
+void SeleneCoreAndroidSensorDisable(int sensor) { SelenePlatformAndroidSensorDisable(sensor); }
+int SeleneCoreAndroidSensorIsAvailable(int sensor) { return SelenePlatformAndroidSensorIsAvailable(sensor); }
+void SeleneCoreAndroidGetAccelerometer(float *x, float *y, float *z) { SelenePlatformAndroidGetAccelerometer(x, y, z); }
+void SeleneCoreAndroidGetGyroscope(float *x, float *y, float *z) { SelenePlatformAndroidGetGyroscope(x, y, z); }
+
 int SeleneCoreInitialize(void)
 {
     if (s_core_initialized) return 1;

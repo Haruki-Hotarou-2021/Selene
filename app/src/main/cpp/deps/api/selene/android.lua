@@ -1,6 +1,7 @@
 -- Android platform API exposed directly through selene/sel/rl and globals.
 local M = {}
 local ffi = require("ffi")
+local core = require("selene.core")
 
 ffi.cdef[[
     int SeleneAndroidSetScreenOrientation(int);
@@ -93,15 +94,20 @@ function M.exitApplication(clearStartupGame)
 end
 M.exit_application = M.exitApplication
 
-function M.initializeSensors() ffi.C.SeleneAndroidSensorsInitialize() end
-function M.enableSensor(sensor) ffi.C.SeleneAndroidSensorEnable(sensor) end
-function M.disableSensor(sensor) ffi.C.SeleneAndroidSensorDisable(sensor) end
-function M.isSensorAvailable(sensor) return ffi.C.SeleneAndroidSensorIsAvailable(sensor) end
-local function vector3(value)
-    return { x = tonumber(value.x), y = tonumber(value.y), z = tonumber(value.z) }
+function M.initializeSensors() core.SeleneCoreAndroidSensorsInitialize() end
+function M.enableSensor(sensor) core.SeleneCoreAndroidSensorEnable(sensor) end
+function M.disableSensor(sensor) core.SeleneCoreAndroidSensorDisable(sensor) end
+function M.isSensorAvailable(sensor) return core.SeleneCoreAndroidSensorIsAvailable(sensor) ~= 0 end
+function M.getAccelerometer()
+    local x, y, z = ffi.new("float[1]"), ffi.new("float[1]"), ffi.new("float[1]")
+    core.SeleneCoreAndroidGetAccelerometer(x, y, z)
+    return { x = tonumber(x[0]), y = tonumber(y[0]), z = tonumber(z[0]) }
 end
-function M.getAccelerometer() return vector3(ffi.C.SeleneAndroidGetAccelerometerAxis()) end
-function M.getGyroscope() return vector3(ffi.C.SeleneAndroidGetGyroscopeAxis()) end
+function M.getGyroscope()
+    local x, y, z = ffi.new("float[1]"), ffi.new("float[1]"), ffi.new("float[1]")
+    core.SeleneCoreAndroidGetGyroscope(x, y, z)
+    return { x = tonumber(x[0]), y = tonumber(y[0]), z = tonumber(z[0]) }
+end
 M.initialize_sensors = M.initializeSensors
 M.enable_sensor = M.enableSensor
 M.disable_sensor = M.disableSensor
@@ -131,7 +137,7 @@ function M.setOrientation(value)
     end
     assert(type(value) == "number" and value == math.floor(value)
         and value >= 0 and value <= 15, "invalid Android orientation: " .. tostring(value))
-    ffi.C.SeleneAndroidSetScreenOrientation(value)
+    core.SeleneCoreAndroidSetOrientation(value)
     -- O Launcher usa este hook para manter a orientação isolada por cena.
     -- O valor é registrado somente depois que a solicitação nativa foi feita.
     local on_changed = rawget(M, "_onOrientationChanged")
@@ -168,14 +174,14 @@ function M.getDefaultOrientation()
 end
 M.get_default_orientation = M.getDefaultOrientation
 
-function M.getOrientation() return tonumber(ffi.C.SeleneAndroidGetScreenOrientation()) end
+function M.getOrientation() return tonumber(core.SeleneCoreAndroidGetOrientation()) end
 M.get_orientation = M.getOrientation
 
 -- Retorna o modo solicitado à Activity (enum Selene 0..15), distinto da
 -- rotação física do display retornada por getOrientation().
 function M.getRequestedOrientation()
     local ok, value = pcall(function()
-        return tonumber(ffi.C.SeleneAndroidGetRequestedScreenOrientation())
+        return tonumber(core.SeleneCoreAndroidGetRequestedOrientation())
     end)
     return ok and value or nil
 end

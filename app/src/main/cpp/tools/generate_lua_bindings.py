@@ -5312,6 +5312,15 @@ def generate_core_lua_binding(parser: Path) -> None:
         "SeleneCoreHasPlatformCapability",
         "SeleneCoreGetPlatformCapabilityCount",
         "SeleneCoreGetPlatformCapability",
+        "SeleneCoreAndroidSetOrientation",
+        "SeleneCoreAndroidGetOrientation",
+        "SeleneCoreAndroidGetRequestedOrientation",
+        "SeleneCoreAndroidSensorsInitialize",
+        "SeleneCoreAndroidSensorEnable",
+        "SeleneCoreAndroidSensorDisable",
+        "SeleneCoreAndroidSensorIsAvailable",
+        "SeleneCoreAndroidGetAccelerometer",
+        "SeleneCoreAndroidGetGyroscope",
     }
     missing_functions = sorted(required_functions - parsed_functions)
     if missing_functions:

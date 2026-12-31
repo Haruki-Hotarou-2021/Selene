@@ -7,6 +7,17 @@
 #include <string.h>
 
 
+/* Android-only services are safe no-ops on this platform. */
+int SelenePlatformAndroidSetOrientation(int orientation) { (void)orientation; return 0; }
+int SelenePlatformAndroidGetOrientation(void) { return -1; }
+int SelenePlatformAndroidGetRequestedOrientation(void) { return -1; }
+void SelenePlatformAndroidSensorsInitialize(void) {}
+void SelenePlatformAndroidSensorEnable(int sensor) { (void)sensor; }
+void SelenePlatformAndroidSensorDisable(int sensor) { (void)sensor; }
+int SelenePlatformAndroidSensorIsAvailable(int sensor) { (void)sensor; return 0; }
+void SelenePlatformAndroidGetAccelerometer(float *x, float *y, float *z) { if (x) *x=0; if (y) *y=0; if (z) *z=0; }
+void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z) { if (x) *x=0; if (y) *y=0; if (z) *z=0; }
+
 const char *SelenePlatformGetName(void)
 {
     return "web";

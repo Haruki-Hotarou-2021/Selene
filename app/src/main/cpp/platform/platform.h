@@ -20,6 +20,17 @@ void SelenePlatformInitialize(lua_State *L);
 void SelenePlatformShutdown(void);
 void SelenePlatformPump(void);
 
+/* Private Android-service adapter contract; desktop/web adapters provide safe fallbacks. */
+int SelenePlatformAndroidSetOrientation(int orientation);
+int SelenePlatformAndroidGetOrientation(void);
+int SelenePlatformAndroidGetRequestedOrientation(void);
+void SelenePlatformAndroidSensorsInitialize(void);
+void SelenePlatformAndroidSensorEnable(int sensor);
+void SelenePlatformAndroidSensorDisable(int sensor);
+int SelenePlatformAndroidSensorIsAvailable(int sensor);
+void SelenePlatformAndroidGetAccelerometer(float *x, float *y, float *z);
+void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z);
+
 /* Platform identity and capability metadata, implemented by each adapter. */
 const char *SelenePlatformGetName(void);
 int SelenePlatformHasCapability(const char *capability);

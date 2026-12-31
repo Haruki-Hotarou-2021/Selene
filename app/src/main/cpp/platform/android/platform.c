@@ -1,4 +1,25 @@
 #include "../platform.h"
+#include "raylib.h"
+#include "saf.h"
+
+/* Android service adapter implementation. */
+extern void SeleneAndroidSensorsInitialize(void);
+extern void SeleneAndroidSensorEnable(int sensor);
+extern void SeleneAndroidSensorDisable(int sensor);
+extern int SeleneAndroidSensorIsAvailable(int sensor);
+extern Vector3 SeleneAndroidGetAccelerometerAxis(void);
+extern Vector3 SeleneAndroidGetGyroscopeAxis(void);
+int SelenePlatformAndroidSetOrientation(int orientation) { return SeleneAndroidSetScreenOrientation(orientation); }
+int SelenePlatformAndroidGetOrientation(void) { return SeleneAndroidGetScreenOrientation(); }
+int SelenePlatformAndroidGetRequestedOrientation(void) { return SeleneAndroidGetRequestedScreenOrientation(); }
+void SelenePlatformAndroidSensorsInitialize(void) { SeleneAndroidSensorsInitialize(); }
+void SelenePlatformAndroidSensorEnable(int sensor) { SeleneAndroidSensorEnable(sensor); }
+void SelenePlatformAndroidSensorDisable(int sensor) { SeleneAndroidSensorDisable(sensor); }
+int SelenePlatformAndroidSensorIsAvailable(int sensor) { return SeleneAndroidSensorIsAvailable(sensor) ? 1 : 0; }
+void SelenePlatformAndroidGetAccelerometer(float *x, float *y, float *z) { Vector3 v = SeleneAndroidGetAccelerometerAxis(); if (x) *x=v.x; if (y) *y=v.y; if (z) *z=v.z; }
+void SelenePlatformAndroidGetGyroscope(float *x, float *y, float *z) { Vector3 v = SeleneAndroidGetGyroscopeAxis(); if (x) *x=v.x; if (y) *y=v.y; if (z) *z=v.z; }
+
+
 
 #include "physfs.h"
 #include "raylib.h"
