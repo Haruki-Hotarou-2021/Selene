@@ -246,7 +246,10 @@ public final class AndroidUI {
         String key=results.keySet().isEmpty()?null:results.keySet().iterator().next();
         if(key==null) return "";
         CharSequence reply=results.getCharSequence(key);
-        results.remove(key);
+        // RemoteInput stores its results in the Intent ClipData. Mutating the
+        // Bundle returned by getResultsFromIntent() does not clear that payload,
+        // so a later poll would otherwise deliver the same reply again.
+        intent.setClipData(null);
         return reply==null?"":reply.toString();
     }
     public void cancelNotification(int id) {
