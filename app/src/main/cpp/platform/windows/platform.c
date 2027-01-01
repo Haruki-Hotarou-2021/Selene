@@ -177,6 +177,7 @@ int SelenePlatformAndroidShowNotificationJson(const char *json) {
             lstrcpynA(slot->actions[count],content_action,sizeof(slot->actions[count]));
             lstrcpynW(slot->labels[count],L"Open",ARRAYSIZE(slot->labels[count]));
             count++;
+        }
         slot->action_count=count;
       }
     }
