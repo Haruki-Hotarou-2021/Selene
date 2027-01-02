@@ -18,6 +18,8 @@ if jit then
     jit.off()
 end
 
+local ffi = require("ffi")
+
 local function try_require(name)
     local ok, mod = pcall(require, name)
     if ok and mod ~= nil then
@@ -446,6 +448,112 @@ end
 
 rawset(selene, "set_readonly", set_readonly)
 rawset(selene, "get_readonly", get_readonly)
+
+
+------------------------------------------------------------------------
+-- 2b) Meshes seguros a partir de tabelas Lua (sem FFI nos jogos)
+--
+-- A camada pública recebe arrays Lua, aloca os buffers com MemAlloc do
+-- Raylib e conserva os ponteiros no descritor. UploadMesh/DrawMesh continuam
+-- sendo as funções oficiais; o FFI permanece encapsulado na própria Selene.
+------------------------------------------------------------------------
+
+local function create_mesh_from_tables(data)
+    if type(data) ~= "table" then
+        error("createMesh: esperado uma tabela de dados", 2)
+    end
+
+    local vertices = data.vertices
+    if type(vertices) ~= "table" or #vertices < 9 or #vertices % 3 ~= 0 then
+        error("createMesh: vertices deve conter XYZ para ao menos três vértices", 2)
+    end
+
+    local vertex_count = #vertices / 3
+    local indices = data.indices
+    if indices ~= nil and type(indices) ~= "table" then
+        error("createMesh: indices deve ser uma tabela", 2)
+    end
+    if indices and (#indices % 3 ~= 0 or vertex_count > 65535) then
+        error("createMesh: índices exigem triângulos e no máximo 65535 vértices", 2)
+    end
+    if not indices and vertex_count % 3 ~= 0 then
+        error("createMesh: malha sem índices deve conter triângulos completos", 2)
+    end
+
+    local allocated = {}
+    local function buffer(ctype, values, label, expected)
+        if values == nil then return nil end
+        if type(values) ~= "table" or (expected and #values ~= expected) then
+            error("createMesh: array inválido: " .. label, 3)
+        end
+        local element_size = ffi.sizeof(ctype)
+        local byte_count = #values * element_size
+        if byte_count == 0 then return nil end
+        local temporary = ffi.new(ctype .. "[?]", #values)
+        for i = 1, #values do
+            local value = values[i]
+            if type(value) ~= "number" or value ~= value then
+                error("createMesh: valor não numérico em " .. label .. "[" .. i .. "]", 3)
+            end
+            temporary[i - 1] = value
+        end
+        local raw = ffi.C.MemAlloc(byte_count)
+        if raw == nil or raw == ffi.NULL then
+            error("createMesh: MemAlloc falhou para " .. label, 3)
+        end
+        local pointer = ffi.cast(ctype .. "*", raw)
+        ffi.copy(pointer, temporary, byte_count)
+        allocated[#allocated + 1] = pointer
+        return pointer
+    end
+
+    local ok, result = pcall(function()
+        local mesh = ffi.new("Mesh[1]")
+        mesh[0].vertexCount = vertex_count
+        mesh[0].triangleCount = indices and (#indices / 3) or (vertex_count / 3)
+        mesh[0].vertices = buffer("float", vertices, "vertices", vertex_count * 3)
+        mesh[0].normals = buffer("float", data.normals, "normals", data.normals and vertex_count * 3)
+        mesh[0].texcoords = buffer("float", data.texcoords, "texcoords", data.texcoords and vertex_count * 2)
+        mesh[0].colors = buffer("unsigned char", data.colors, "colors", data.colors and vertex_count * 4)
+        mesh[0].indices = buffer("unsigned short", indices, "indices")
+        ffi.C.UploadMesh(mesh, data.dynamic == true)
+
+        return {
+            vertexCount = mesh[0].vertexCount,
+            triangleCount = mesh[0].triangleCount,
+            boneCount = mesh[0].boneCount,
+            vaoId = mesh[0].vaoId,
+            vboId = mesh[0].vboId,
+            vertices = mesh[0].vertices,
+            normals = mesh[0].normals,
+            texcoords = mesh[0].texcoords,
+            colors = mesh[0].colors,
+            indices = mesh[0].indices,
+            _seleneOwned = true,
+        }
+    end)
+
+    if not ok then
+        for i = #allocated, 1, -1 do
+            pcall(ffi.C.MemFree, allocated[i])
+        end
+        error(result, 2)
+    end
+    return result
+end
+
+local function destroy_mesh(mesh)
+    if type(mesh) ~= "table" or mesh._seleneOwned ~= true then
+        error("unloadMesh: a malha não foi criada por sel.createMesh", 2)
+    end
+    raylib.UnloadMesh(mesh)
+    mesh.vertices, mesh.normals, mesh.texcoords, mesh.colors, mesh.indices = nil, nil, nil, nil, nil
+    mesh.vboId, mesh.vaoId = nil, 0
+    mesh._seleneOwned = false
+end
+
+rawset(selene, "createMesh", create_mesh_from_tables)
+rawset(selene, "unloadMesh", destroy_mesh)
 
 ------------------------------------------------------------------------
 -- 3) Aliases `sel` e `rl`
