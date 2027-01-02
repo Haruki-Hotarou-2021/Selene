@@ -427,6 +427,29 @@ Consulte o índice de [Box3D](API_REFERENCE.md#box3d) para localizar as funçõe
 
 ---
 
+### Malhas 3D geradas por código
+
+Para geometria criada em Lua, prefira `sel.createMesh`. Ela aceita arrays Lua de posições, normais, UVs, cores e índices, e cuida da memória nativa internamente. Assim, o jogo não precisa importar nem manipular FFI.
+
+```lua
+local mesh = sel.createMesh({
+    vertices = { 0, 0, 0, 1, 0, 0, 0, 1, 0 },
+    colors = {
+        255, 80, 40, 255,
+        80, 255, 40, 255,
+        40, 80, 255, 255
+    },
+    indices = { 1, 2, 3 }
+})
+
+local material = sel.LoadMaterialDefault()
+sel.DrawMesh(mesh, material, sel.MatrixIdentity())
+
+-- Libere os dois recursos quando a cena terminar.
+sel.unloadMesh(mesh)
+sel.UnloadMaterial(material)
+```
+
 ## 9. Organização e cenas
 
 Separe o jogo em módulos Lua para manter a lógica organizada.
