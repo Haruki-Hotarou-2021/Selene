@@ -515,7 +515,19 @@ local function create_mesh_from_tables(data)
         mesh[0].normals = buffer("float", data.normals, "normals", data.normals and vertex_count * 3)
         mesh[0].texcoords = buffer("float", data.texcoords, "texcoords", data.texcoords and vertex_count * 2)
         mesh[0].colors = buffer("unsigned char", data.colors, "colors", data.colors and vertex_count * 4)
-        mesh[0].indices = buffer("unsigned short", indices, "indices")
+        local zero_based_indices = nil
+        if indices then
+            zero_based_indices = {}
+            for i = 1, #indices do
+                local index = indices[i]
+                if type(index) ~= "number" or index ~= math.floor(index)
+                    or index < 1 or index > vertex_count then
+                    error("createMesh: índice inválido em indices[" .. i .. "]", 3)
+                end
+                zero_based_indices[i] = index - 1
+            end
+        end
+        mesh[0].indices = buffer("unsigned short", zero_based_indices, "indices")
         ffi.C.UploadMesh(mesh, data.dynamic == true)
 
         return {
