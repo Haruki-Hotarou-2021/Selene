@@ -564,6 +564,84 @@ local function destroy_mesh(mesh)
     mesh._seleneOwned = false
 end
 
+
+-- Persistent instance matrices. Game code provides a generator returning
+-- the 16 Matrix fields; the native Matrix array stays inside Selene.
+local function create_instance_buffer(count, generator)
+    if type(count) ~= "number" or count < 1 or count ~= math.floor(count) then
+        error("createInstanceBuffer: count must be a positive integer", 2)
+    end
+    if type(generator) ~= "function" then
+        error("createInstanceBuffer: generator must be a function", 2)
+    end
+    if count > 1000000 then
+        error("createInstanceBuffer: count exceeds the one-million instance safety limit", 2)
+    end
+    local matrices = ffi.new("Matrix[?]", count)
+    local ok, err = pcall(function()
+        for i = 0, count - 1 do
+            local m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15 = generator(i + 1)
+            local values = {m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15}
+            for j = 1, 16 do
+                if type(values[j]) ~= "number" or values[j] ~= values[j] then
+                    error("createInstanceBuffer: generator returned an invalid matrix at instance " .. (i + 1))
+                end
+            end
+            local m = matrices[i]
+            m.m0,m.m1,m.m2,m.m3 = m0,m1,m2,m3
+            m.m4,m.m5,m.m6,m.m7 = m4,m5,m6,m7
+            m.m8,m.m9,m.m10,m.m11 = m8,m9,m10,m11
+            m.m12,m.m13,m.m14,m.m15 = m12,m13,m14,m15
+        end
+    end)
+    if not ok then
+        matrices = nil
+        error(err, 2)
+    end
+    return {matrices=matrices,count=count,_seleneInstanceBuffer=true}
+end
+
+local function fill_instance_buffer(buffer, first, count, generator)
+    if type(buffer) ~= "table" or buffer._seleneInstanceBuffer ~= true then
+        error("fillInstanceBuffer: expected a Selene instance buffer", 2)
+    end
+    if type(first) ~= "number" or first < 1 or first ~= math.floor(first)
+        or type(count) ~= "number" or count < 1 or count ~= math.floor(count)
+        or first + count - 1 > buffer.count then
+        error("fillInstanceBuffer: invalid destination range", 2)
+    end
+    if type(generator) ~= "function" then
+        error("fillInstanceBuffer: generator must be a function", 2)
+    end
+    for offset = 0, count - 1 do
+        local m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15 = generator(first + offset)
+        local values={m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15}
+        for j=1,16 do
+            if type(values[j])~="number" or values[j]~=values[j] then
+                error("fillInstanceBuffer: invalid matrix at instance "..(first+offset),2)
+            end
+        end
+        local m=buffer.matrices[first+offset-1]
+        m.m0,m.m1,m.m2,m.m3=m0,m1,m2,m3
+        m.m4,m.m5,m.m6,m.m7=m4,m5,m6,m7
+        m.m8,m.m9,m.m10,m.m11=m8,m9,m10,m11
+        m.m12,m.m13,m.m14,m.m15=m12,m13,m14,m15
+    end
+end
+
+local function unload_instance_buffer(buffer)
+    if type(buffer)~="table" or buffer._seleneInstanceBuffer~=true then
+        error("unloadInstanceBuffer: expected a Selene instance buffer",2)
+    end
+    buffer.matrices=nil
+    buffer.count=0
+    buffer._seleneInstanceBuffer=false
+end
+
+rawset(selene, "createInstanceBuffer", create_instance_buffer)
+rawset(selene, "fillInstanceBuffer", fill_instance_buffer)
+rawset(selene, "unloadInstanceBuffer", unload_instance_buffer)
+
 rawset(selene, "createMesh", create_mesh_from_tables)
 rawset(selene, "unloadMesh", destroy_mesh)
 
