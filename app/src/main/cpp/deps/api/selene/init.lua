@@ -571,14 +571,15 @@ local function create_instance_buffer(count, generator)
     if type(count) ~= "number" or count < 1 or count ~= math.floor(count) then
         error("createInstanceBuffer: count must be a positive integer", 2)
     end
-    if type(generator) ~= "function" then
-        error("createInstanceBuffer: generator must be a function", 2)
+    if generator ~= nil and type(generator) ~= "function" then
+        error("createInstanceBuffer: generator must be a function or nil", 2)
     end
     if count > 1000000 then
         error("createInstanceBuffer: count exceeds the one-million instance safety limit", 2)
     end
     local matrices = ffi.new("Matrix[?]", count)
     local ok, err = pcall(function()
+        if not generator then return end
         for i = 0, count - 1 do
             local m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15 = generator(i + 1)
             if type(m0)~="number" or m0~=m0 or type(m1)~="number" or m1~=m1
@@ -602,7 +603,12 @@ local function create_instance_buffer(count, generator)
         matrices = nil
         error(err, 2)
     end
-    return {matrices=matrices,count=count,_seleneInstanceBuffer=true}
+    return {
+        matrices=matrices,
+        count=generator and count or 0,
+        capacity=count,
+        _seleneInstanceBuffer=true
+    }
 end
 
 local function fill_instance_buffer(buffer, first, count, generator)
@@ -611,7 +617,7 @@ local function fill_instance_buffer(buffer, first, count, generator)
     end
     if type(first) ~= "number" or first < 1 or first ~= math.floor(first)
         or type(count) ~= "number" or count < 1 or count ~= math.floor(count)
-        or first + count - 1 > buffer.count then
+        or first + count - 1 > (buffer.capacity or buffer.count) then
         error("fillInstanceBuffer: invalid destination range", 2)
     end
     if type(generator) ~= "function" then
@@ -635,6 +641,7 @@ local function fill_instance_buffer(buffer, first, count, generator)
         m.m8,m.m9,m.m10,m.m11=m8,m9,m10,m11
         m.m12,m.m13,m.m14,m.m15=m12,m13,m14,m15
     end
+    buffer.count=math.max(buffer.count,first+count-1)
 end
 
 local function unload_instance_buffer(buffer)
@@ -643,6 +650,7 @@ local function unload_instance_buffer(buffer)
     end
     buffer.matrices=nil
     buffer.count=0
+    buffer.capacity=0
     buffer._seleneInstanceBuffer=false
 end
 
