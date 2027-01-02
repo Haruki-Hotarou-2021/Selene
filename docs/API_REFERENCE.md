@@ -87,6 +87,29 @@ local state = selene.get_readonly()
 selene.set_readonly(false)
 ```
 
+### Instâncias 3D sem FFI no jogo
+
+Para `DrawMeshInstanced`, a Selene oferece um buffer persistente de matrizes. O jogo fornece uma função que retorna os 16 campos de uma matriz na ordem `m0..m15`. Para populações grandes, aloque sem gerador e preencha em lotes com `fillInstanceBuffer`.
+
+```lua
+local instances = sel.createInstanceBuffer(100000) -- reserva; count começa em 0
+
+sel.fillInstanceBuffer(instances, 1, 1000, function(i)
+    local x = (i - 1) * 0.1
+    return 1,0,0,0,
+           0,1,0,0,
+           0,0,1,0,
+           x,0,0,1
+end)
+
+sel.DrawMeshInstanced(mesh, material, instances.matrices, instances.count)
+
+-- Na liberação da cena:
+sel.unloadInstanceBuffer(instances)
+```
+
+`createInstanceBuffer(count, generator)` também aceita um gerador opcional. Quando omitido, o buffer é apenas reservado e `count` permanece zero; cada lote escrito atualiza a contagem disponível. `fillInstanceBuffer` valida o intervalo contra a capacidade reservada. O limite atual é de 1.000.000 matrizes por buffer. A matriz nativa fica encapsulada na Selene; o código do jogo não precisa importar FFI.
+
 ### Malhas customizadas com tabelas Lua
 
 A Selene oferece `sel.createMesh(data)` para criar e enviar uma malha estática ou dinâmica sem expor FFI ao código do jogo. Os arrays são tabelas Lua; os índices recebidos são **1-based**, como os arrays Lua convencionais.
