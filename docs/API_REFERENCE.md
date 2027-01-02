@@ -87,6 +87,42 @@ local state = selene.get_readonly()
 selene.set_readonly(false)
 ```
 
+### Malhas customizadas com tabelas Lua
+
+A Selene oferece `sel.createMesh(data)` para criar e enviar uma malha estática ou dinâmica sem expor FFI ao código do jogo. Os arrays são tabelas Lua; os índices recebidos são **1-based**, como os arrays Lua convencionais.
+
+```lua
+local mesh = sel.createMesh({
+    vertices = {
+        0, 0, 0,
+        1, 0, 0,
+        0, 1, 0
+    },
+    normals = {
+        0, 0, 1,
+        0, 0, 1,
+        0, 0, 1
+    },
+    colors = {
+        255, 255, 255, 255,
+        255, 255, 255, 255,
+        255, 255, 255, 255
+    },
+    indices = { 1, 2, 3 }
+})
+
+local material = sel.LoadMaterialDefault()
+sel.DrawMesh(mesh, material, sel.MatrixIdentity())
+
+-- Ao liberar a cena:
+sel.unloadMesh(mesh)
+sel.UnloadMaterial(material)
+```
+
+`vertices` é obrigatório e contém XYZ por vértice. `normals` e `texcoords` são opcionais (3 e 2 números por vértice, respectivamente). `colors` é opcional e contém RGBA de 0 a 255. `indices` é opcional e usa referências 1-based aos vértices. Malhas indexadas aceitam até 65.535 vértices. `dynamic = true` solicita buffers dinâmicos.
+
+A alocação dos buffers nativos, o upload e sua liberação ficam encapsulados na Selene. Não use `ffi` no jogo.
+
 ## Raylib — API principal
 
 A Raylib fornece a maior parte das funções usadas no desenvolvimento de jogos.
