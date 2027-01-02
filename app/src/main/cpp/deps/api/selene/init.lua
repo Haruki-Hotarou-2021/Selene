@@ -581,11 +581,15 @@ local function create_instance_buffer(count, generator)
     local ok, err = pcall(function()
         for i = 0, count - 1 do
             local m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15 = generator(i + 1)
-            local values = {m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15}
-            for j = 1, 16 do
-                if type(values[j]) ~= "number" or values[j] ~= values[j] then
-                    error("createInstanceBuffer: generator returned an invalid matrix at instance " .. (i + 1))
-                end
+            if type(m0)~="number" or m0~=m0 or type(m1)~="number" or m1~=m1
+                or type(m2)~="number" or m2~=m2 or type(m3)~="number" or m3~=m3
+                or type(m4)~="number" or m4~=m4 or type(m5)~="number" or m5~=m5
+                or type(m6)~="number" or m6~=m6 or type(m7)~="number" or m7~=m7
+                or type(m8)~="number" or m8~=m8 or type(m9)~="number" or m9~=m9
+                or type(m10)~="number" or m10~=m10 or type(m11)~="number" or m11~=m11
+                or type(m12)~="number" or m12~=m12 or type(m13)~="number" or m13~=m13
+                or type(m14)~="number" or m14~=m14 or type(m15)~="number" or m15~=m15 then
+                error("createInstanceBuffer: generator returned an invalid matrix at instance " .. (i + 1))
             end
             local m = matrices[i]
             m.m0,m.m1,m.m2,m.m3 = m0,m1,m2,m3
@@ -615,11 +619,15 @@ local function fill_instance_buffer(buffer, first, count, generator)
     end
     for offset = 0, count - 1 do
         local m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15 = generator(first + offset)
-        local values={m0,m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15}
-        for j=1,16 do
-            if type(values[j])~="number" or values[j]~=values[j] then
-                error("fillInstanceBuffer: invalid matrix at instance "..(first+offset),2)
-            end
+        if type(m0)~="number" or m0~=m0 or type(m1)~="number" or m1~=m1
+            or type(m2)~="number" or m2~=m2 or type(m3)~="number" or m3~=m3
+            or type(m4)~="number" or m4~=m4 or type(m5)~="number" or m5~=m5
+            or type(m6)~="number" or m6~=m6 or type(m7)~="number" or m7~=m7
+            or type(m8)~="number" or m8~=m8 or type(m9)~="number" or m9~=m9
+            or type(m10)~="number" or m10~=m10 or type(m11)~="number" or m11~=m11
+            or type(m12)~="number" or m12~=m12 or type(m13)~="number" or m13~=m13
+            or type(m14)~="number" or m14~=m14 or type(m15)~="number" or m15~=m15 then
+            error("fillInstanceBuffer: invalid matrix at instance "..(first+offset),2)
         end
         local m=buffer.matrices[first+offset-1]
         m.m0,m.m1,m.m2,m.m3=m0,m1,m2,m3
